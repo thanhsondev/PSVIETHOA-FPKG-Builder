@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **ZSTD PS5: ampr-emu-ng 0.5.0 runtime** (was 0.4.1), the same runtime as PSVIETHOA STUDIO 2.1.0: up to 20% faster pack reads, a smaller module and a 30–40% faster index load; fixes Final Fantasy XVI, Marvel's Avengers, Demon Slayer Hinokami, GTA V and saves in games backported to FW 4.xx. The pack format is unchanged — existing packed games keep working, and *Pack ZSTD* / *Patch ZSTD* now install 0.5.0 (0.4.1 is still recognised as a ZSTD runtime). 0.5.0 no longer serves `mmap` of packed files (no game is known to need it).
+- **ZSTD PS5: ampr-emu-ng 0.5.1 runtime** (was 0.4.1; the same build as ps5-dump-forge 0.6.0 and PSVIETHOA STUDIO 2.1.0). 0.5.1: the next batch of reads starts while the previous one finishes (8 disk read threads), and pkg-mode fixes for saves (Marvel's Wolverine), Hades, DIRT 5, MARVEL Cosmic Invasion and Scott Pilgrim EX. 0.5.0: up to 20% faster pack reads, a smaller module and a 30–40% faster index load; fixes Final Fantasy XVI, Marvel's Avengers, Demon Slayer Hinokami, GTA V and saves in games backported to FW 4.xx. The pack format is unchanged — existing packed games keep working, and *Pack ZSTD* / *Patch ZSTD* now install 0.5.1 (0.4.1 and 0.5.0 are still recognised as a ZSTD runtime). Since 0.5.0 the runtime no longer serves `mmap` of packed files (no game is known to need it).
 - **FTP PS5 with ftpsrv v0.21–v0.22** (#16): folder browsing and the *FPKG on PS5* scan list with CWD + a bare MLSD/LIST, because these ftpsrv builds ignore the MLSD argument (the scan found "0 PS5 FPKG").
 
 ## 3.2.0 — 2026-11-16
