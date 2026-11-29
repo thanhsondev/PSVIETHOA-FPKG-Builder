@@ -83,6 +83,26 @@ public static partial class AmprZstd
         => path.Length > 0 && path[0] != '/' && path.IndexOf('\\') < 0 && path.IndexOf('\0') < 0
            && path.Split('/').All(p => p is not ("" or "." or ".."));
 
+    /// <summary>
+    /// Đường dẫn tương đối dạng "a/b/c" (như trong ampr_zstd.index / ampr_emu.index) → đường dẫn của hệ điều hành đang chạy. Trước đây
+    /// đổi cứng sang '\': trên macOS / Linux '\' là ký tự thường nên file rời bị ghi thành file phẳng tên "sce_sys\param.json".
+    /// </summary>
+    internal static string OsRel(string rel) => rel.Replace('/', Path.DirectorySeparatorChar);
+
+    /// <summary><paramref name="path"/> là <paramref name="folder"/> hoặc nằm trong nó (hai đường dẫn đầy đủ, đã bỏ dấu phân cách cuối).</summary>
+    internal static bool IsSameOrInside(string path, string folder)
+        => string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
+           || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Dung lượng trống của ổ chứa thư mục xuất (đúng ổ ngoài / điểm gắn trên macOS / Linux, không phải ổ "/").</summary>
+    private static void EnsureFreeSpace(string outDir, long need, string messageKey)
+    {
+        if (Services.DiskSpaceAdvisor.Probe(outDir) is { } volume && volume.FreeBytes < need)
+        {
+            throw new IOException(Loc.F(messageKey, volume.MountPoint, FormatSize(volume.FreeBytes), FormatSize(need)));
+        }
+    }
+
     // ───────────────────────────── CRC-32 (IEEE) ─────────────────────────────
 
     private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(n =>
@@ -547,9 +567,9 @@ public static partial class AmprZstd
                 any = true;
                 if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                 if (e is DirectoryInfo sub) stack.Push(sub);
-                else if (e is FileInfo f) list.Add((f.FullName[baseLen..].Replace('\\', '/'), f.FullName, f.Length));
+                else if (e is FileInfo f) list.Add((f.FullName[baseLen..].Replace(Path.DirectorySeparatorChar, '/'), f.FullName, f.Length));
             }
-            if (!any && emptyDirs != null && d.FullName.Length > baseLen) emptyDirs.Add(d.FullName[baseLen..].Replace('\\', '/'));
+            if (!any && emptyDirs != null && d.FullName.Length > baseLen) emptyDirs.Add(d.FullName[baseLen..].Replace(Path.DirectorySeparatorChar, '/'));
         }
         list.Sort((a, b) => string.CompareOrdinal(a.Item1, b.Item1));
         return list;
@@ -802,7 +822,7 @@ public static partial class AmprZstd
         outDir = Path.GetFullPath(outDir).TrimEnd('\\', '/');
         if (opt.Level is < 1 or > 22) throw new ArgumentException(Loc.T("Zstd.Core.063"));
         if (!Directory.Exists(gameDir)) throw new DirectoryNotFoundException(gameDir);
-        if (string.Equals(gameDir, outDir, StringComparison.OrdinalIgnoreCase) || outDir.StartsWith(gameDir + "\\", StringComparison.OrdinalIgnoreCase) || gameDir.StartsWith(outDir + "\\", StringComparison.OrdinalIgnoreCase))
+        if (IsSameOrInside(outDir, gameDir) || IsSameOrInside(gameDir, outDir))
             throw new IOException(Loc.T("Zstd.Core.064"));
         if (Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any()) throw new IOException(Loc.T("Zstd.Core.065") + outDir);
 
@@ -846,9 +866,8 @@ public static partial class AmprZstd
         long maxVolumes = Math.Max(1, (packedBytes + (VolumeLimit - VolumeHeaderSize - ChunkSize) - 1) / (VolumeLimit - VolumeHeaderSize - ChunkSize));
         if (maxVolumes > MaxVolumes) throw new IOException(Loc.T("Zstd.Core.075"));
         Directory.CreateDirectory(outDir);
-        var drive = new DriveInfo(Path.GetPathRoot(outDir)!);
         long need = looseBytes + packedBytes + maxVolumes * VolumeHeaderSize + emu.Length + runtime.Length + (64L << 20);
-        if (drive.AvailableFreeSpace < need) throw new IOException(Loc.F("Zstd.Core.076", drive.Name, FormatSize(drive.AvailableFreeSpace), FormatSize(need)));
+        EnsureFreeSpace(outDir, need, "Zstd.Core.076");
 
         long work = looseBytes + packedBytes * (opt.Verify ? 2 : 1), done = 0, packedIn = 0, packedOut = 0;
         var last = Stopwatch.StartNew();
@@ -865,7 +884,7 @@ public static partial class AmprZstd
         {
             Parallel.ForEach(loose, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct }, () => new byte[1 << 20], (f, _, buf) =>
             {
-                var dst = Path.Combine(outDir, f.Rel.Replace('/', '\\'));
+                var dst = Path.Combine(outDir, OsRel(f.Rel));
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
                 if (f.Full == null) { File.WriteAllBytes(dst, runtime); return buf; }
                 CopyFile(f.Full, dst, buf, n => { Interlocked.Add(ref done, n); lock (reportGate) Report(Loc.T("Zstd.Core.077") + f.Rel); }, ct);
@@ -873,7 +892,7 @@ public static partial class AmprZstd
             }, _ => { });
         }
         catch (AggregateException ae) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ae.Flatten().InnerExceptions[0]).Throw(); }
-        foreach (var e in empty) Directory.CreateDirectory(Path.Combine(outDir, e.Replace('/', '\\')));
+        foreach (var e in empty) Directory.CreateDirectory(Path.Combine(outDir, OsRel(e)));
         File.WriteAllBytes(Path.Combine(outDir, EmuIndexName), emu);
 
         // 2. Gói: đọc tuần tự, nén song song theo lô, ghi theo đúng thứ tự.
@@ -1154,7 +1173,7 @@ public static partial class AmprZstd
         if (info.Index == null) throw new InvalidOperationException(Loc.T("Zstd.Core.088"));
         if (info.Problem.Length > 0) throw new InvalidDataException(info.Problem);
         outDir = Path.GetFullPath(outDir).TrimEnd('\\', '/');
-        if (string.Equals(outDir, info.Folder, StringComparison.OrdinalIgnoreCase) || outDir.StartsWith(info.Folder + "\\", StringComparison.OrdinalIgnoreCase))
+        if (IsSameOrInside(outDir, info.Folder))
             throw new IOException(Loc.T("Zstd.Core.089"));
         if (only == null && Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any()) throw new IOException(Loc.T("Zstd.Core.065") + outDir);
         bool full = only == null;
@@ -1171,9 +1190,8 @@ public static partial class AmprZstd
             }).ToList();
         var packed = info.Index.Files.Where(f => Want(f.Path)).ToList();
         long total = loose.Sum(e => e.Size) + packed.Sum(f => f.Size), done = 0;
-        var drive = new DriveInfo(Path.GetPathRoot(outDir)!);
         Directory.CreateDirectory(outDir);
-        if (drive.AvailableFreeSpace < total + (64L << 20)) throw new IOException(Loc.F("Zstd.Core.090", drive.Name, FormatSize(drive.AvailableFreeSpace), FormatSize(total)));
+        EnsureFreeSpace(outDir, total + (64L << 20), "Zstd.Core.090");
         var last = Stopwatch.StartNew();
         void Report(string d, bool force = false)
         {
@@ -1186,7 +1204,7 @@ public static partial class AmprZstd
             long now = Interlocked.Read(ref done);
             progress?.Report(new Progress(Math.Min(100, now * 100.0 / Math.Max(1, total)), now / Math.Max(0.001, sw.Elapsed.TotalSeconds), d, now, total));
         }
-        string Dest(string rel) { var d = Path.Combine(outDir, rel.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(d)!); return d; }
+        string Dest(string rel) { var d = Path.Combine(outDir, OsRel(rel)); Directory.CreateDirectory(Path.GetDirectoryName(d)!); return d; }
 
         int count = 0;
         int threadsN = ThreadCount(opt.Threads);
@@ -1197,7 +1215,7 @@ public static partial class AmprZstd
             {
                 var dst = Dest(e.Path);
                 if (!full && File.Exists(dst)) File.Delete(dst);
-                CopyFile(Path.Combine(info.Folder, e.Path.Replace('/', '\\')), dst, buf, n => { Interlocked.Add(ref done, n); Report(Loc.T("Zstd.Core.077") + e.Path); }, ct);
+                CopyFile(Path.Combine(info.Folder, OsRel(e.Path)), dst, buf, n => { Interlocked.Add(ref done, n); Report(Loc.T("Zstd.Core.077") + e.Path); }, ct);
                 Interlocked.Increment(ref count);
                 return buf;
             }, _ => { });

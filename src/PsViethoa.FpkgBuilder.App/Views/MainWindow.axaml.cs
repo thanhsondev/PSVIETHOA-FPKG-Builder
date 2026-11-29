@@ -268,6 +268,12 @@ public partial class MainWindow : Window
             }, Avalonia.Threading.DispatcherPriority.Background);
         }
 
+        // Chọn theme khi khởi động (chụp màn hình từng theme): PSVIETHOA_THEME=Default|Light|Xmas|ViceCity — như bấm thẻ ở hộp chọn giao diện.
+        if (ViewModel != null && Environment.GetEnvironmentVariable("PSVIETHOA_THEME") is { Length: > 0 } themeHook)
+        {
+            ViewModel.PickTheme(themeHook.Trim());
+        }
+
         // Đổi ngôn ngữ lúc chạy trước khi chụp (kiểm thử binding {l:T}): PSVIETHOA_SWITCH_LANG=en|vi
         var switchLanguage = Environment.GetEnvironmentVariable("PSVIETHOA_SWITCH_LANG");
         if (!string.IsNullOrWhiteSpace(switchLanguage) && ViewModel != null)
@@ -488,11 +494,15 @@ public partial class MainWindow : Window
                 await ViewModel.Save.StartCommand.ExecuteAsync(null);
                 await Task.Delay(TimeSpan.FromSeconds(1.5));
             }
-            if (Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_HELP") == "1" || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1")
+            var showPicker = Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_THEMEPICKER") == "1";
+            if (showPicker || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_HELP") == "1" || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1")
             {
-                // Chụp cửa sổ Hướng dẫn (PSVIETHOA_SHOW_HELP) hoặc Giao diện (PSVIETHOA_SHOW_APPEARANCE) thay vì cửa sổ chính.
+                // Chụp cửa sổ Hướng dẫn (PSVIETHOA_SHOW_HELP), Giao diện (PSVIETHOA_SHOW_APPEARANCE) hoặc hộp chọn giao diện lần đầu
+                // (PSVIETHOA_SHOW_THEMEPICKER) thay vì cửa sổ chính.
                 var appearance = Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1";
-                Window help = appearance ? new AppearanceWindow { DataContext = ViewModel } : new HelpWindow();
+                Window help = showPicker ? new ThemePickerWindow { DataContext = ViewModel }
+                    : appearance ? new AppearanceWindow { DataContext = ViewModel }
+                    : new HelpWindow();
                 help.Show(this);
                 await Task.Delay(TimeSpan.FromSeconds(1.5));
                 if (Environment.GetEnvironmentVariable("PSVIETHOA_SCROLL") is { } helpScroll)

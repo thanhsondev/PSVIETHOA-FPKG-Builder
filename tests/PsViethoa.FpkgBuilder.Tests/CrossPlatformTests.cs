@@ -238,6 +238,28 @@ public sealed class CrossPlatformTests
         Assert.Empty(offenders);
     }
 
+    /// <summary>
+    /// #20 / #27: trên macOS, sau MacCryptoGuard.Install() mọi dlopen("libcrypto.dylib") phải về thư viện chặn (không phải bản hệ thống
+    /// gọi abort()), và SHA3-256 của engine vẫn đúng (vector chuẩn FIPS 202 cho "abc"). Nơi khác: không làm gì, không ném lỗi.
+    /// </summary>
+    [Fact]
+    public void MacCryptoGuard_ShadowsSystemLibcryptoOnMacOnly()
+    {
+        var installed = MacCryptoGuard.Install();
+        Assert.Equal(OperatingSystem.IsMacOS(), installed);
+        Assert.Equal(installed, MacCryptoGuard.Install());
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.True(System.Runtime.InteropServices.NativeLibrary.TryLoad("libcrypto.dylib", out var handle));
+            Assert.True(System.Runtime.InteropServices.NativeLibrary.TryGetExport(handle, "psviethoa_crypto_guard", out _));
+            System.Runtime.InteropServices.NativeLibrary.Free(handle);
+        }
+
+        var digest = LibProsperoPkg.Util.ProsperoSha3.HashData("abc"u8);
+        Assert.Equal("3A985DA74FE225B2045C172D6BD390BD855F086E3E9D525B46BFE24511431532", Convert.ToHexString(digest));
+    }
+
     private static string? FindSourceRoot()
     {
         var current = AppContext.BaseDirectory;

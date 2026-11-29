@@ -9,6 +9,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // macOS: chặn libcrypto hệ thống trước khi engine dò OpenSSL — nếu không app sập khi đọc / kiểm tra gói (#20, #27).
+        Core.Services.MacCryptoGuard.Install();
+
         try
         {
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

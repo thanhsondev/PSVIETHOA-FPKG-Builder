@@ -208,10 +208,10 @@ public static partial class AmprZstd
         foreach (var it in plan.Items.Where(i => i.Kind is PatchKind.LooseReplace or PatchKind.LooseNew))
         {
             ct.ThrowIfCancellationRequested();
-            var dst = Path.Combine(game, it.Path.Replace('/', '\\'));
+            var dst = Path.Combine(game, OsRel(it.Path));
             if (it.Kind == PatchKind.LooseReplace && File.Exists(dst))
             {
-                var keep = Path.Combine(undo, "loose", it.Path.Replace('/', '\\'));
+                var keep = Path.Combine(undo, "loose", OsRel(it.Path));
                 Directory.CreateDirectory(Path.GetDirectoryName(keep)!);
                 File.Copy(dst, keep, true);
                 u.LooseReplaced.Add(it.Path);
@@ -473,10 +473,10 @@ public static partial class AmprZstd
             }
             finally { foreach (var f in open.Values) { f.Flush(true); f.Dispose(); } }
         }
-        foreach (var rel in u.LooseAdded) { var p = Path.Combine(game, rel.Replace('/', '\\')); if (File.Exists(p)) File.Delete(p); }
+        foreach (var rel in u.LooseAdded) { var p = Path.Combine(game, OsRel(rel)); if (File.Exists(p)) File.Delete(p); }
         foreach (var rel in u.DirsCreated.OrderByDescending(d => d.Length))
         { var d = Path.Combine(game, rel); if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
-        foreach (var rel in u.LooseReplaced) File.Copy(Path.Combine(undoDir, "loose", rel.Replace('/', '\\')), Path.Combine(game, rel.Replace('/', '\\')), true);
+        foreach (var rel in u.LooseReplaced) File.Copy(Path.Combine(undoDir, "loose", OsRel(rel)), Path.Combine(game, OsRel(rel)), true);
         File.Copy(Path.Combine(undoDir, IndexName), Path.Combine(game, IndexName), true);
         if (File.Exists(Path.Combine(undoDir, EmuIndexName))) File.Copy(Path.Combine(undoDir, EmuIndexName), Path.Combine(game, EmuIndexName), true);
         var check = Read(game);

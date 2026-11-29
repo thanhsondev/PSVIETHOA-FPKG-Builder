@@ -49,6 +49,20 @@
 
 > Gói PS5 là **FPKG debug** (ảnh FIH, byte chữ ký `0x00`), gói PS4 là **fake PKG** — chỉ cài được trên máy chạy homebrew tương ứng. Thư mục, ảnh đĩa và gói nguồn bạn chọn chỉ luôn được **đọc**.
 
+## Có gì mới ở 3.3 — Vice City
+
+| Chọn giao diện lần đầu mở app | Theme Vice City |
+|---|---|
+| ![](screenshots/vi-theme-picker.png) | ![](screenshots/vi-vicecity.png) |
+
+- **Chọn giao diện ngay lần đầu mở app** — Mặc định, Sáng, Giáng sinh hoặc Vice City; lựa chọn được lưu lại, đổi lúc nào cũng được trong cửa sổ Tuỳ chỉnh giao diện.
+- **Theme Vice City** và **icon app PSVH Vice City** mới trên mọi nền tảng.
+- **Theme Sáng** sáng toàn bộ — thanh bên, header cửa sổ, khung nhật ký.
+- **Sửa app văng trên macOS** — mở gói ở *Giải nén gói* hoặc vừa tạo gói xong không còn làm app tắt trên Mac chưa cài OpenSSL của Homebrew (#20, #27).
+- **ZSTD PS5 trên macOS / Linux** — *Đóng*, *Giải* và *Vá ZSTD* ghi đúng thư mục game; runtime ampr-emu-ng **0.5.1**.
+- **Windows** — khung Hệ thống không còn làm treo máy khi mở app (#18).
+- **FTP PS5** — chạy được với ftpsrv v0.21–v0.22 (#16).
+
 ## Có gì mới ở 3.2 — bản Giáng sinh
 
 - **Giao diện Giáng sinh** cho cả nền sáng và tối — tuyết rơi, dây đèn, xe tuần lộc ông già Noel, làng tuyết trong chỗ trống — kèm nhạc nền (nút *Nhạc*, mặc định tắt). Nút *Noel* ở thanh bên để tắt giao diện Giáng sinh.
@@ -58,7 +72,7 @@
 - **Kéo đổi bề rộng thanh bên** — kéo mép phải (hẹp → một cột, rộng → hai cột; nháy đúp để tự động).
 - **Tuỳ chỉnh giao diện** — theme sáng / tối, cỡ thanh bên (Nhỏ / Vừa / Lớn / Theo cửa sổ) và kiểu (mặc định danh sách chi tiết như 3.0, hai cột hoặc một cột), tắt được từng hiệu ứng.
 - **Sửa lỗi** — hình Giáng sinh không còn bị phóng to trên màn Retina / HiDPI, app không còn văng khi mở trên macOS, chip ổ đĩa trên macOS và Linux.
-- **ZSTD PS5** — runtime ampr-emu-ng **0.5.1**.
+- **ZSTD PS5** — runtime ampr-emu-ng **0.4.1**.
 - **Ủng hộ nhóm** — nút psviethoa.com / Ko-fi ở thanh bên.
 
 ## Có gì mới ở 3.1
@@ -163,6 +177,8 @@ Mọi ảnh là lần chạy thật của bản này trên PC Windows 11, PS5 n�
 | Gộp Base + Update PS4 | một PKG base 4.378.263.552 byte đã chứa 1.04 | 30 giây |
 | FPKG trên PS5 | liệt kê 42 FPKG đã cài kèm tên game; mở Hades (`PPSA03355`, 3.073 tệp) qua FTP, trích `eboot.bin` | 0,5 · 0,4 · 0,4 giây |
 | Resign Save | PRAGMATA (`PPSA02530`), 16 save | 16 thành công |
+| FPKG PS5 trên **macOS** (3.3.0, bản Intel qua Rosetta), SDK Sony | Wingspan (`PPSA20773`) 4,5 GB → gói 1,7 GB, đã kiểm tra; mở lại và giải nén ở *Giải nén gói* (3.350 tệp) | 2 phút 45 giây · 21 giây |
+| ZSTD PS5 trên **macOS** (3.3.0) | Wingspan 4,2 GB → 1,7 GB, giải ra đúng từng byte (3.381 tệp) | 8–12 giây · 3–6 giây |
 
 ## Build từ mã nguồn
 

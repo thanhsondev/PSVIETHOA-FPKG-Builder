@@ -49,6 +49,20 @@
 
 > PS5 packages are **debug FPKGs** (FIH image, signature byte `0x00`) and PS4 packages are **fake PKGs** — they install only on consoles running the matching homebrew. The source folders, images and packages you pick are only ever **read**.
 
+## What's new in 3.3 — Vice City
+
+| Pick your look on first start | Vice City theme |
+|---|---|
+| ![](docs/screenshots/vi-theme-picker.png) | ![](docs/screenshots/vi-vicecity.png) |
+
+- **Pick your look the first time you open the app** — Default, Light, Christmas or Vice City; the choice is saved and can be changed any time in the Appearance window.
+- **Vice City theme** and a new **PSVH Vice City app icon** on every platform.
+- **Light theme** is light everywhere — sidebar, window headers and logs.
+- **macOS crash fixed** — opening a package in *Extract PKG* or finishing a build no longer kills the app on Macs without Homebrew OpenSSL (#20, #27).
+- **ZSTD PS5 on macOS / Linux** — *Pack*, *Unpack* and *Patch ZSTD* write a correct game folder again; ampr-emu-ng **0.5.1** runtime.
+- **Windows** — the System panel no longer freezes the computer at startup (#18).
+- **FTP PS5** — works with ftpsrv v0.21–v0.22 (#16).
+
 ## What's new in 3.2 — Christmas update
 
 - **Christmas theme** for light and dark mode — snow, string lights, Santa's sleigh, a snowy village in empty panels — and an optional soundtrack (*Music*, off by default). *Noel* in the sidebar turns the theme off.
@@ -58,7 +72,7 @@
 - **Resizable sidebar** — drag its right edge (narrow → one column, wide → two; double-click for automatic).
 - **Appearance window** — light / dark theme, sidebar size (Small / Medium / Large / Fit window) and style (the detailed list of 3.0 by default, two columns or one column), and every effect can be turned off one by one.
 - **Fixes** — Christmas art no longer drawn too large on Retina / HiDPI screens, a macOS startup crash, drive chips on macOS and Linux.
-- **ZSTD PS5** — ampr-emu-ng **0.5.1** runtime.
+- **ZSTD PS5** — ampr-emu-ng **0.4.1** runtime.
 - **Support us** — Ko-fi / psviethoa.com button in the sidebar.
 
 ## What's new in 3.1
@@ -163,6 +177,8 @@ Every screenshot is a real run of this build on a Windows 11 PC with a PS5 on th
 | PS4 Merge Base + Update | one 4,378,263,552-byte base PKG with 1.04 inside | 30 s |
 | FPKG on PS5 | 42 installed FPKGs listed with titles; Hades (`PPSA03355`, 3,073 files) opened over FTP, `eboot.bin` extracted | 0.5 s · 0.4 s · 0.4 s |
 | Resign Save | PRAGMATA (`PPSA02530`), 16 saves | 16 succeeded |
+| PS5 FPKG on **macOS** (3.3.0, Intel build through Rosetta), Sony SDK | Wingspan (`PPSA20773`) 4.5 GB → 1.7 GB package, verified; reopened and extracted in *Extract PKG* (3,350 files) | 2 min 45 s · 21 s |
+| ZSTD PS5 on **macOS** (3.3.0) | Wingspan 4.2 GB → 1.7 GB, unpacked byte-for-byte (3,381 files) | 8–12 s · 3–6 s |
 
 ## Build from source
 

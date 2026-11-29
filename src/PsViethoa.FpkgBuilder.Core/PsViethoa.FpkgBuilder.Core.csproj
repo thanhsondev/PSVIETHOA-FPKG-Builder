@@ -31,6 +31,8 @@
     <!-- Bảng chuỗi đa ngôn ngữ (vi/en) -->
     <EmbeddedResource Include="Localization/*.json" LogicalName="PsViethoa.FpkgBuilder.Core.Localization.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Services/PythonCaseFold.txt" LogicalName="PsViethoa.FpkgBuilder.Core.Services.PythonCaseFold.txt" />
+    <!-- macOS: thư viện rỗng tên libcrypto.dylib chặn abort() của libcrypto hệ thống khi engine dò OpenSSL (MacCryptoGuard, #20 #27) -->
+    <EmbeddedResource Include="Native/macos/libcrypto-guard.dylib" LogicalName="PsViethoa.FpkgBuilder.Core.MacCryptoGuard.dylib" />
     <!-- Payload PS5 cho trang Resign Save (Garlic SaveMgr của earthonion), chỉ gửi tới máy khi người dùng bấm "Nạp ELF" -->
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../libs/garlic-savemgr/garlic-savemgr.elf" LogicalName="PsViethoa.FpkgBuilder.Core.GarlicSaveMgr.elf" />
     <!-- ZSTD PS5 (beta): runtime AMPR chạy trên PS5, ghi vào fakelib/libSceAmpr.sprx của game — nguyên byte, GPL-3.0-or-later (libs/ampr) -->

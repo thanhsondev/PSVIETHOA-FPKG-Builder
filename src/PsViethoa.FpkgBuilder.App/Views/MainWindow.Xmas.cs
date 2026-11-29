@@ -226,14 +226,14 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Icon cửa sổ / thanh tác vụ (.ico nhiều cỡ cho nét): theme Vice City = icon Vice City (Assets/vicecity/app.ico), bật Noel = icon Giáng
-    /// sinh (Assets/app.ico), còn lại = icon cũ (Assets/classic/app.ico).
+    /// Icon cửa sổ / thanh tác vụ (.ico nhiều cỡ cho nét): icon app PSVH Vice City (Assets/app.ico) với mọi theme; bật Noel (theme khác
+    /// Vice City) = icon Giáng sinh (Assets/xmas/app.ico).
     /// </summary>
     private void ApplyWindowIcon(bool xmas)
     {
         try
         {
-            var asset = ReferenceEquals(ThemeManager.Current, ThemeManager.ViceCity) ? "vicecity/app.ico" : xmas ? "app.ico" : "classic/app.ico";
+            var asset = xmas && !ReferenceEquals(ThemeManager.Current, ThemeManager.ViceCity) ? "xmas/app.ico" : "app.ico";
             using var stream = AssetLoader.Open(new Uri("avares://PsViethoa.FpkgBuilder.App/Assets/" + asset));
             Icon = new WindowIcon(stream);
         }
