@@ -111,7 +111,10 @@ public partial class MainWindow
             }
         };
         Closed += (_, _) => XmasMusic.Shutdown();
+        ThemeManager.Changed += OnAppThemeChanged;
+        Closed += (_, _) => ThemeManager.Changed -= OnAppThemeChanged;
         _xmasReady = true;
+        OnAppThemeChanged(ThemeManager.Current);
 
         ApplyXmas(vm.XmasTheme);
 
@@ -222,14 +225,16 @@ public partial class MainWindow
         UpdateXmasButtons();
     }
 
-    /// <summary>Icon cửa sổ / thanh tác vụ (.ico nhiều cỡ cho nét): bật Noel = icon Giáng sinh (Assets/app.ico), tắt = icon cũ (Assets/classic/app.ico).</summary>
+    /// <summary>
+    /// Icon cửa sổ / thanh tác vụ (.ico nhiều cỡ cho nét): theme Vice City = icon Vice City (Assets/vicecity/app.ico), bật Noel = icon Giáng
+    /// sinh (Assets/app.ico), còn lại = icon cũ (Assets/classic/app.ico).
+    /// </summary>
     private void ApplyWindowIcon(bool xmas)
     {
         try
         {
-            using var stream = AssetLoader.Open(new Uri(xmas
-                ? "avares://PsViethoa.FpkgBuilder.App/Assets/app.ico"
-                : "avares://PsViethoa.FpkgBuilder.App/Assets/classic/app.ico"));
+            var asset = ReferenceEquals(ThemeManager.Current, ThemeManager.ViceCity) ? "vicecity/app.ico" : xmas ? "app.ico" : "classic/app.ico";
+            using var stream = AssetLoader.Open(new Uri("avares://PsViethoa.FpkgBuilder.App/Assets/" + asset));
             Icon = new WindowIcon(stream);
         }
         catch (Exception ex)
@@ -256,6 +261,13 @@ public partial class MainWindow
                     continue;
                 }
 
+                // Chỉ ghi màu gốc ngay trước khi đổi sang màu Noel: lượt "tắt" lúc mở app với theme khác (Vice City gắn bảng màu riêng
+                // lên trên) không được ghi màu của theme đó làm màu gốc.
+                if (!festive && !_paletteOriginal.ContainsKey((key, dark)))
+                {
+                    continue;
+                }
+
                 if (!_paletteOriginal.ContainsKey((key, dark)))
                 {
                     _paletteOriginal[(key, dark)] = brush.Color;
@@ -268,6 +280,13 @@ public partial class MainWindow
                 }
             }
         }
+    }
+
+    /// <summary>Theme đổi: thanh bên (nền + logo Vice City) và icon cửa sổ không đi qua DynamicResource nên đổi tay.</summary>
+    private void OnAppThemeChanged(AppTheme theme)
+    {
+        Sidebar.SetTheme(ReferenceEquals(theme, ThemeManager.ViceCity), !theme.IsDark);
+        ApplyWindowIcon(_xmasOn);
     }
 
     /// <summary>Làng tuyết chỉ hiện khi danh sách công cụ còn chỗ (không bắt thanh bên phải cuộn thêm).</summary>

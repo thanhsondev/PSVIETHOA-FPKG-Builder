@@ -129,7 +129,11 @@ public sealed class AppSettings
 
     public bool AutoScrollLog { get; set; } = true;
 
+    /// <summary>Tên theme (ThemeManager): "Dark" = theme gốc (mặc định), "Light", "ViceCity".</summary>
     public string Theme { get; set; } = "Dark";
+
+    /// <summary>Đã chọn theme ở hộp chào lần đầu mở app (chưa chọn thì hiện hộp chọn, theme gốc được chọn sẵn).</summary>
+    public bool ThemeChosen { get; set; }
 
     public double WindowWidth { get; set; } = 1320;
 
@@ -276,8 +280,20 @@ public sealed class AppSettings
     /// <summary>Kiểu danh sách công cụ: List (chi tiết như 3.0, mặc định), Auto (hai cột khi đủ rộng), Grid (luôn hai cột), Single (một cột).</summary>
     public string SidebarLayout { get; set; } = "List";
 
-    /// <summary>Khung Hệ thống ở thanh bên (chỉ Windows).</summary>
+    /// <summary>Khung Hệ thống ở thanh bên (Windows đủ số liệu; macOS / Linux tải CPU).</summary>
     public bool ShowSystemPanel { get; set; } = true;
+
+    /// <summary>Khung Hệ thống thu gọn còn một dòng (bấm tiêu đề "HỆ THỐNG" để thu / mở).</summary>
+    public bool SystemPanelCollapsed { get; set; }
+
+    /// <summary>Khung Hệ thống: dòng tên CPU.</summary>
+    public bool SystemPanelCpuName { get; set; } = true;
+
+    /// <summary>Khung Hệ thống: nhiệt độ CPU (Windows) — tắt là không đọc cảm biến nhiệt CPU nữa.</summary>
+    public bool SystemPanelCpuTemp { get; set; } = true;
+
+    /// <summary>Khung Hệ thống: danh sách ổ đĩa (Windows) — tắt là không đọc tốc độ / nhiệt độ ổ nữa.</summary>
+    public bool SystemPanelDisks { get; set; } = true;
 
     /// <summary>Giáng sinh: tuyết rơi.</summary>
     public bool XmasSnow { get; set; } = true;

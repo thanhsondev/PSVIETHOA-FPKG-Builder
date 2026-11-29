@@ -34,7 +34,7 @@ public partial class App : Application
 
         var settings = SettingsService.Load();
         Core.Localization.Loc.Current.SetLanguage(settings.Language);
-        RequestedThemeVariant = settings.Theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        ThemeManager.Apply(ThemeManager.Find(settings.Theme));
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -78,13 +78,5 @@ public partial class App : Application
                 CrashLog.Write(exception);
             }
         };
-    }
-
-    public static void ApplyTheme(bool dark)
-    {
-        if (Current != null)
-        {
-            Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
-        }
     }
 }

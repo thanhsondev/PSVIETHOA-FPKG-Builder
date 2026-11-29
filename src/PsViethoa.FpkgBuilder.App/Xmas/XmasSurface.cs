@@ -245,7 +245,7 @@ internal sealed class XmasSurface : Control
         int pw = (int)Math.Ceiling(Bounds.Width * _scale), ph = (int)Math.Ceiling(Bounds.Height * _scale);
         if (pw < 2 || ph < 2)
         {
-            _bitmap?.Dispose();
+            DeferredDisposal.Dispose(_bitmap);
             _bitmap = null;
             InvalidateVisual();
             return;
@@ -256,7 +256,7 @@ internal sealed class XmasSurface : Control
             return;
         }
 
-        _bitmap?.Dispose();
+        DeferredDisposal.Dispose(_bitmap);
         _bitmap = XmasBitmap.Create(pw, ph, _scale);
         _blank = false;
         InvalidateVisual();

@@ -66,7 +66,7 @@
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="2,0,0,10">
                     <!-- Logo PSVH của psviethoa.com (bản chữ VH trắng cho nền tối), quầng sáng nhẹ phía sau cho biểu tượng xanh nổi lên -->
                     <Panel Name="Logo" Width="{Binding IsSidebarCompact, Converter={x:Static conv:AppConverters.LogoWidth}}" VerticalAlignment="Center" ToolTip.Tip="PSVIETHOA — psviethoa.com">
-                        <Ellipse Classes="sidelogoglow" Margin="-10,-12" Opacity="0.55" IsHitTestVisible="False">
+                        <Ellipse Name="LogoGlow" Classes="sidelogoglow" Margin="-10,-12" Opacity="0.55" IsHitTestVisible="False">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
                                     <GradientStop Offset="0" Color="#663B82F6" />
@@ -75,6 +75,8 @@
                             </Ellipse.Fill>
                         </Ellipse>
                         <Image Classes="sidelogodark" Source="avares://PsViethoa.FpkgBuilder.App/Assets/logo-dark.png" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        <!-- Theme Vice City: logo PSVH tô dải hoàng hôn (scripts/make-vicecity-logo.py), cùng kích thước logo gốc -->
+                        <Image Classes="sidelogovice" Source="avares://PsViethoa.FpkgBuilder.App/Assets/vicecity/logo-dark.png" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <!-- Bản chữ VH tối (cùng kích thước) cho thanh bên sáng của Giáng sinh theme sáng -->
                         <Image Classes="sidelogolight" Source="avares://PsViethoa.FpkgBuilder.App/Assets/logo-light.png" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <!-- Giáng sinh: mũ Noel đội lên góc trên bên trái chữ "P" của logo. Toạ độ thiết kế theo ảnh logo ở bề rộng 84
@@ -195,7 +197,8 @@
 
                 <!-- Khung Hệ thống (port từ PSVIETHOA STUDIO): tên CPU, tải / nhiệt CPU, nhiệt độ và đọc/ghi từng ổ. Chỉ Windows. -->
                 <Border Name="SystemHost" DockPanel.Dock="Bottom" Margin="0,6,0,0" IsVisible="{Binding ShowSystemHost}">
-                    <c:SystemPanel />
+                    <c:SystemPanel Collapsed="{Binding SystemPanelCollapsed, Mode=TwoWay}" ShowCpuName="{Binding SystemPanelCpuName}"
+                                   ShowCpuTemp="{Binding SystemPanelCpuTemp}" ShowDisks="{Binding SystemPanelDisks}" />
                 </Border>
 
                 <!-- ===== Nhóm và mục: lưới hai cột như PSVIETHOA STUDIO; thu gọn thì chỉ còn biểu tượng ===== -->

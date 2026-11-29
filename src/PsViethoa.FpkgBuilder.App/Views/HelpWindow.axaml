@@ -15,8 +15,8 @@
                     <PathIcon Data="{StaticResource IconHelp}" Width="22" Height="22" Foreground="{DynamicResource OnAccentBrush}" />
                 </Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="{l:T Help.Title}" FontSize="18" FontWeight="SemiBold" Foreground="#F8FAFC" />
-                    <TextBlock Text="{l:T Help.Subtitle}" FontSize="12.5" Foreground="#94A3B8" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:T Help.Title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}" />
+                    <TextBlock Text="{l:T Help.Subtitle}" FontSize="12.5" Foreground="{DynamicResource FgMutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
         </Border>

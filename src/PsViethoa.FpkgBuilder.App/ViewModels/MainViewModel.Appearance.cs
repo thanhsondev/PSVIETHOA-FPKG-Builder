@@ -41,6 +41,10 @@ public partial class MainViewModel
     [ObservableProperty] private SidebarSizeMode _sidebarSizeMode = SidebarSizeMode.Medium;
     [ObservableProperty] private SidebarLayoutMode _sidebarLayoutMode = SidebarLayoutMode.List;
     [ObservableProperty] private bool _showSystemPanel = true;
+    [ObservableProperty] private bool _systemPanelCollapsed;
+    [ObservableProperty] private bool _systemPanelCpuName = true;
+    [ObservableProperty] private bool _systemPanelCpuTemp = true;
+    [ObservableProperty] private bool _systemPanelDisks = true;
     [ObservableProperty] private bool _animationsEnabled = true;
 
     [ObservableProperty] private bool _xmasTheme = true;
@@ -52,11 +56,13 @@ public partial class MainViewModel
     [ObservableProperty] private bool _xmasMusicOn;
     [ObservableProperty] private double _xmasVolume = 0.35;
 
-    /// <summary>Khung Hệ thống: chỉ Windows, thanh bên mở rộng và người dùng không tắt.</summary>
-    public bool ShowSystemHost => OperatingSystem.IsWindows() && ShowSystemPanel && !IsSidebarCompact;
+    /// <summary>Khung Hệ thống: thanh bên mở rộng và người dùng không tắt (Windows đủ số liệu; macOS / Linux chỉ tải CPU).</summary>
+    public bool ShowSystemHost => SystemPanelSupported && ShowSystemPanel && !IsSidebarCompact;
 
-    /// <summary>Tuỳ chọn khung Hệ thống chỉ có nghĩa trên Windows.</summary>
-    public bool SystemPanelSupported => OperatingSystem.IsWindows();
+    public bool SystemPanelSupported => SystemMonitors.Supported;
+
+    /// <summary>Nhiệt độ CPU và danh sách ổ chỉ có trên Windows.</summary>
+    public bool SystemSensorsSupported => OperatingSystem.IsWindows();
 
     /// <summary>Nhạc nền chỉ có trên Windows (Media Foundation) và macOS (afplay).</summary>
     public bool MusicSupported => XmasMusic.Supported;
@@ -64,23 +70,131 @@ public partial class MainViewModel
     /// <summary>Đã kéo đổi bề rộng thanh bên (nút "Bề rộng tự động" trong cửa sổ Giao diện).</summary>
     public bool HasCustomSidebarWidth => SidebarUserWidth != null;
 
+    // ───── Theme (ThemeManager): theme gốc "Dark" là mặc định ─────
+
+    [ObservableProperty] private string _currentTheme = ThemeManager.DarkKey;
+
+    /// <summary>Theme tối dùng gần nhất — nút mặt trời / mặt trăng trả về theme này khi rời theme Sáng.</summary>
+    private string _lastDarkTheme = ThemeManager.DarkKey;
+
+    /// <summary>Đang đồng bộ IsDarkTheme từ CurrentTheme (không đổi ngược lại theme).</summary>
+    private bool _syncingTheme;
+
+    public bool IsViceCityTheme => CurrentTheme == ThemeManager.ViceCityKey;
+
     // ───── RadioButton hai chiều (giống LanguageVi / LanguageEn) ─────
 
-    public bool ThemeDark
+    public bool ThemeDark { get => CurrentTheme == ThemeManager.DarkKey; set { if (value) CurrentTheme = ThemeManager.DarkKey; } }
+
+    public bool ThemeLight { get => CurrentTheme == ThemeManager.LightKey; set { if (value) CurrentTheme = ThemeManager.LightKey; } }
+
+    public bool ThemeViceCity { get => CurrentTheme == ThemeManager.ViceCityKey; set { if (value) CurrentTheme = ThemeManager.ViceCityKey; } }
+
+    // ───── Hộp chọn giao diện lần đầu: Mặc định / Sáng / Giáng sinh / Vice City ─────
+
+    /// <summary>Chưa chọn theme lần nào (bỏ qua khi chạy chụp màn hình tự động).</summary>
+    public bool NeedsThemeChoice => !_settings.ThemeChosen && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PSVIETHOA_SCREENSHOT"));
+
+    public bool ChoiceDefault { get => ThemeDark && !XmasTheme; set { if (value) PickTheme("Default"); } }
+
+    public bool ChoiceLight { get => ThemeLight; set { if (value) PickTheme("Light"); } }
+
+    public bool ChoiceXmas { get => ThemeDark && XmasTheme; set { if (value) PickTheme("Xmas"); } }
+
+    public bool ChoiceViceCity { get => ThemeViceCity; set { if (value) PickTheme("ViceCity"); } }
+
+    /// <summary>Áp ngay (cửa sổ chính phía sau là bản xem trước). Giáng sinh = theme gốc + hiệu ứng Noel.</summary>
+    public void PickTheme(string choice)
     {
-        get => IsDarkTheme;
-        set
+        switch (choice)
         {
-            if (value) IsDarkTheme = true;
+            case "Light":
+                XmasTheme = false;
+                CurrentTheme = ThemeManager.LightKey;
+                break;
+            case "Xmas":
+                CurrentTheme = ThemeManager.DarkKey;
+                XmasTheme = true;
+                break;
+            case "ViceCity":
+                CurrentTheme = ThemeManager.ViceCityKey;
+                break;
+            default:
+                XmasTheme = false;
+                CurrentTheme = ThemeManager.DarkKey;
+                break;
+        }
+
+        NotifyThemeChoices();
+    }
+
+    /// <summary>
+    /// Mở hộp chọn lần đầu: theme gốc được chọn sẵn. Theme Sáng / Vice City đã lưu từ trước thì giữ; Giáng sinh tự bật từ bản 3.2 (chưa ai
+    /// chọn) nên về theme gốc.
+    /// </summary>
+    public void PrepareThemeChoice()
+    {
+        if (ThemeDark)
+        {
+            PickTheme("Default");
         }
     }
 
-    public bool ThemeLight
+    public void ConfirmThemeChoice()
     {
-        get => !IsDarkTheme;
-        set
+        _settings.ThemeChosen = true;
+        SettingsService.Save(_settings);
+        OnPropertyChanged(nameof(NeedsThemeChoice));
+    }
+
+    private void NotifyThemeChoices()
+    {
+        OnPropertyChanged(nameof(ChoiceDefault));
+        OnPropertyChanged(nameof(ChoiceLight));
+        OnPropertyChanged(nameof(ChoiceXmas));
+        OnPropertyChanged(nameof(ChoiceViceCity));
+    }
+
+    partial void OnCurrentThemeChanged(string value)
+    {
+        var theme = ThemeManager.Find(value);
+        if (!string.Equals(value, theme.Key, StringComparison.Ordinal))
         {
-            if (value) IsDarkTheme = false;
+            CurrentTheme = theme.Key;
+            return;
+        }
+
+        if (theme.IsDark)
+        {
+            _lastDarkTheme = theme.Key;
+        }
+
+        // Tắt Giáng sinh TRƯỚC khi gắn bảng màu: Giáng sinh trả màu gốc cho các brush nó đã đổi.
+        if (theme.ExcludesXmas && XmasTheme)
+        {
+            XmasTheme = false;
+        }
+
+        ThemeManager.Apply(theme);
+        _syncingTheme = true;
+        try
+        {
+            IsDarkTheme = theme.IsDark;
+        }
+        finally
+        {
+            _syncingTheme = false;
+        }
+
+        OnPropertyChanged(nameof(ThemeDark));
+        OnPropertyChanged(nameof(ThemeLight));
+        OnPropertyChanged(nameof(ThemeViceCity));
+        OnPropertyChanged(nameof(IsViceCityTheme));
+        NotifyThemeChoices();
+        if (!string.Equals(_settings.Theme, theme.Key, StringComparison.Ordinal))
+        {
+            _settings.Theme = theme.Key;
+            SaveAppearance();
         }
     }
 
@@ -109,8 +223,12 @@ public partial class MainViewModel
             SidebarSizeMode = Enum.TryParse<SidebarSizeMode>(_settings.SidebarSize, true, out var size) && Enum.IsDefined(size) ? size : SidebarSizeMode.Medium;
             SidebarLayoutMode = Enum.TryParse<SidebarLayoutMode>(_settings.SidebarLayout, true, out var layout) && Enum.IsDefined(layout) ? layout : SidebarLayoutMode.List;
             ShowSystemPanel = _settings.ShowSystemPanel;
+            SystemPanelCollapsed = _settings.SystemPanelCollapsed;
+            SystemPanelCpuName = _settings.SystemPanelCpuName;
+            SystemPanelCpuTemp = _settings.SystemPanelCpuTemp;
+            SystemPanelDisks = _settings.SystemPanelDisks;
             AnimationsEnabled = _settings.Animations;
-            XmasTheme = _settings.XmasTheme;
+            XmasTheme = _settings.XmasTheme && !ThemeManager.Find(CurrentTheme).ExcludesXmas;
             XmasSnow = _settings.XmasSnow;
             XmasLights = _settings.XmasLights;
             XmasSleigh = _settings.XmasSleigh;
@@ -170,6 +288,30 @@ public partial class MainViewModel
         SaveAppearance();
     }
 
+    partial void OnSystemPanelCollapsedChanged(bool value)
+    {
+        _settings.SystemPanelCollapsed = value;
+        SaveAppearance();
+    }
+
+    partial void OnSystemPanelCpuNameChanged(bool value)
+    {
+        _settings.SystemPanelCpuName = value;
+        SaveAppearance();
+    }
+
+    partial void OnSystemPanelCpuTempChanged(bool value)
+    {
+        _settings.SystemPanelCpuTemp = value;
+        SaveAppearance();
+    }
+
+    partial void OnSystemPanelDisksChanged(bool value)
+    {
+        _settings.SystemPanelDisks = value;
+        SaveAppearance();
+    }
+
     partial void OnAnimationsEnabledChanged(bool value)
     {
         _settings.Animations = value;
@@ -179,7 +321,14 @@ public partial class MainViewModel
 
     partial void OnXmasThemeChanged(bool value)
     {
+        // Bật Noel khi đang ở Vice City: về theme gốc trước (gỡ bảng màu Vice City) rồi lớp Giáng sinh mới đổi màu.
+        if (value && ThemeManager.Find(CurrentTheme).ExcludesXmas)
+        {
+            CurrentTheme = ThemeManager.DarkKey;
+        }
+
         _settings.XmasTheme = value;
+        NotifyThemeChoices();
         SaveAppearance();
     }
 
@@ -226,15 +375,19 @@ public partial class MainViewModel
     [RelayCommand]
     private void AutoSidebarWidth() => ResetSidebarWidth();
 
-    /// <summary>Khôi phục mặc định: theme tối, thanh bên cỡ Vừa / kiểu Chi tiết (như 3.0) / bề rộng tự động, mọi hiệu ứng bật, nhạc nền tắt.</summary>
+    /// <summary>Khôi phục mặc định: theme gốc, thanh bên cỡ Vừa / kiểu Chi tiết (như 3.0) / bề rộng tự động, mọi hiệu ứng bật, nhạc nền tắt.</summary>
     [RelayCommand]
     private void ResetAppearance()
     {
-        IsDarkTheme = true;
+        CurrentTheme = ThemeManager.DarkKey;
         SidebarSizeMode = SidebarSizeMode.Medium;
         SidebarLayoutMode = SidebarLayoutMode.List;
         ResetSidebarWidth();
         ShowSystemPanel = true;
+        SystemPanelCollapsed = false;
+        SystemPanelCpuName = true;
+        SystemPanelCpuTemp = true;
+        SystemPanelDisks = true;
         AnimationsEnabled = true;
         XmasTheme = true;
         XmasSnow = true;

@@ -203,6 +203,10 @@ public partial class MainWindow : Window
             Motion.Suppressed = true;
             _ = CaptureAndExitAsync(screenshotPath);
         }
+        else if (ViewModel.NeedsThemeChoice)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowThemePicker, Avalonia.Threading.DispatcherPriority.Loaded);
+        }
 
         // Mở thẳng một trang khi khởi động (chụp màn hình/kiểm thử): PSVIETHOA_PAGE=Ps4Patch|Ftp|SaveResign|… (tên AppPage)
         if (Enum.TryParse<AppPage>(Environment.GetEnvironmentVariable("PSVIETHOA_PAGE"), ignoreCase: true, out var startPage))
@@ -634,6 +638,18 @@ public partial class MainWindow : Window
     {
         var help = new HelpWindow();
         help.ShowDialog(this);
+    }
+
+    /// <summary>Lần đầu mở app: chọn giao diện (theme gốc chọn sẵn), cửa sổ chính phía sau đổi ngay theo thẻ đang chọn.</summary>
+    private void ShowThemePicker()
+    {
+        if (ViewModel is not { NeedsThemeChoice: true } vm)
+        {
+            return;
+        }
+
+        vm.PrepareThemeChoice();
+        new ThemePickerWindow { DataContext = vm }.ShowDialog(this);
     }
 
     /// <summary>Cửa sổ Giao diện (nút bảng màu ở chân thanh bên): theme, thanh bên, hiệu ứng — áp dụng ngay khi chọn.</summary>

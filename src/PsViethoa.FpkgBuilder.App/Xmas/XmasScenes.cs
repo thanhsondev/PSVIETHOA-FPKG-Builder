@@ -445,7 +445,8 @@ internal static class XmasScenes
             t.BrushB = new ImageBrush(t.Bitmap) { Stretch = Stretch.Fill };
             t.Painter = null;
             fresh = true;
-            old?.Dispose();
+            // The previous frame's ImageBrush still references the old bitmap on the render thread.
+            DeferredDisposal.Dispose(old);
         }
 
         t.Opacity = op;

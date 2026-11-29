@@ -1,0 +1,182 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+        xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+        x:Class="PsViethoa.FpkgBuilder.App.Views.ThemePickerWindow"
+        x:DataType="vm:MainViewModel"
+        Title="{l:T ThemePicker.Title}"
+        Width="860" SizeToContent="Height" MinWidth="640"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False">
+
+    <!-- Hộp chọn giao diện lần đầu mở app. Mỗi thẻ bind thẳng vào MainViewModel nên cửa sổ chính phía sau đổi ngay (xem trước trực tiếp);
+         theme gốc được chọn sẵn. Ảnh xem trước dùng màu cố định của từng theme, không theo theme đang áp. -->
+    <Window.Resources>
+        <ControlTheme x:Key="ThemeCard" TargetType="RadioButton">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="10" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_Root">
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#PART_Root">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" />
+            </Style>
+        </ControlTheme>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.cardtitle">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
+        </Style>
+        <Style Selector="Border.preview">
+            <Setter Property="Height" Value="118" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.bar">
+            <Setter Property="Height" Value="9" />
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBrush}" Padding="22,16">
+            <Grid ColumnDefinitions="Auto,14,*">
+                <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconPalette}" Width="21" Height="21" Foreground="{DynamicResource OnAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{l:T ThemePicker.Title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}" />
+                    <TextBlock Classes="small muted" Text="{l:T ThemePicker.Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="20,18" ColumnDefinitions="*,14,*" RowDefinitions="Auto,14,Auto">
+
+            <!-- ===== Mặc định (theme gốc) ===== -->
+            <RadioButton Theme="{StaticResource ThemeCard}" GroupName="firsttheme" IsChecked="{Binding ChoiceDefault, Mode=TwoWay}">
+                <StackPanel Spacing="8">
+                    <Border Classes="preview" Background="#0F172A">
+                        <Grid ColumnDefinitions="78,*">
+                            <Border Background="#0A1124" Padding="8,10">
+                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/logo-dark.png" VerticalAlignment="Top" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10" Spacing="7">
+                                <Border Classes="bar" Background="#1B2336" />
+                                <Border Classes="bar" Width="70" HorizontalAlignment="Left" Background="#22C55E" />
+                                <Border Height="46" CornerRadius="7" Background="#1B2336" BorderBrush="#334155" BorderThickness="1" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Classes="cardtitle" Text="{l:T ThemePicker.Default}" />
+                    <TextBlock Classes="small muted" Text="{l:T ThemePicker.Default.Desc}" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+
+            <!-- ===== Sáng ===== -->
+            <RadioButton Grid.Column="2" Theme="{StaticResource ThemeCard}" GroupName="firsttheme" IsChecked="{Binding ChoiceLight, Mode=TwoWay}">
+                <StackPanel Spacing="8">
+                    <Border Classes="preview" Background="#F1F5F9">
+                        <Grid ColumnDefinitions="78,*">
+                            <Border Background="#0A1124" Padding="8,10">
+                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/logo-dark.png" VerticalAlignment="Top" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10" Spacing="7">
+                                <Border Classes="bar" Background="#E2E8F0" />
+                                <Border Classes="bar" Width="70" HorizontalAlignment="Left" Background="#16A34A" />
+                                <Border Height="46" CornerRadius="7" Background="#FFFFFF" BorderBrush="#D9E0EA" BorderThickness="1" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Classes="cardtitle" Text="{l:T ThemePicker.Light}" />
+                    <TextBlock Classes="small muted" Text="{l:T ThemePicker.Light.Desc}" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+
+            <!-- ===== Giáng sinh ===== -->
+            <RadioButton Grid.Row="2" Theme="{StaticResource ThemeCard}" GroupName="firsttheme" IsChecked="{Binding ChoiceXmas, Mode=TwoWay}">
+                <StackPanel Spacing="8">
+                    <Border Classes="preview" Background="#0A1F15">
+                        <Grid ColumnDefinitions="78,*">
+                            <Border Background="#0C2216" Padding="8,10">
+                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/logo-dark.png" VerticalAlignment="Top" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10" Spacing="7">
+                                <StackPanel Orientation="Horizontal" Spacing="9">
+                                    <Ellipse Width="7" Height="7" Fill="#F87171" />
+                                    <Ellipse Width="7" Height="7" Fill="#FBBF24" />
+                                    <Ellipse Width="7" Height="7" Fill="#4ADE80" />
+                                    <Ellipse Width="7" Height="7" Fill="#60A5FA" />
+                                    <Ellipse Width="7" Height="7" Fill="#F87171" />
+                                </StackPanel>
+                                <Border Classes="bar" Width="70" HorizontalAlignment="Left" Background="#22C55E" />
+                                <Border Height="40" CornerRadius="7" Background="#112C1E" BorderBrush="#2D5C42" BorderThickness="1">
+                                    <PathIcon Data="{StaticResource IconXmasTree}" Width="18" Height="18" Foreground="#4ADE80" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Classes="cardtitle" Text="{l:T ThemePicker.Xmas}" />
+                    <TextBlock Classes="small muted" Text="{l:T ThemePicker.Xmas.Desc}" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+
+            <!-- ===== Vice City ===== -->
+            <RadioButton Grid.Row="2" Grid.Column="2" Theme="{StaticResource ThemeCard}" GroupName="firsttheme" IsChecked="{Binding ChoiceViceCity, Mode=TwoWay}">
+                <StackPanel Spacing="8">
+                    <Border Classes="preview" Background="#120A1F">
+                        <Grid ColumnDefinitions="78,*">
+                            <Border Padding="8,10">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                        <GradientStop Offset="0" Color="#221039" />
+                                        <GradientStop Offset="1" Color="#0E0619" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/vicecity/logo-dark.png" VerticalAlignment="Top" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10" Spacing="7">
+                                <Border Classes="bar" Background="#1E1233" />
+                                <Border Classes="bar" Width="70" HorizontalAlignment="Left">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                            <GradientStop Offset="0" Color="#FFBE50" />
+                                            <GradientStop Offset="0.5" Color="#FF4D9D" />
+                                            <GradientStop Offset="1" Color="#8C52FF" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Border Height="46" CornerRadius="7" Background="#1E1233" BorderBrush="#FF4D9D" BorderThickness="1" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Classes="cardtitle" Text="{l:T ThemePicker.ViceCity}" />
+                    <TextBlock Classes="small muted" Text="{l:T ThemePicker.ViceCity.Desc}" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+        </Grid>
+
+        <Border Grid.Row="2" Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <Button Classes="primary" MinWidth="140" HorizontalAlignment="Right" Name="StartButton" Content="{l:T ThemePicker.Start}" IsDefault="True" />
+        </Border>
+    </Grid>
+</Window>

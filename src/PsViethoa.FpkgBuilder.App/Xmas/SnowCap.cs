@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.App.Xmas.Gdi;
 
 namespace PsViethoa.FpkgBuilder.App.Xmas;
@@ -61,7 +62,7 @@ internal sealed class SnowCap : Control
             {
                 foreach (var old in cache.Values)
                 {
-                    old.Dispose();
+                    DeferredDisposal.Dispose(old);
                 }
 
                 cache.Clear();

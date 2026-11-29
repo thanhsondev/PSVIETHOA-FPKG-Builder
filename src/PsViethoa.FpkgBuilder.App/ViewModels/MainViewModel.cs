@@ -1644,12 +1644,15 @@ public sealed partial class MainViewModel : ObservableObject
         CopyResultCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>Nút mặt trời / mặt trăng: Sáng ↔ theme tối dùng gần nhất (theme gốc hoặc Vice City).</summary>
     partial void OnIsDarkThemeChanged(bool value)
     {
-        App.ApplyTheme(value);
+        if (!_syncingTheme)
+        {
+            CurrentTheme = value ? _lastDarkTheme : ThemeManager.LightKey;
+        }
+
         OnPropertyChanged(nameof(ThemeTooltip));
-        OnPropertyChanged(nameof(ThemeDark));
-        OnPropertyChanged(nameof(ThemeLight));
     }
 
     partial void OnSourcePathChanged(string value)
@@ -2012,7 +2015,7 @@ public sealed partial class MainViewModel : ObservableObject
             PublishingToolsPath = IsWindows ? (PublishingToolsLocator.Find(s.PublishingToolsPath) ?? s.PublishingToolsPath) : s.PublishingToolsPath;
             AdvancedExpanded = s.AdvancedExpanded;
             AutoScrollLog = s.AutoScrollLog;
-            IsDarkTheme = !string.Equals(s.Theme, "Light", StringComparison.OrdinalIgnoreCase);
+            CurrentTheme = ThemeManager.Find(s.Theme).Key;
             IsExtractMode = s.ExtractMode;
         }
         finally
@@ -2173,7 +2176,7 @@ public sealed partial class MainViewModel : ObservableObject
         s.PublishingToolsPath = PublishingToolsPath.Trim();
         s.AdvancedExpanded = AdvancedExpanded;
         s.AutoScrollLog = AutoScrollLog;
-        s.Theme = IsDarkTheme ? "Dark" : "Light";
+        s.Theme = CurrentTheme;
         s.Language = Loc.Current.Language;
         s.ExtractMode = IsExtractMode;
         Extraction.SaveSettings();
