@@ -61,7 +61,7 @@
                     <StackPanel Spacing="10">
                         <TextBlock Classes="section" Text="{l:T Appearance.Theme}" />
                         <Border Classes="seg">
-                            <Grid ColumnDefinitions="*,4,*">
+                            <Grid ColumnDefinitions="*,4,*,4,*">
                                 <RadioButton Classes="seg" Theme="{StaticResource SegmentRadio}" GroupName="aptheme" IsChecked="{Binding ThemeDark, Mode=TwoWay}" HorizontalAlignment="Stretch">
                                     <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                         <PathIcon Data="{StaticResource IconMoon}" Width="14" Height="14" />
@@ -74,8 +74,15 @@
                                         <TextBlock Text="{l:T Appearance.Theme.Light}" />
                                     </StackPanel>
                                 </RadioButton>
+                                <RadioButton Grid.Column="4" Classes="seg" Theme="{StaticResource SegmentRadio}" GroupName="aptheme" IsChecked="{Binding ThemeViceCity, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                        <PathIcon Data="{StaticResource IconGamepad}" Width="14" Height="14" />
+                                        <TextBlock Text="{l:T Appearance.Theme.ViceCity}" />
+                                    </StackPanel>
+                                </RadioButton>
                             </Grid>
                         </Border>
+                        <TextBlock Classes="small muted" Text="{l:T Appearance.Theme.Hint}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -130,6 +137,16 @@
                                 <TextBlock Text="{l:T Appearance.Width.Reset}" />
                             </Button>
                         </Grid>
+                        <!-- Từng phần của khung Hệ thống: phần nào tắt thì không đọc cảm biến đó (máy nhiều ổ không làm khung phình to) -->
+                        <StackPanel Spacing="2" Margin="28,-4,0,0" IsVisible="{Binding SystemPanelSupported}" IsEnabled="{Binding ShowSystemPanel}">
+                            <WrapPanel>
+                                <CheckBox Classes="opt" Margin="0,1,16,1" IsChecked="{Binding SystemPanelCpuName, Mode=TwoWay}" Content="{l:T Appearance.SystemPanel.CpuName}" />
+                                <CheckBox Classes="opt" Margin="0,1,16,1" IsChecked="{Binding SystemPanelCpuTemp, Mode=TwoWay}" Content="{l:T Appearance.SystemPanel.CpuTemp}" IsVisible="{Binding SystemSensorsSupported}" />
+                                <CheckBox Classes="opt" Margin="0,1,16,1" IsChecked="{Binding SystemPanelDisks, Mode=TwoWay}" Content="{l:T Appearance.SystemPanel.Disks}" IsVisible="{Binding SystemSensorsSupported}" />
+                                <CheckBox Classes="opt" Margin="0,1,16,1" IsChecked="{Binding SystemPanelCollapsed, Mode=TwoWay}" Content="{l:T Appearance.SystemPanel.Collapsed}" />
+                            </WrapPanel>
+                            <TextBlock Classes="small muted" Text="{l:T Appearance.SystemPanel.Hint}" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

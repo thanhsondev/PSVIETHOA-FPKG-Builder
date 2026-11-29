@@ -95,7 +95,7 @@
 
             <SolidColorBrush x:Key="BgBrush" Color="#F1F5F9" />
             <SolidColorBrush x:Key="BgElevatedBrush" Color="#E9EEF5" />
-            <SolidColorBrush x:Key="HeaderBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="HeaderBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="CardHoverBrush" Color="#F8FAFC" />
             <SolidColorBrush x:Key="MutedBrush" Color="#E2E8F0" />
@@ -131,12 +131,12 @@
             <SolidColorBrush x:Key="InputBorderBrush" Color="#CBD5E1" />
             <SolidColorBrush x:Key="InputBorderHoverBrush" Color="#94A3B8" />
 
-            <SolidColorBrush x:Key="LogBgBrush" Color="#0F172A" />
-            <SolidColorBrush x:Key="LogFgBrush" Color="#CBD5E1" />
+            <SolidColorBrush x:Key="LogBgBrush" Color="#F8FAFC" />
+            <SolidColorBrush x:Key="LogFgBrush" Color="#1E293B" />
             <SolidColorBrush x:Key="LogTimeBrush" Color="#64748B" />
-            <SolidColorBrush x:Key="LogWarningBrush" Color="#FBBF24" />
-            <SolidColorBrush x:Key="LogErrorBrush" Color="#F87171" />
-            <SolidColorBrush x:Key="LogSuccessBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="LogWarningBrush" Color="#B45309" />
+            <SolidColorBrush x:Key="LogErrorBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="LogSuccessBrush" Color="#15803D" />
 
             <SolidColorBrush x:Key="ScrimBrush" Color="#B3F1F5F9" />
             <BoxShadows x:Key="CardShadow">0 2 8 0 #14000000</BoxShadows>

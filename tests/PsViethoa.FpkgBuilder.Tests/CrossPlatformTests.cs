@@ -216,6 +216,28 @@ public sealed class CrossPlatformTests
         Parallel.For(0, 32, _ => Assert.NotNull(DiskSpaceAdvisor.AllDrives(fresh: true)));
     }
 
+    /// <summary>
+    /// Ảnh Giáng sinh đang hiển thị (ImageBrush nền khung log / danh sách, lớp vẽ) không được Dispose ngay: luồng render của Avalonia
+    /// còn vẽ frame trước với ảnh đó và ném ObjectDisposedException — tiến trình sập (macOS #20, #27). Phải đi qua DeferredDisposal.
+    /// </summary>
+    [Fact]
+    public void XmasBitmaps_AreDisposedOnlyAfterTheRenderThreadMovedOn()
+    {
+        var src = FindSourceRoot();
+        if (src == null)
+        {
+            return;
+        }
+
+        var direct = new System.Text.RegularExpressions.Regex(@"\b(old|_bitmap|bitmap)\??\.Dispose\(\)");
+        var offenders = Directory.EnumerateFiles(Path.Combine(src, "PsViethoa.FpkgBuilder.App", "Xmas"), "*.cs")
+            .SelectMany(path => File.ReadLines(path).Select((line, index) => (path, line, index)))
+            .Where(x => direct.IsMatch(x.line))
+            .Select(x => $"{Path.GetFileName(x.path)}:{x.index + 1}: {x.line.Trim()}")
+            .ToList();
+        Assert.Empty(offenders);
+    }
+
     private static string? FindSourceRoot()
     {
         var current = AppContext.BaseDirectory;

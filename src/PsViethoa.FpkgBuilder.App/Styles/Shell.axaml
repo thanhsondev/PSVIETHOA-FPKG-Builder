@@ -295,6 +295,46 @@
     <Style Selector="Image.sidelogolight">
         <Setter Property="IsVisible" Value="False" />
     </Style>
+    <Style Selector="Image.sidelogovice">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- ===== Theme Vice City (lớp vicecity do MainWindow đặt lên SidebarView): logo PSVH màu Vice City, chữ PSVIETHOA dải hoàng hôn ===== -->
+    <Style Selector=":is(UserControl).vicecity Image.sidelogodark">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity Image.sidelogovice">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity TextBlock.sidebrand">
+        <Setter Property="Foreground">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                <GradientStop Offset="0" Color="#FFBE50" />
+                <GradientStop Offset="0.5" Color="#FF4D9D" />
+                <GradientStop Offset="1" Color="#B07BFF" />
+            </LinearGradientBrush>
+        </Setter>
+    </Style>
+    <Style Selector=":is(UserControl).vicecity TextBlock.sideproduct">
+        <Setter Property="Foreground" Value="#FF9ACB" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity Border.sideversion">
+        <Setter Property="Background" Value="#26FF4D9D" />
+        <Setter Property="BorderBrush" Value="#66FF4D9D" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity Border.sideversion TextBlock">
+        <Setter Property="Foreground" Value="#FFC6E2" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity PathIcon.sidesearchicon">
+        <Setter Property="Foreground" Value="#9A83B8" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity Border.sideline">
+        <Setter Property="Background" Value="#33204D" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity Border.sidelangbox">
+        <Setter Property="Background" Value="#170C2A" />
+        <Setter Property="BorderBrush" Value="#33204D" />
+    </Style>
 
     <!-- ===== Giáng sinh: nút Noel / Nhạc (đang bật = viền + chữ xanh như nút Outline của Studio) ===== -->
     <Style Selector="Button.xmas">
@@ -374,6 +414,14 @@
     <Style Selector="RadioButton.sidelang:checked /template/ Border#PART_Root">
         <Setter Property="Background" Value="#163A2B" />
         <Setter Property="BorderBrush" Value="#22C55E" />
+    </Style>
+    <!-- Vice City: đặt SAU kiểu gốc ở trên (style khai báo sau thắng) -->
+    <Style Selector=":is(UserControl).vicecity RadioButton.sidelang:pointerover /template/ Border#PART_Root">
+        <Setter Property="Background" Value="#26123D" />
+    </Style>
+    <Style Selector=":is(UserControl).vicecity RadioButton.sidelang:checked /template/ Border#PART_Root">
+        <Setter Property="Background" Value="#3A1533" />
+        <Setter Property="BorderBrush" Value="#FF4D9D" />
     </Style>
 
     <!-- ===== Đầu trang ===== -->
@@ -583,5 +631,133 @@
     <Style Selector=":is(UserControl).xmasday Border.navsearch">
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Background" Value="#B3DCEDE4" />
+    </Style>
+
+    <!-- ===== Theme SÁNG (không Noel): thanh bên sáng theo trang, tông slate trung tính (lớp lightside do SidebarView đặt) ===== -->
+    <Style Selector=":is(UserControl).lightside TextBlock.sidebrand">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside TextBlock.sideproduct">
+        <Setter Property="Foreground" Value="#0369A1" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.sideversion">
+        <Setter Property="Background" Value="#140369A1" />
+        <Setter Property="BorderBrush" Value="#4D0369A1" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.sideversion TextBlock">
+        <Setter Property="Foreground" Value="#0369A1" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside PathIcon.sidesearchicon">
+        <Setter Property="Foreground" Value="#64748B" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.sideline">
+        <Setter Property="Background" Value="#E2E8F0" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.sidelangbox">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Image.sidelogodark">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Image.sidelogolight">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Ellipse.sidelogoglow">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav PathIcon.navglyph">
+        <Setter Property="Foreground" Value="#475569" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav:pointerover PathIcon.navglyph">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav TextBlock.navtitle">
+        <Setter Property="Foreground" Value="#1E293B" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav:pointerover TextBlock.navtitle">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav:checked TextBlock.navtitle">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav TextBlock.navsub">
+        <Setter Property="Foreground" Value="#64748B" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav Border.navhover">
+        <Setter Property="Background" Value="#0F0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav Border.navtile">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav:pointerover Border.navtile">
+        <Setter Property="BorderBrush" Value="#94A3B8" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav Border.navindex">
+        <Setter Property="Background" Value="#F8FAFC" />
+        <Setter Property="BorderBrush" Value="#E2E8F0" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.nav TextBlock.navindex">
+        <Setter Property="Foreground" Value="#64748B" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.navcell Border.navcellbg">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.navcell:pointerover Border.navcellbg">
+        <Setter Property="BorderBrush" Value="#94A3B8" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.navsearch">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside TextBox.navsearch">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside TextBox.navsearch:focus">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.kbd">
+        <Setter Property="Background" Value="#F1F5F9" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Border.kbd TextBlock">
+        <Setter Property="Foreground" Value="#475569" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.side">
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#D9E0EA" />
+        <Setter Property="Foreground" Value="#334155" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#F1F5F9" />
+        <Setter Property="BorderBrush" Value="#94A3B8" />
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.side PathIcon">
+        <Setter Property="Foreground" Value="#334155" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.side:pointerover PathIcon">
+        <Setter Property="Foreground" Value="#0F172A" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.side:disabled PathIcon">
+        <Setter Property="Foreground" Value="#94A3B8" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside Button.xmas TextBlock">
+        <Setter Property="Foreground" Value="#334155" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.sidelang">
+        <Setter Property="Foreground" Value="#475569" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.sidelang:checked">
+        <Setter Property="Foreground" Value="#15803D" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.sidelang:pointerover /template/ Border#PART_Root">
+        <Setter Property="Background" Value="#F1F5F9" />
+    </Style>
+    <Style Selector=":is(UserControl).lightside RadioButton.sidelang:checked /template/ Border#PART_Root">
+        <Setter Property="Background" Value="#DCFCE7" />
+        <Setter Property="BorderBrush" Value="#22C55E" />
     </Style>
 </Styles>
