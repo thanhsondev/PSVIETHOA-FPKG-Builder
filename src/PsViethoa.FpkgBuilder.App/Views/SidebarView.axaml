@@ -128,7 +128,7 @@
                                 <Border Width="22" Height="22" CornerRadius="6" Background="#FFFFFF" Padding="1.5" IsVisible="{Binding LanguageVi}">
                                     <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/psviethoa-donate.png" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                                 </Border>
-                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/kofi.png" Width="22" Height="18" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding LanguageEn}" />
+                                <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/kofi.png" Width="22" Height="18" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding !LanguageVi}" />
                             </Panel>
                             <TextBlock Text="{l:T Donate.Button}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
@@ -150,9 +150,10 @@
                         <Slider Grid.Column="4" Name="MusicVolume" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" Margin="0,-6" ToolTip.Tip="{l:T Xmas.Volume}" AutomationProperties.Name="{l:T Xmas.Volume}" />
                     </Grid>
                     <Border Classes="sidelangbox" BorderThickness="1" CornerRadius="8" Padding="2" IsVisible="{Binding !IsSidebarCompact}" ToolTip.Tip="{l:T Header.LanguageTip}">
-                        <Grid ColumnDefinitions="*,3,*">
+                        <Grid ColumnDefinitions="*,3,*" RowDefinitions="Auto,3,Auto">
                             <RadioButton Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="Tiếng Việt" IsChecked="{Binding LanguageVi, Mode=TwoWay}" />
                             <RadioButton Grid.Column="2" Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="English" IsChecked="{Binding LanguageEn, Mode=TwoWay}" />
+                            <RadioButton Grid.Row="2" Grid.ColumnSpan="3" Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="Русский" IsChecked="{Binding LanguageRu, Mode=TwoWay}" />
                         </Grid>
                     </Border>
                     <UniformGrid Rows="1" Columns="5" IsVisible="{Binding !IsSidebarCompact}">
@@ -184,7 +185,7 @@
                             <Border Width="22" Height="22" CornerRadius="6" Background="#FFFFFF" Padding="1.5" IsVisible="{Binding LanguageVi}">
                                 <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/psviethoa-donate.png" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                             </Border>
-                            <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/kofi.png" Width="22" Height="18" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding LanguageEn}" />
+                            <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/kofi.png" Width="22" Height="18" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding !LanguageVi}" />
                         </Panel>
                     </Button>
                     <Button Classes="side" IsVisible="{Binding IsSidebarCompact}" Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{l:T Shell.Expand}">

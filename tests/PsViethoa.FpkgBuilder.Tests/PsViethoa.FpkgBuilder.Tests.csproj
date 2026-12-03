@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/PsViethoa.FpkgBuilder.Core/PsViethoa.FpkgBuilder.Core.csproj" />
+    <ProjectReference Include="../../src/PsViethoa.FpkgBuilder.App/PsViethoa.FpkgBuilder.App.csproj" />
     <Reference Include="LibProsperoPkg">
       <HintPath>$(MSBuildThisFileDirectory)../../libs/LibProsperoPkg.dll</HintPath>
       <Private>true</Private>

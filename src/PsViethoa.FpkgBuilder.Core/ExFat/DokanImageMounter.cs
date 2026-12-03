@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using DokanNet;
@@ -190,10 +191,10 @@ public static class DokanImageMounter
     {
         if (!IsDriverInstalled)
         {
-            throw new IOException("Dokan driver (dokan2.dll) is not installed.");
+            throw new IOException(Loc.T("Mount.DokanMissing"));
         }
 
-        var letter = PickDriveLetter(UsedDriveLetters()) ?? throw new IOException("No free drive letter for the virtual disk.");
+        var letter = PickDriveLetter(UsedDriveLetters()) ?? throw new IOException(Loc.T("Mount.NoDriveLetter"));
         var mountPoint = letter + ":\\";
         var fileSystem = new ExFatVirtualFileSystem(image, appRoot, wrapperName, hideJunk, overlays, volumeLabel, hiddenPaths);
 
@@ -216,7 +217,7 @@ public static class DokanImageMounter
 
             if (!fileSystem.WaitForMount(MountTimeout, cancellationToken))
             {
-                throw new IOException($"Dokan did not mount {mountPoint} within {MountTimeout.TotalSeconds:0} s.");
+                throw new IOException(Loc.F("Mount.DokanTimeout", mountPoint, MountTimeout.TotalSeconds));
             }
 
             var sourceFolder = Path.Combine(mountPoint, fileSystem.SourceRelativePath);
@@ -226,7 +227,7 @@ public static class DokanImageMounter
                 cancellationToken.ThrowIfCancellationRequested();
                 if (DateTime.UtcNow > deadline || !instance.IsFileSystemRunning())
                 {
-                    throw new IOException($"The virtual disk {mountPoint} did not become visible.");
+                    throw new IOException(Loc.F("Mount.NotVisible", mountPoint));
                 }
 
                 Thread.Sleep(100);

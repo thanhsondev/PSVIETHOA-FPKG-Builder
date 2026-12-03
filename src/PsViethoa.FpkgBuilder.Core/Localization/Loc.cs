@@ -14,11 +14,13 @@ public sealed class Loc : INotifyPropertyChanged
 {
     public const string Vietnamese = "vi";
     public const string English = "en";
+    public const string Russian = "ru";
 
     public static IReadOnlyList<LanguageOption> Languages { get; } =
     [
         new(Vietnamese, "Tiếng Việt"),
         new(English, "English"),
+        new(Russian, "Русский"),
     ];
 
     public static Loc Current { get; } = new();
@@ -69,6 +71,7 @@ public sealed class Loc : INotifyPropertyChanged
     }
 
     public static string Normalize(string? code) =>
+        code != null && code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ? Russian :
         code != null && code.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? English : Vietnamese;
 
     public static string DetectSystemLanguage() =>

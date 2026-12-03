@@ -443,7 +443,7 @@ public sealed class ExFatImage : IDisposable
         {
             if (++guard > (long)ClusterCount + 2)
             {
-                throw new InvalidDataException("exFAT: vòng lặp chuỗi cluster (ảnh hỏng).");
+                throw new InvalidDataException(Loc.T("ExFat.ChainLoop"));
             }
 
             var next = NextCluster(current);
@@ -479,7 +479,7 @@ public sealed class ExFatImage : IDisposable
 
         if (total > MaxDirectoryBytes)
         {
-            throw new InvalidDataException("exFAT: thư mục quá lớn.");
+            throw new InvalidDataException(Loc.T("ExFat.DirectoryTooLarge"));
         }
 
         var data = new byte[total];
@@ -529,7 +529,7 @@ public sealed class ExFatImage : IDisposable
     {
         if (!directory.IsDirectory)
         {
-            throw new ArgumentException("Not a directory", nameof(directory));
+            throw new ArgumentException(Loc.T("Fs.NotDirectory"), nameof(directory));
         }
 
         return Pfs is { } pfs ? pfs.Enumerate(directory) : EnumerateExFat(directory);
@@ -674,7 +674,7 @@ public sealed class ExFatImage : IDisposable
     {
         if (file.IsDirectory)
         {
-            throw new ArgumentException("Not a file", nameof(file));
+            throw new ArgumentException(Loc.T("Fs.NotFile"), nameof(file));
         }
 
         return Pfs is { } pfs ? pfs.OpenRead(file) : new ExFatFileStream(this, file, GetExtents(file));
@@ -684,7 +684,7 @@ public sealed class ExFatImage : IDisposable
     {
         if (file.Length > maxBytes)
         {
-            throw new InvalidDataException($"exFAT: tệp {file.Name} lớn hơn giới hạn {maxBytes} byte.");
+            throw new InvalidDataException(Loc.F("ExFat.FileTooLarge", file.Name, maxBytes));
         }
 
         using var stream = OpenRead(file);

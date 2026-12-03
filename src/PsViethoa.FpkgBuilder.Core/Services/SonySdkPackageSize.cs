@@ -41,7 +41,7 @@ public static class SonySdkPackageSize
     {
         if (sdkProfile is not (Sdk279 or Sdk313))
         {
-            throw new ArgumentException($"unsupported auto-size SDK profile: {sdkProfile}", nameof(sdkProfile));
+            throw new ArgumentException(Loc.F("Sdk.SizeProfile", sdkProfile), nameof(sdkProfile));
         }
 
         if (unpackedBytes < 0 || fileCount < 0)
@@ -164,7 +164,7 @@ public static class SonySdkPackageSize
 
             if (selection.MountLevel != 0)
             {
-                throw new InvalidDataException("lv3 requires kernel.addcontMountLevel to be absent or 0");
+                throw new InvalidDataException(Loc.T("Sdk.SizeLv3"));
             }
 
             kernel["appSizeInGib"] = appSize;
@@ -176,7 +176,7 @@ public static class SonySdkPackageSize
 
         if ((selection.MountLevel == 1 && selection.AttributePub is not (0 or 1)) || (selection.MountLevel == 2 && selection.AttributePub != 0))
         {
-            throw new InvalidDataException($"attributePub={selection.AttributePub} is incompatible with kernel.addcontMountLevel={selection.MountLevel}");
+            throw new InvalidDataException(Loc.F("Sdk.SizeIncompatible", selection.AttributePub, selection.MountLevel));
         }
     }
 

@@ -1252,7 +1252,7 @@ public static partial class SonySdkProject
             var destination = Path.Combine(generatedSystem, conversion.PngName);
             if (File.Exists(destination) || Directory.Exists(destination))
             {
-                throw new IOException($"generated PNG already exists: {destination}");
+                throw new IOException(Loc.F("Sdk.GeneratedPngExists", destination));
             }
 
             lines.Add($"Converting sce_sys/{Path.GetFileName(conversion.DdsPath)} to {conversion.PngName} ({Mode(conversion)})...");

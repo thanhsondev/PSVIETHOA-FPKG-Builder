@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -208,20 +209,20 @@ public static class SonySdkPlayGo
     {
         if (chunk.Length < 256 || !chunk[..4].SequenceEqual("plgx"u8) || BinaryPrimitives.ReadUInt16LittleEndian(chunk[4..]) != 0x1000)
         {
-            throw new InvalidDataException("playgo-chunk.dat: not a PS5 plgx 0x1000 table");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation01"));
         }
 
         var length = BinaryPrimitives.ReadUInt32LittleEndian(chunk[16..]);
         if (length != chunk.Length)
         {
-            throw new InvalidDataException($"playgo-chunk.dat: stored length {length} does not match file length {chunk.Length}");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation02", length, chunk.Length));
         }
 
         int chunkCount = BinaryPrimitives.ReadUInt16LittleEndian(chunk[10..]);
         int scenarioCount = BinaryPrimitives.ReadUInt16LittleEndian(chunk[14..]);
         if (chunkCount is < 1 or > 255 || scenarioCount is < 1 or > 64)
         {
-            throw new InvalidDataException($"playgo-chunk.dat: unsupported counts ({chunkCount} chunks, {scenarioCount} scenarios)");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation03", chunkCount, scenarioCount));
         }
 
         int defaultScenario = BinaryPrimitives.ReadUInt16LittleEndian(chunk[20..]);
@@ -229,7 +230,7 @@ public static class SonySdkPlayGo
         var supportedMask = BinaryPrimitives.ReadUInt64LittleEndian(chunk[56..]);
         if (supportedMask == 0 || defaultLanguage > 63 || (supportedMask & LanguageBit(defaultLanguage)) == 0)
         {
-            throw new InvalidDataException("playgo-chunk.dat: the default language is not in the header language mask");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation04"));
         }
 
         var chunkAttributes = Section(chunk, 192, "chunk attributes");
@@ -239,7 +240,7 @@ public static class SonySdkPlayGo
         var scenarioLabels = Section(chunk, 240, "scenario labels");
         if (chunkAttributes.Size < chunkCount * 32L || scenarioAttributes.Size < scenarioCount * 32L)
         {
-            throw new InvalidDataException("playgo-chunk.dat: attribute tables are truncated");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation05"));
         }
 
         var chunks = new List<PlayGoChunk>(chunkCount);
@@ -249,7 +250,7 @@ public static class SonySdkPlayGo
             var mask = BinaryPrimitives.ReadUInt64LittleEndian(chunk[(record + 16)..]);
             if (mask == 0 || (mask & ~supportedMask) != 0)
             {
-                throw new InvalidDataException($"playgo-chunk.dat: chunk {id} has an invalid language mask");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation06", id));
             }
 
             var labelOffset = BinaryPrimitives.ReadUInt32LittleEndian(chunk[(record + 28)..]);
@@ -265,7 +266,7 @@ public static class SonySdkPlayGo
             var listOffset = BinaryPrimitives.ReadUInt32LittleEndian(chunk[(record + 24)..]);
             if (total < 1 || total > chunkCount || initial < 1 || initial > total || listOffset + total * 2L > (long)scenarioChunkRefs.Size)
             {
-                throw new InvalidDataException($"playgo-chunk.dat: scenario {id} has an invalid chunk list");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation07", id));
             }
 
             var order = new List<int>(total);
@@ -274,7 +275,7 @@ public static class SonySdkPlayGo
                 int chunkId = BinaryPrimitives.ReadUInt16LittleEndian(chunk[(scenarioChunkRefs.Offset + (int)listOffset + index * 2)..]);
                 if (chunkId >= chunkCount || order.Contains(chunkId))
                 {
-                    throw new InvalidDataException($"playgo-chunk.dat: scenario {id} references chunk {chunkId} incorrectly");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation08", id, chunkId));
                 }
 
                 order.Add(chunkId);
@@ -286,7 +287,7 @@ public static class SonySdkPlayGo
 
         if (defaultScenario >= scenarioCount)
         {
-            throw new InvalidDataException("playgo-chunk.dat: the default scenario id is outside the scenario table");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation09"));
         }
 
         var files = new Dictionary<ulong, int>();
@@ -631,7 +632,7 @@ public static class SonySdkPlayGo
     {
         if (selected.Count == 0)
         {
-            throw new InvalidOperationException("PlayGo languages must be a non-empty comma-separated list of supported codes");
+            throw new InvalidOperationException(Loc.T("Sdk.PlayGoValidation10"));
         }
 
         var codes = LanguageCodes.ToDictionary(PythonCaseFold.Fold, code => code, StringComparer.Ordinal);
@@ -669,31 +670,31 @@ public static class SonySdkPlayGo
             var bytes = File.ReadAllBytes(path);
             ReadOnlySpan<byte> bom = [0xEF, 0xBB, 0xBF];
             var json = bytes.AsSpan().StartsWith(bom) ? bytes.AsSpan(bom.Length) : bytes.AsSpan();
-            value = JsonNode.Parse(json) as JsonObject ?? throw new InvalidDataException($"{path} must contain a JSON object");
+            value = JsonNode.Parse(json) as JsonObject ?? throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation11", path));
         }
 
         var codes = LanguageCodes.ToDictionary(PythonCaseFold.Fold, code => code, StringComparer.Ordinal);
-        string Canonical(string text) => codes.TryGetValue(PythonCaseFold.Fold(text.Trim()), out var canonical) ? canonical : throw new InvalidDataException($"{path} has unsupported language: '{text}'");
+        string Canonical(string text) => codes.TryGetValue(PythonCaseFold.Fold(text.Trim()), out var canonical) ? canonical : throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation12", path, text));
 
         if (value["scenarioCount"] is not JsonValue countValue || !countValue.TryGetValue<int>(out var count) || count is < 1 or > ScriptScenarioLimit)
         {
-            throw new InvalidDataException($"{path} scenarioCount must be between 1 and {ScriptScenarioLimit}");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation13", path, ScriptScenarioLimit));
         }
 
         if (value["scenarioDefaultId"] is not JsonValue defaultValue || !defaultValue.TryGetValue<int>(out var defaultId) || defaultId < 0 || defaultId >= count)
         {
-            throw new InvalidDataException($"{path} scenarioDefaultId is outside the scenario table");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation14", path));
         }
 
         if (value["scenarioDefaultLanguage"] is not JsonValue languageValue || !languageValue.TryGetValue<string>(out var languageText) || string.IsNullOrWhiteSpace(languageText))
         {
-            throw new InvalidDataException($"{path} has no valid scenarioDefaultLanguage");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation15", path));
         }
 
         var language = Canonical(languageText);
         if (value["scenarios"] is not JsonArray scenarios || scenarios.Count != count)
         {
-            throw new InvalidDataException($"{path} scenarios must contain exactly {count} entries");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation16", path, count));
         }
 
         var ids = new HashSet<int>();
@@ -701,22 +702,22 @@ public static class SonySdkPlayGo
         {
             if (node is not JsonObject scenario)
             {
-                throw new InvalidDataException($"{path} contains a non-object scenario entry");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation17", path));
             }
 
             if (scenario["id"] is not JsonValue idValue || !idValue.TryGetValue<int>(out var id) || id < 0 || id >= count || !ids.Add(id))
             {
-                throw new InvalidDataException($"{path} has an invalid or duplicate scenario id");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation18", path));
             }
 
             if (scenario["type"] is not JsonValue typeValue || !typeValue.TryGetValue<string>(out var type) || string.IsNullOrWhiteSpace(type))
             {
-                throw new InvalidDataException($"{path} scenario {id} has no valid type");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation19", path, id));
             }
 
             if (scenario[language] is not JsonObject)
             {
-                throw new InvalidDataException($"{path} scenario {id} has no '{language}' localization");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation20", path, id, language));
             }
         }
 
@@ -726,8 +727,8 @@ public static class SonySdkPlayGo
         }
 
         var chunkDefault = value["chunkDefaultLanguage"] is JsonValue chunkDefaultValue && chunkDefaultValue.TryGetValue<string>(out var chunkDefaultText)
-            ? (string.IsNullOrWhiteSpace(chunkDefaultText) ? throw new InvalidDataException($"{path} has no valid chunkDefaultLanguage") : Canonical(chunkDefaultText))
-            : value.ContainsKey("chunkDefaultLanguage") ? throw new InvalidDataException($"{path} has no valid chunkDefaultLanguage") : language;
+            ? (string.IsNullOrWhiteSpace(chunkDefaultText) ? throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation21", path)) : Canonical(chunkDefaultText))
+            : value.ContainsKey("chunkDefaultLanguage") ? throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation21", path)) : language;
         List<string> supported;
         if (value["chunkSupportedLanguages"] is null)
         {
@@ -751,17 +752,17 @@ public static class SonySdkPlayGo
         }
         else
         {
-            throw new InvalidDataException($"{path} chunkSupportedLanguages must be a non-empty string array");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation22", path));
         }
 
         if (supported.Select(PythonCaseFold.Fold).Distinct().Count() != supported.Count)
         {
-            throw new InvalidDataException($"{path} chunkSupportedLanguages contains duplicates");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation23", path));
         }
 
         if (!supported.Any(item => PythonCaseFold.Fold(item) == PythonCaseFold.Fold(chunkDefault)))
         {
-            throw new InvalidDataException($"{path} chunkDefaultLanguage is not present in chunkSupportedLanguages");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation24", path));
         }
 
         supportedLanguages = supported;
@@ -944,7 +945,7 @@ public static class SonySdkPlayGo
     {
         if (chunk.Length < 256 || !chunk[..4].SequenceEqual("plgx"u8))
         {
-            throw new InvalidDataException("playgo-chunk.dat: not a PS5 plgx table");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation25"));
         }
 
         int chunkCount = BinaryPrimitives.ReadUInt16LittleEndian(chunk[10..]);
@@ -954,7 +955,7 @@ public static class SonySdkPlayGo
         var extents = Section(chunk, 216, "extent attributes");
         if (attributes.Size < chunkCount * 32L || extents.Size < extentCount * 16L)
         {
-            throw new InvalidDataException("playgo-chunk.dat: chunk or extent tables are truncated");
+            throw new InvalidDataException(Loc.T("Sdk.PlayGoValidation26"));
         }
 
         var sizes = new ulong[chunkCount];
@@ -965,7 +966,7 @@ public static class SonySdkPlayGo
             var list = BinaryPrimitives.ReadUInt32LittleEndian(chunk[(record + 24)..]);
             if (list > (uint)references.Size || count * 4L > references.Size - list)
             {
-                throw new InvalidDataException($"playgo-chunk.dat: chunk {id} extent list is outside its table");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation27", id));
             }
 
             for (var index = 0; index < count; index++)
@@ -973,7 +974,7 @@ public static class SonySdkPlayGo
                 var extent = BinaryPrimitives.ReadUInt32LittleEndian(chunk[(references.Offset + (int)list + index * 4)..]);
                 if (extent >= extentCount)
                 {
-                    throw new InvalidDataException($"playgo-chunk.dat: chunk {id} references missing extent {extent}");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation28", id, extent));
                 }
 
                 sizes[id] += BinaryPrimitives.ReadUInt64LittleEndian(chunk[(extents.Offset + (int)extent * 16 + 8)..]);
@@ -989,7 +990,7 @@ public static class SonySdkPlayGo
         var size = BinaryPrimitives.ReadUInt32LittleEndian(chunk[(pointer + 4)..]);
         if (offset > (uint)chunk.Length || size > (uint)chunk.Length - offset)
         {
-            throw new InvalidDataException($"playgo-chunk.dat: the {name} section is outside the file");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoValidation29", name));
         }
 
         return new LayoutSection((int)offset, (int)size);

@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 
 namespace PsViethoa.FpkgBuilder.Core.ExFat;
@@ -149,12 +150,12 @@ public sealed class UfsImage : IDisposable
             stream.Seek(SuperBlockOffset, SeekOrigin.Begin);
             if (stream.ReadAtLeast(superBlock, superBlock.Length, throwOnEndOfStream: false) != superBlock.Length)
             {
-                throw new InvalidDataException("UFS2: file is too small to hold a superblock.");
+                throw new InvalidDataException(Loc.T("Ufs.TooSmall"));
             }
 
             if (BinaryPrimitives.ReadUInt32LittleEndian(superBlock.AsSpan(MagicOffset)) != Magic)
             {
-                throw new InvalidDataException("UFS2: superblock magic not found at offset 65536+1372.");
+                throw new InvalidDataException(Loc.T("Ufs.NoSuperblock"));
             }
 
             var image = new UfsImage(path, stream, superBlock);
@@ -172,22 +173,22 @@ public sealed class UfsImage : IDisposable
     {
         if (BlockSize is < 4096 or > (1 << 20) || (BlockSize & (BlockSize - 1)) != 0)
         {
-            throw new InvalidDataException($"UFS2: block size {BlockSize} is not a sane power of two.");
+            throw new InvalidDataException(Loc.F("Ufs.BlockSize", BlockSize));
         }
 
         if (FragmentSize <= 0 || BlockSize % FragmentSize != 0)
         {
-            throw new InvalidDataException($"UFS2: fragment size {FragmentSize} does not divide the block size.");
+            throw new InvalidDataException(Loc.F("Ufs.FragmentSize", FragmentSize));
         }
 
         if (InodesPerGroup <= 0 || FragmentsPerGroup <= 0 || CylinderGroupCount <= 0)
         {
-            throw new InvalidDataException("UFS2: cylinder group geometry is invalid.");
+            throw new InvalidDataException(Loc.T("Ufs.Geometry"));
         }
 
         if (InodesPerBlock <= 0 || InodesPerBlock != BlockSize / InodeSize)
         {
-            throw new InvalidDataException("UFS2: inodes per block does not match the block size.");
+            throw new InvalidDataException(Loc.T("Ufs.InodesPerBlock"));
         }
     }
 
@@ -207,7 +208,7 @@ public sealed class UfsImage : IDisposable
         var index = ino % (uint)InodesPerGroup;
         if (group >= (uint)CylinderGroupCount)
         {
-            throw new InvalidDataException($"UFS2: inode {ino} falls outside the {CylinderGroupCount} cylinder groups.");
+            throw new InvalidDataException(Loc.F("Ufs.InodeOutside", ino, CylinderGroupCount));
         }
 
         var block = (long)FragmentsPerGroup * group + InodeBlockOffset + index / (uint)InodesPerBlock;
@@ -317,7 +318,7 @@ public sealed class UfsImage : IDisposable
     {
         if (inode.Size > maxBytes)
         {
-            throw new InvalidDataException($"UFS2: file is {inode.Size} bytes, over the {maxBytes} byte limit.");
+            throw new InvalidDataException(Loc.F("Ufs.FileTooLarge", inode.Size, maxBytes));
         }
 
         var data = new byte[inode.Size];
@@ -449,7 +450,7 @@ public sealed class UfsImage : IDisposable
     {
         if (file.IsDirectory)
         {
-            throw new InvalidOperationException("UFS2: cannot read a directory as a file.");
+            throw new InvalidOperationException(Loc.T("Ufs.ReadDirectory"));
         }
 
         return ReadFile(ReadInode(file.Inode), maxBytes);
@@ -459,7 +460,7 @@ public sealed class UfsImage : IDisposable
     {
         if (file.IsDirectory)
         {
-            throw new InvalidOperationException("UFS2: cannot read a directory as a file.");
+            throw new InvalidOperationException(Loc.T("Ufs.ReadDirectory"));
         }
 
         var inode = ReadInode(file.Inode);
@@ -475,7 +476,7 @@ public sealed class UfsImage : IDisposable
             _stream.Seek(offset, SeekOrigin.Begin);
             if (_stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false) != buffer.Length)
             {
-                throw new EndOfStreamException($"UFS2: image ends before offset {offset + buffer.Length}.");
+                throw new EndOfStreamException(Loc.F("Ufs.Truncated", offset + buffer.Length));
             }
         }
     }

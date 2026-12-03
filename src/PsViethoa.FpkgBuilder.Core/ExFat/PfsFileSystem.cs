@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 using System.IO.MemoryMappedFiles;
 using LibProsperoPkg.PFS;
@@ -175,7 +176,7 @@ internal sealed class PfsFileSystem : IImageReader
         var index = (long)entry.FirstCluster - FirstId;
         if (index < 0 || index >= _nodes.Count)
         {
-            throw new ArgumentException("Unknown PFS entry", nameof(entry));
+            throw new ArgumentException(Loc.T("Fs.UnknownPfsEntry"), nameof(entry));
         }
 
         return _nodes[(int)index];
@@ -185,7 +186,7 @@ internal sealed class PfsFileSystem : IImageReader
     {
         if (Node(directory) is not PfsReader.Dir dir)
         {
-            throw new ArgumentException("Not a directory", nameof(directory));
+            throw new ArgumentException(Loc.T("Fs.NotDirectory"), nameof(directory));
         }
 
         foreach (var child in dir.children)
@@ -208,7 +209,7 @@ internal sealed class PfsFileSystem : IImageReader
     {
         if (Node(entry) is not PfsReader.File file)
         {
-            throw new ArgumentException("Not a file", nameof(entry));
+            throw new ArgumentException(Loc.T("Fs.NotFile"), nameof(entry));
         }
 
         IMemoryReader reader = file.GetView();

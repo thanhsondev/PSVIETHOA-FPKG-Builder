@@ -193,7 +193,7 @@
                                             <WrapPanel Margin="0,2,0,0">
                                                 <Border Classes="chip info" Margin="0,0,6,0"><TextBlock Text="PS5" /></Border>
                                                 <Border Classes="chip" Margin="0,0,6,0"><TextBlock Text="{Binding LocationText}" /></Border>
-                                                <Border Classes="chip danger" IsVisible="{Binding IsRetail}"><TextBlock Text="Retail" /></Border>
+                                                <Border Classes="chip danger" IsVisible="{Binding IsRetail}"><TextBlock Text="{l:T Remote.RetailBadge}" /></Border>
                                             </WrapPanel>
                                         </StackPanel>
                                     </Grid>
