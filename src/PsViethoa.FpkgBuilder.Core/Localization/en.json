@@ -2605,5 +2605,8 @@
   "Gp5.EmptyProject": "empty project",
   "Mirror.NetworkTarget": "junction target cannot be a network path: {0}",
   "Mirror.JunctionMissing": "junction was not created: {0}",
-  "Remote.RetailBadge": "Retail"
+  "Remote.RetailBadge": "Retail",
+  "Fs.UnknownPfsEntry": "Unknown PFS entry",
+  "Fs.NotDirectory": "Not a directory",
+  "Fs.NotFile": "Not a file"
 }

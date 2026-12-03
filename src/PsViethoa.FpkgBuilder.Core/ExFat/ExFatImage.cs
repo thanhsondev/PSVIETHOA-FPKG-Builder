@@ -529,7 +529,7 @@ public sealed class ExFatImage : IDisposable
     {
         if (!directory.IsDirectory)
         {
-            throw new ArgumentException("Not a directory", nameof(directory));
+            throw new ArgumentException(Loc.T("Fs.NotDirectory"), nameof(directory));
         }
 
         return Pfs is { } pfs ? pfs.Enumerate(directory) : EnumerateExFat(directory);
@@ -674,7 +674,7 @@ public sealed class ExFatImage : IDisposable
     {
         if (file.IsDirectory)
         {
-            throw new ArgumentException("Not a file", nameof(file));
+            throw new ArgumentException(Loc.T("Fs.NotFile"), nameof(file));
         }
 
         return Pfs is { } pfs ? pfs.OpenRead(file) : new ExFatFileStream(this, file, GetExtents(file));
