@@ -464,7 +464,7 @@ public sealed class SourceMirror : IDisposable
         var fullTarget = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(target));
         if (fullTarget.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            throw new IOException("junction target cannot be a network path: " + fullTarget);
+            throw new IOException(Loc.F("Mirror.NetworkTarget", fullTarget));
         }
 
         var substitute = Encoding.Unicode.GetBytes(@"\??\" + fullTarget);
@@ -510,7 +510,7 @@ public sealed class SourceMirror : IDisposable
 
         if (!Directory.Exists(System.IO.Path.Combine(junction, ".")) || new DirectoryInfo(junction).LinkTarget == null)
         {
-            throw new IOException("junction was not created: " + junction);
+            throw new IOException(Loc.F("Mirror.JunctionMissing", junction));
         }
     }
 

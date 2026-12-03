@@ -2,7 +2,7 @@
 
 <img src="docs/banner.png" alt="PSVIETHOA FPKG Builder" width="100%" />
 
-🇻🇳 Tiếng Việt: [docs/README.vi.md](docs/README.vi.md)
+🇻🇳 Tiếng Việt: [docs/README.vi.md](docs/README.vi.md) · 🇷🇺 Русский: [docs/README.ru.md](docs/README.ru.md)
 
 **One desktop app for the whole PlayStation homebrew workflow: build PS5 FPKGs, pack PS4 PKGs, move files to the PS5 over FTP and resign PS4 / PS5 saves — on macOS, Windows and Linux.**
 
@@ -13,7 +13,7 @@
 ![Linux](https://img.shields.io/badge/Linux-x64%20%2B%20arm64-0F172A?logo=linux&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Avalonia%2011-8B5CF6)
-![Languages](https://img.shields.io/badge/UI-VI%20%2F%20EN-22C55E)
+![Languages](https://img.shields.io/badge/UI-VI%20%2F%20EN%20%2F%20RU-22C55E)
 ![Version](https://img.shields.io/github/v/release/thanhsondev/PSVIETHOA-FPKG-Builder?label=version&color=F59E0B)
 ![Tests](https://img.shields.io/badge/tests-550%2B%20passing-22C55E)
 

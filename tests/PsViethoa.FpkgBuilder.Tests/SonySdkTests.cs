@@ -668,6 +668,8 @@ public sealed class SonySdkTests : IDisposable
         var gp5 = File.ReadAllText(Path.Combine(request.OutputFolder, ContentId + "-A0100-V0100.gp5"));
         Assert.DoesNotContain("Yōtei", gp5);
         Assert.Contains(log, e => e.Message.Contains("psviethoa-sdk-", StringComparison.Ordinal));
+        Assert.Contains(log, e => e.Message.Contains("tạm", StringComparison.Ordinal)
+            && e.Message.Contains("psviethoa-sdk-", StringComparison.Ordinal));
         // Chỉ xét thư mục bí danh của lượt này (tiến trình này); thư mục cũ của tiến trình khác do CleanupStale xử lý.
         var mine = "psviethoa-sdk-" + Environment.ProcessId.ToString("x") + "-*";
         Assert.False(Directory.EnumerateDirectories(Path.GetTempPath(), mine).Any(), "alias folders must be removed after the build");

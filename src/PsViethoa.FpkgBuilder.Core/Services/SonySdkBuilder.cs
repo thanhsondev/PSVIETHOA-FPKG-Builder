@@ -400,7 +400,7 @@ public static class SonySdkBuilder
                         progress(PhaseCatalog.SdkImage, sdkProgress.Percent, written);
                     },
                     cancellationToken,
-                    temporaryFolder: sdkTemp,
+                    temporaryFolder: sdkTemp == null ? null : aliases.Add(SonySdkProject.RealPath(sdkTemp), "tmp"),
                     referencePackagePath: referencePath,
                     threads: request.LiveThreads ?? (() => request.Threads)).ConfigureAwait(false);
             }

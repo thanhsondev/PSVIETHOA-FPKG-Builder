@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Diagnostics;
 using System.Xml.Linq;
 
@@ -41,7 +42,7 @@ public static class ExFatMounter
     {
         if (!IsAvailable)
         {
-            throw new PlatformNotSupportedException("hdiutil is only available on macOS.");
+            throw new PlatformNotSupportedException(Loc.T("Mount.HdiutilMacOnly"));
         }
 
         var (exitCode, stdout, stderr) = Run(
@@ -54,7 +55,7 @@ public static class ExFatMounter
 
         if (exitCode != 0)
         {
-            throw new IOException($"hdiutil attach exit {exitCode}: {stderr.Trim()}");
+            throw new IOException(Loc.F("Mount.HdiutilExit", exitCode, stderr.Trim()));
         }
 
         var (mountPoint, device) = ParseAttachOutput(stdout);
@@ -65,7 +66,7 @@ public static class ExFatMounter
                 Detach(null, device);
             }
 
-            throw new IOException("hdiutil attach did not report a mount point: " + stderr.Trim());
+            throw new IOException(Loc.F("Mount.NoMountPoint", stderr.Trim()));
         }
 
         return new ExFatMount(mountPoint, device ?? mountPoint);
@@ -156,7 +157,7 @@ public static class ExFatMounter
             info.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(info) ?? throw new IOException("Cannot start hdiutil.");
+        using var process = Process.Start(info) ?? throw new IOException(Loc.T("Mount.HdiutilStart"));
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
         if (!process.WaitForExit((int)timeout.TotalMilliseconds))
@@ -169,7 +170,7 @@ public static class ExFatMounter
             {
             }
 
-            throw new TimeoutException("hdiutil timed out.");
+            throw new TimeoutException(Loc.T("Mount.HdiutilTimeout"));
         }
 
         return (process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());

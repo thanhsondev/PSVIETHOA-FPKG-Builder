@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -46,20 +47,20 @@ public static partial class SonySdkUds
     {
         if (data.Length != 0x214 || BinaryPrimitives.ReadUInt32BigEndian(data) != NpbindMagic)
         {
-            throw new InvalidDataException($"{path}: not an npbind.dat");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic01", path));
         }
 
         if (BinaryPrimitives.ReadUInt32BigEndian(data[4..]) != 1 || BinaryPrimitives.ReadUInt32BigEndian(data[0x0C..]) != data.Length ||
             !SHA1.HashData(data[..0x200]).AsSpan().SequenceEqual(data[0x200..0x214]))
         {
-            throw new InvalidDataException($"{path}: invalid version, size or SHA-1 authentication");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic02", path));
         }
 
         var entrySize = BinaryPrimitives.ReadUInt32BigEndian(data[0x14..]);
         var count = BinaryPrimitives.ReadUInt32BigEndian(data[0x1C..]);
         if (entrySize < 4 || 0x80 + (ulong)count * entrySize > 0x200)
         {
-            throw new InvalidDataException($"{path}: {count} entries of {PythonHex(entrySize)} bytes do not fit");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic03", path, count, PythonHex(entrySize)));
         }
 
         var ids = new List<string>((int)count);
@@ -79,7 +80,7 @@ public static partial class SonySdkUds
 
                 if (at + 4 + length > end)
                 {
-                    throw new InvalidDataException($"{path}: entry {index} has a truncated TLV record");
+                    throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic04", path, index));
                 }
 
                 if (tag == 0x10)
@@ -91,14 +92,14 @@ public static partial class SonySdkUds
                     {
                         if (b > 0x7F)
                         {
-                            throw new InvalidDataException($"{path}: entry {index} has an invalid NPWR id");
+                            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic05", path, index));
                         }
                     }
 
                     var npwr = Encoding.ASCII.GetString(raw);
                     if (!NpwrPattern().IsMatch(npwr))
                     {
-                        throw new InvalidDataException($"{path}: entry {index} has an invalid NPWR id: '{npwr}'");
+                        throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic06", path, index, npwr));
                     }
 
                     ids.Add(npwr);
@@ -111,7 +112,7 @@ public static partial class SonySdkUds
 
             if (!found)
             {
-                throw new InvalidDataException($"{path}: entry {index} has no NPWR id");
+                throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic07", path, index));
             }
         }
 
@@ -131,7 +132,7 @@ public static partial class SonySdkUds
     {
         if (data.Length < Header)
         {
-            throw new InvalidDataException($"{data.Length} bytes, shorter than the 0x60-byte header");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic08", data.Length));
         }
 
         var magic = BinaryPrimitives.ReadUInt32BigEndian(data);
@@ -141,28 +142,28 @@ public static partial class SonySdkUds
         var entrySize = BinaryPrimitives.ReadUInt32BigEndian(data[0x14..]);
         if (magic != UcpMagic)
         {
-            throw new InvalidDataException($"bad magic 0x{magic:x8}");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic09", magic));
         }
 
         if (version != 1)
         {
-            throw new InvalidDataException($"unsupported version {version}");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic10", version));
         }
 
         if (size != (ulong)data.Length)
         {
-            throw new InvalidDataException($"size field {size} != file size {data.Length}");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic11", size, data.Length));
         }
 
         if (entrySize != Entry)
         {
-            throw new InvalidDataException($"entry size {PythonHex(entrySize)}, expected 0x40");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic12", PythonHex(entrySize)));
         }
 
         var tableEnd = Header + (long)count * Entry;
         if (tableEnd > data.Length)
         {
-            throw new InvalidDataException($"{count} entries do not fit in the file");
+            throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic13", count));
         }
 
         var members = new List<(string, byte[])>((int)count);
@@ -176,7 +177,7 @@ public static partial class SonySdkUds
             var name = Encoding.Latin1.GetString(zero < 0 ? nameField : nameField[..zero]);
             if (name.Length == 0 || seen.Contains(name) || name.Contains('/') || name.Contains('\\') || name is "." or "..")
             {
-                throw new InvalidDataException($"member {index} has an empty, duplicate or unsafe name: '{name}'");
+                throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic14", index, name));
             }
 
             seen.Add(name);
@@ -184,7 +185,7 @@ public static partial class SonySdkUds
             var length = BinaryPrimitives.ReadUInt64BigEndian(data[(entry + 0x28)..]);
             if (offset < (ulong)tableEnd || offset > (ulong)data.Length || length > (ulong)data.Length - offset)
             {
-                throw new InvalidDataException($"member '{name}' runs past the end of the file");
+                throw new InvalidDataException(Loc.F("Sdk.UdsDiagnostic15", name));
             }
 
             members.Add((name, data.Slice((int)offset, (int)length).ToArray()));

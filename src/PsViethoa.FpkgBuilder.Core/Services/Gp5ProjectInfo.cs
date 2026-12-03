@@ -125,7 +125,7 @@ public sealed class Gp5ProjectInfo
         Gp5Project project;
         try
         {
-            project = Gp5Project.ReadFrom(fullPath) ?? throw new InvalidDataException("empty project");
+            project = Gp5Project.ReadFrom(fullPath) ?? throw new InvalidDataException(Loc.T("Gp5.EmptyProject"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

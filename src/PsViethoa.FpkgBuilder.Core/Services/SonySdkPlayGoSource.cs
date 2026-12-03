@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 using System.Text;
 
@@ -152,7 +153,7 @@ public static class SonySdkPlayGoSource
                 !hashHeader.AsSpan(0x18, 4).SequenceEqual("\u007fFLT"u8) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(hashHeader.AsSpan(0x08)) != 0x38)
             {
-                throw new InvalidDataException($"{hashPath}: unrecognized header");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic01", hashPath));
             }
 
             var fileCount = BinaryPrimitives.ReadUInt32LittleEndian(hashHeader.AsSpan(0x24));
@@ -160,7 +161,7 @@ public static class SonySdkPlayGoSource
             key = BinaryPrimitives.ReadUInt64LittleEndian(hashHeader.AsSpan(0x30));
             if (BinaryPrimitives.ReadUInt32LittleEndian(hashHeader.AsSpan(0x0c)) != (ulong)fileCount * 8 || hashStream.Length != 0x38 + (long)fileCount * 8)
             {
-                throw new InvalidDataException($"{hashPath}: size does not match {fileCount} entries");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic02", hashPath, fileCount));
             }
 
             var ficmHeader = new byte[0x10];
@@ -170,7 +171,7 @@ public static class SonySdkPlayGoSource
                 BinaryPrimitives.ReadUInt32LittleEndian(ficmHeader.AsSpan(0x0c)) != (ulong)fileCount * 2 ||
                 ficmStream.Length != 0x10 + (long)fileCount * 2)
             {
-                throw new InvalidDataException($"{ficmPath}: does not describe {fileCount} files");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic03", ficmPath, fileCount));
             }
 
             var hashBlock = new byte[8192 * 8];
@@ -183,7 +184,7 @@ public static class SonySdkPlayGoSource
                 if (hashStream.ReadAtLeast(hashBlock.AsSpan(0, count * 8), count * 8, throwOnEndOfStream: false) != count * 8 ||
                     ficmStream.ReadAtLeast(ficmBlock.AsSpan(0, count * 2), count * 2, throwOnEndOfStream: false) != count * 2)
                 {
-                    throw new InvalidDataException($"{hashPath} / {ficmPath}: truncated file map");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic04", hashPath, ficmPath));
                 }
 
                 for (var index = 0; index < count; index++)
@@ -192,12 +193,12 @@ public static class SonySdkPlayGoSource
                     int chunkId = BinaryPrimitives.ReadUInt16LittleEndian(ficmBlock.AsSpan(index * 2));
                     if (!first && pathHash <= previous)
                     {
-                        throw new InvalidDataException($"{hashPath}: hashes must be unique and strictly increasing");
+                        throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic05", hashPath));
                     }
 
                     if (chunkId >= chunkCount)
                     {
-                        throw new InvalidDataException($"{ficmPath}: invalid chunk id/reserved byte: {chunkId}");
+                        throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic06", ficmPath, chunkId));
                     }
 
                     previous = pathHash;
@@ -219,7 +220,7 @@ public static class SonySdkPlayGoSource
             BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0x10)) != data.Length ||
             BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(0x0a)) != chunkCount)
         {
-            throw new InvalidDataException($"{chunkPath}: truncated or changed descriptor");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic07", chunkPath));
         }
 
         long attrsOffset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0xc0));
@@ -228,13 +229,13 @@ public static class SonySdkPlayGoSource
         long labelsSize = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0xd4));
         if (attrsOffset < 0x100 || attrsSize != chunkCount * 0x20L || attrsOffset + attrsSize > data.Length)
         {
-            throw new InvalidDataException($"{chunkPath}: chunk attribute table does not match {chunkCount} chunks");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic08", chunkPath, chunkCount));
         }
 
         if (labelsOffset < 0x100 || labelsOffset + labelsSize > data.Length ||
             Math.Max(attrsOffset, labelsOffset) < Math.Min(attrsOffset + attrsSize, labelsOffset + labelsSize))
         {
-            throw new InvalidDataException($"{chunkPath}: invalid or overlapping chunk label table");
+            throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic09", chunkPath));
         }
 
         var attributes = data.AsSpan((int)attrsOffset, (int)attrsSize);
@@ -254,13 +255,13 @@ public static class SonySdkPlayGoSource
             var labelAt = BinaryPrimitives.ReadUInt32LittleEndian(attributes[(entry + 0x1c)..]);
             if (labelAt >= labels.Length)
             {
-                throw new InvalidDataException($"{chunkPath}: chunk {chunkId} label offset is out of bounds");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic10", chunkPath, chunkId));
             }
 
             var end = labels[(int)labelAt..].IndexOf((byte)0);
             if (end < 0)
             {
-                throw new InvalidDataException($"{chunkPath}: chunk {chunkId} label is not null-terminated");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic11", chunkPath, chunkId));
             }
 
             string label;
@@ -270,12 +271,12 @@ public static class SonySdkPlayGoSource
             }
             catch (DecoderFallbackException ex)
             {
-                throw new InvalidDataException($"{chunkPath}: chunk {chunkId} label is not UTF-8", ex);
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic12", chunkPath, chunkId), ex);
             }
 
             if (HasInvalidXmlCharacter(label))
             {
-                throw new InvalidDataException($"{chunkPath}: chunk {chunkId} label contains invalid XML characters");
+                throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic13", chunkPath, chunkId));
             }
 
             var languages = new List<string>();
@@ -313,7 +314,7 @@ public static class SonySdkPlayGoSource
             if (tableSize != scenarioCount * 0x20L || Math.Min(tableAt, Math.Min(listsAt, namesAt)) < 0x100 ||
                 Math.Max(tableAt + tableSize, Math.Max(listsAt + listsSize, namesAt + namesSize)) > data.Length)
             {
-                throw new InvalidDataException("scenario sections do not match the header");
+                throw new InvalidDataException(Loc.T("Sdk.PlayGoDiagnostic14"));
             }
 
             var lists = data.AsSpan((int)listsAt, (int)listsSize);
@@ -328,7 +329,7 @@ public static class SonySdkPlayGoSource
                 long nameAt = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(entry + 0x1c));
                 if (listAt + total * 2L > lists.Length || initial > total || nameAt >= names.Length || names[(int)nameAt..].IndexOf((byte)0) < 0)
                 {
-                    throw new InvalidDataException($"scenario {index} points outside its sections");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic15", index));
                 }
 
                 var ids = new List<int>(total);
@@ -339,7 +340,7 @@ public static class SonySdkPlayGoSource
 
                 if (ids.Any(id => id >= chunkCount) || ids.Distinct().Count() != total)
                 {
-                    throw new InvalidDataException($"scenario {index} has an invalid chunk list");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic16", index));
                 }
 
                 var nameEnd = names[(int)nameAt..].IndexOf((byte)0);
@@ -350,12 +351,12 @@ public static class SonySdkPlayGoSource
                 }
                 catch (DecoderFallbackException ex)
                 {
-                    throw new InvalidDataException($"scenario {index} label is not UTF-8 ({ex.Message})", ex);
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic17", index, ex.Message), ex);
                 }
 
                 if (HasInvalidXmlCharacter(label))
                 {
-                    throw new InvalidDataException($"scenario {index} label contains invalid XML characters");
+                    throw new InvalidDataException(Loc.F("Sdk.PlayGoDiagnostic18", index));
                 }
 
                 scenarios.Add(new PlayGoSourceScenario(label, initial, ids));

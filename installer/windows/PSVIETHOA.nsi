@@ -1,4 +1,4 @@
-; PSVIETHOA FPKG Builder — bộ cài Windows x64 (NSIS 3, biên dịch được trên macOS/Linux bằng makensis).
+﻿; PSVIETHOA FPKG Builder — bộ cài Windows x64 (NSIS 3, biên dịch được trên macOS/Linux bằng makensis).
 ; Cài ứng dụng + fpkg-cli vào Program Files, tạo lối tắt, đăng ký gỡ cài đặt và cài luôn driver Dokan kèm theo
 ; (msiexec im lặng) để ảnh .exfat/.ffpfsc được gắn trực tiếp — người dùng không phải cài gì thêm.
 ;
@@ -56,6 +56,9 @@ VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
 !define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_REGISTRY_ROOT HKLM
+!define MUI_LANGDLL_REGISTRY_KEY "${REGKEY}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 !define MUI_FINISHPAGE_RUN_TEXT "$(RunApp)"
@@ -70,24 +73,46 @@ VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 
 !insertmacro MUI_LANGUAGE "Vietnamese"
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Russian"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
 LangString RunApp ${LANG_VIETNAMESE} "Mở ${APPNAME}"
 LangString RunApp ${LANG_ENGLISH} "Launch ${APPNAME}"
+LangString RunApp ${LANG_RUSSIAN} "Запустить ${APPNAME}"
 LangString Need64 ${LANG_VIETNAMESE} "${APPNAME} cần Windows 64-bit."
 LangString Need64 ${LANG_ENGLISH} "${APPNAME} requires 64-bit Windows."
+LangString Need64 ${LANG_RUSSIAN} "Для работы ${APPNAME} требуется 64-разрядная версия Windows."
 LangString DokanPresent ${LANG_VIETNAMESE} "Driver Dokan đã có sẵn — bỏ qua bước cài driver."
 LangString DokanPresent ${LANG_ENGLISH} "Dokan driver already present — skipping the driver step."
+LangString DokanPresent ${LANG_RUSSIAN} "Драйвер Dokan уже установлен — установка драйвера пропущена."
 LangString DokanInstalling ${LANG_VIETNAMESE} "Đang bật gắn ảnh trực tiếp (cài driver Dokan kèm theo)…"
 LangString DokanInstalling ${LANG_ENGLISH} "Enabling direct image mounting (installing the bundled Dokan driver)…"
+LangString DokanInstalling ${LANG_RUSSIAN} "Включение прямого подключения образов (установка прилагаемого драйвера Dokan)…"
 LangString DokanFailed ${LANG_VIETNAMESE} "Không cài được driver Dokan (mã lỗi msiexec bên dưới). Ứng dụng vẫn chạy bình thường: ảnh sẽ được giải nén thay vì gắn; bạn có thể bật lại trong Tuỳ chọn nâng cao."
 LangString DokanFailed ${LANG_ENGLISH} "The Dokan driver could not be installed (msiexec code below). The app still works: images will be extracted instead of mounted; you can enable it again in the advanced options."
+LangString DokanFailed ${LANG_RUSSIAN} "Не удалось установить драйвер Dokan (код ошибки msiexec указан ниже). Приложение продолжит работать: образы будут распаковываться вместо подключения. Включить подключение можно позже в дополнительных настройках."
 LangString VcPresent ${LANG_VIETNAMESE} "Visual C++ 2015-2022 x64 đã có sẵn — bỏ qua."
 LangString VcPresent ${LANG_ENGLISH} "Visual C++ 2015-2022 x64 already present — skipping."
+LangString VcPresent ${LANG_RUSSIAN} "Visual C++ 2015-2022 x64 уже установлен — установка пропущена."
 LangString VcInstalling ${LANG_VIETNAMESE} "Đang cài Visual C++ 2015-2022 x64 cho SDK Sony…"
 LangString VcInstalling ${LANG_ENGLISH} "Installing Visual C++ 2015-2022 x64 for the Sony SDK…"
+LangString VcInstalling ${LANG_RUSSIAN} "Установка Visual C++ 2015-2022 x64 для Sony SDK…"
 LangString UninstallNote ${LANG_VIETNAMESE} "Sẽ gỡ ${APPNAME} khỏi máy. Driver Dokan (dùng chung cho nhiều ứng dụng) được giữ lại; gỡ riêng trong Ứng dụng & tính năng nếu không cần nữa."
 LangString UninstallNote ${LANG_ENGLISH} "${APPNAME} will be removed. The Dokan driver (shared by other apps) is kept; remove it separately from Apps & features if you no longer need it."
+LangString UninstallNote ${LANG_RUSSIAN} "${APPNAME} будет удалён. Драйвер Dokan, который могут использовать другие приложения, останется на компьютере. Если он больше не нужен, удалите его отдельно в разделе «Приложения и возможности»."
+
+LangString UninstallShortcut ${LANG_VIETNAMESE} "Gỡ cài đặt ${APPNAME}"
+LangString UninstallShortcut ${LANG_ENGLISH} "Uninstall ${APPNAME}"
+LangString UninstallShortcut ${LANG_RUSSIAN} "Удалить ${APPNAME}"
+LangString DokanReboot ${LANG_VIETNAMESE} "Dokan: cần khởi động lại (msiexec $0)"
+LangString DokanReboot ${LANG_ENGLISH} "Dokan: restart required (msiexec $0)"
+LangString DokanReboot ${LANG_RUSSIAN} "Dokan: требуется перезапуск (msiexec $0)"
+LangString VcX86Present ${LANG_VIETNAMESE} "Visual C++ x86 đã có sẵn — bỏ qua."
+LangString VcX86Present ${LANG_ENGLISH} "Visual C++ x86 already present — skipping."
+LangString VcX86Present ${LANG_RUSSIAN} "Visual C++ x86 уже установлен — установка пропущена."
+LangString VcX86Installing ${LANG_VIETNAMESE} "Đang cài Visual C++ x86 cho công cụ PS4…"
+LangString VcX86Installing ${LANG_ENGLISH} "Installing Visual C++ x86 for the PS4 tools…"
+LangString VcX86Installing ${LANG_RUSSIAN} "Установка Visual C++ x86 для инструментов PS4…"
 
 ; ---------- Khởi tạo ----------
 Function .onInit
@@ -135,7 +160,7 @@ Section "-App"
 
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\Gỡ cài đặt ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\$(UninstallShortcut).lnk" "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
 SectionEnd
 
@@ -150,7 +175,7 @@ Section "-Dokan"
     ExecWait '"$SYSDIR\msiexec.exe" /i "$INSTDIR\redist\Dokan_x64.msi" /qn /norestart' $0
     ${If} $0 = 3010
     ${OrIf} $0 = 1641
-      DetailPrint "Dokan: cần khởi động lại (msiexec $0)"
+      DetailPrint "$(DokanReboot)"
       SetRebootFlag true
     ${ElseIf} $0 != 0
       DetailPrint "Dokan: msiexec exit $0"
@@ -186,15 +211,15 @@ Section "-VcRedistX86"
   FindClose $1
   ${If} $2 == ""
   ${AndIf} ${FileExists} "$INSTDIR\redist\vcredist_x86_2008.exe"
-    DetailPrint "$(VcInstalling) (2008 x86)"
+    DetailPrint "$(VcX86Installing) (2008 x86)"
     ExecWait '"$INSTDIR\redist\vcredist_x86_2008.exe" /q' $0
     DetailPrint "vcredist 2008 x86: exit $0"
   ${EndIf}
   ${If} ${FileExists} "$WINDIR\SysWOW64\vcruntime140.dll"
   ${AndIf} ${FileExists} "$WINDIR\SysWOW64\msvcp140.dll"
-    DetailPrint "$(VcPresent) (x86)"
+    DetailPrint "$(VcX86Present)"
   ${ElseIf} ${FileExists} "$INSTDIR\redist\vc_redist.x86.exe"
-    DetailPrint "$(VcInstalling) (x86)"
+    DetailPrint "$(VcX86Installing) (2015-2022 x86)"
     ExecWait '"$INSTDIR\redist\vc_redist.x86.exe" /install /quiet /norestart' $0
     DetailPrint "vc_redist x86: exit $0"
     ${If} $0 = 3010

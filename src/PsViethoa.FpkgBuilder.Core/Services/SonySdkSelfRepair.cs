@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
@@ -217,7 +218,7 @@ public static class SonySdkSelfRepair
     {
         if (File.Exists(destination) || Directory.Exists(destination))
         {
-            throw new IOException($"generated normalized SELF already exists: {destination}");
+            throw new IOException(Loc.F("Sdk.GeneratedSelfExists", destination));
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -233,7 +234,7 @@ public static class SonySdkSelfRepair
                 var read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                 if (read == 0)
                 {
-                    throw new EndOfStreamException($"unexpected EOF while normalizing {source}");
+                    throw new EndOfStreamException(Loc.F("Sdk.SelfUnexpectedEof", source));
                 }
 
                 if (plan.RewriteMagic && position == 0)

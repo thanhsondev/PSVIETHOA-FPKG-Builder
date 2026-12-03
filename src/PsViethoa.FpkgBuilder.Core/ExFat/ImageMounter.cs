@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Services;
 
 namespace PsViethoa.FpkgBuilder.Core.ExFat;
@@ -103,7 +104,7 @@ public static class ImageMounter
     {
         if (!source.IsExFat)
         {
-            throw new ArgumentException("Not an exFAT image source.", nameof(source));
+            throw new ArgumentException(Loc.T("Mount.NotExfat"), nameof(source));
         }
 
         switch (Backend)
@@ -112,7 +113,7 @@ public static class ImageMounter
             {
                 if (source.IsPfsContainer)
                 {
-                    throw new NotSupportedException("hdiutil cannot mount a PFS container (.ffpfsc).");
+                    throw new NotSupportedException(Loc.T("Mount.HdiutilPfs"));
                 }
 
                 var mount = ExFatMounter.Mount(source.Path, cancellationToken);
@@ -124,7 +125,7 @@ public static class ImageMounter
             {
                 if (!OperatingSystem.IsWindows())
                 {
-                    throw new PlatformNotSupportedException("Dokan is only available on Windows.");
+                    throw new PlatformNotSupportedException(Loc.T("Mount.DokanWindowsOnly"));
                 }
 
                 var image = ExFatImage.Open(source.Path);
@@ -143,7 +144,7 @@ public static class ImageMounter
             }
 
             default:
-                throw new PlatformNotSupportedException("No image mount backend is available on this system.");
+                throw new PlatformNotSupportedException(Loc.T("Mount.NoBackend"));
         }
     }
 

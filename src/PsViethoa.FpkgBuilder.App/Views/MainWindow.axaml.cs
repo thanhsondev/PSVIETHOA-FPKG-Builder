@@ -285,6 +285,10 @@ public partial class MainWindow : Window
                 {
                     ViewModel.LanguageEn = true;
                 }
+                else if (target.StartsWith("ru", StringComparison.Ordinal))
+                {
+                    ViewModel.LanguageRu = true;
+                }
                 else
                 {
                     ViewModel.LanguageVi = true;

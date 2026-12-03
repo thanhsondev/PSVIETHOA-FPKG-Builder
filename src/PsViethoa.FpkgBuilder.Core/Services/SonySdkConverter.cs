@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.Core.Localization;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -75,7 +76,7 @@ public static class SonySdkConverter
         var fih = ReadExact(stream, 0, BlockSize);
         if (!fih.AsSpan(0, 4).SequenceEqual(FihMagic))
         {
-            throw new InvalidDataException("only finalized FIH packages are supported");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic01"));
         }
 
         var outerOffset = (long)BinaryPrimitives.ReadUInt64LittleEndian(fih.AsSpan(0x10));
@@ -87,25 +88,25 @@ public static class SonySdkConverter
         RequireRange(fileSize, cntOffset, BlockSize, "CNT header");
         if (superblockOffset < outerOffset || superblockOffset >= outerOffset + outerSize)
         {
-            throw new InvalidDataException("FIH superblock does not lie inside the outer PFS");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic02"));
         }
 
         var superblock = ReadExact(stream, superblockOffset, BlockSize);
         if (BinaryPrimitives.ReadUInt64LittleEndian(superblock) != 2 || !superblock.AsSpan(8, 4).SequenceEqual(new byte[] { 0x0B, 0x2A, 0x33, 0x01 }))
         {
-            throw new InvalidDataException("FIH does not point to a PS5 outer-PFS superblock");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic03"));
         }
 
         var mode = BinaryPrimitives.ReadUInt16LittleEndian(superblock.AsSpan(0x1C));
         if (mode != 0x000D)
         {
-            throw new InvalidDataException($"unsupported outer-PFS mode 0x{mode:X4}; expected 0x000D");
+            throw new InvalidDataException(Loc.F("Sdk.ConvertOuterMode", mode));
         }
 
         var cnt = ReadExact(stream, cntOffset, BlockSize);
         if (!cnt.AsSpan(0, 4).SequenceEqual(CntMagic))
         {
-            throw new InvalidDataException("FIH does not point to a CNT header");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic04"));
         }
 
         var entries = ParseEntries(cnt);
@@ -169,7 +170,7 @@ public static class SonySdkConverter
         var imageEntryIndex = entries.FindIndex(entry => entry.Id == ImageDigestsEntryId);
         if (imageEntryIndex < 0)
         {
-            throw new InvalidDataException("CNT has no imagedigs.dat entry");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic05"));
         }
 
         var imageEntry = entries[imageEntryIndex];
@@ -177,7 +178,7 @@ public static class SonySdkConverter
         var imageRecordOffset = superblockIndex * 32;
         if (outerSize % BlockSize != 0 || imageRecordOffset + 32 > imageEntry.Size)
         {
-            throw new InvalidDataException("imagedigs.dat does not cover the outer-PFS superblock");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic06"));
         }
 
         WriteAt(stream, cntOffset, cnt);
@@ -199,19 +200,19 @@ public static class SonySdkConverter
         var digestEntryIndex = entries.FindIndex(entry => entry.Id == DigestTableEntryId);
         if (digestEntryIndex < 0)
         {
-            throw new InvalidDataException("CNT has no per-entry digest table");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic07"));
         }
 
         var digestEntry = entries[digestEntryIndex];
         if (digestEntry.Size < entries.Count * 32L)
         {
-            throw new InvalidDataException("CNT per-entry digest table is truncated");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic08"));
         }
 
         var metasEntryIndex = entries.FindIndex(entry => entry.Id == EntryMetasEntryId);
         if (metasEntryIndex < 0)
         {
-            throw new InvalidDataException("CNT has no entry-meta table");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic09"));
         }
 
         foreach (var index in new SortedSet<int>(cleared) { metasEntryIndex, imageEntryIndex })
@@ -233,7 +234,7 @@ public static class SonySdkConverter
         var scEntries = entries.Where(entry => entry.Id is 0x0010 or 0x0020 or 0x0080 or 0x0100).ToList();
         if (scEntries.Count != 4)
         {
-            throw new InvalidDataException("CNT does not contain the expected SC entries");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic10"));
         }
 
         var shortRanges = scEntries.Select(entry => (cntOffset + entry.Offset, (long)entry.Size)).ToList();
@@ -264,7 +265,7 @@ public static class SonySdkConverter
         var wrap = ProsperoPublisherRsa.BuildCntHeaderWrap(cnt);
         if (wrap.Length != CntHeaderWrapBytes)
         {
-            throw new InvalidDataException("invalid CNT header wrap length");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic11"));
         }
 
         WriteAt(stream, cntOffset + 0x1000, wrap);
@@ -302,7 +303,7 @@ public static class SonySdkConverter
         var blockCount = (supplementOffset + BlockSize - 1) / BlockSize;
         if (current.Length != blockCount * 4)
         {
-            throw new InvalidDataException($"SI PlayGo CRC table has {current.Length} bytes; expected {blockCount * 4}");
+            throw new InvalidDataException(Loc.F("Sdk.ConvertCrcSize", current.Length, blockCount * 4));
         }
 
         var repaired = 0;
@@ -333,7 +334,7 @@ public static class SonySdkConverter
         var eocd = LastIndexOf(archive, "PK\x05\x06"u8, Math.Max(0, archive.Length - 0x10016));
         if (eocd < 0 || eocd + 22 > archive.Length)
         {
-            throw new InvalidDataException("SI end-of-central-directory record is missing");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic12"));
         }
 
         var centralSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.AsSpan(eocd + 12));
@@ -341,7 +342,7 @@ public static class SonySdkConverter
         var centralEnd = (long)centralOffset + centralSize;
         if (centralEnd > eocd)
         {
-            throw new InvalidDataException("SI central directory is outside the archive");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic13"));
         }
 
         ZipMember? found = null;
@@ -350,7 +351,7 @@ public static class SonySdkConverter
         {
             if (!archive.AsSpan(cursor, 4).SequenceEqual("PK\x01\x02"u8))
             {
-                throw new InvalidDataException("invalid SI central-directory record");
+                throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic14"));
             }
 
             var flags = BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(cursor + 8));
@@ -366,22 +367,22 @@ public static class SonySdkConverter
             {
                 if (found != null)
                 {
-                    throw new InvalidDataException($"SI archive must contain exactly one {name}");
+                    throw new InvalidDataException(Loc.F("Sdk.ConvertOneMember", name));
                 }
 
                 if (method != 0 || (flags & 0x08) != 0)
                 {
-                    throw new InvalidDataException($"SI member is not a directly patchable STORED entry: {name}");
+                    throw new InvalidDataException(Loc.F("Sdk.ConvertStored", name));
                 }
 
                 if (compressedSize != uncompressedSize)
                 {
-                    throw new InvalidDataException($"SI member size mismatch for {name}");
+                    throw new InvalidDataException(Loc.F("Sdk.ConvertMemberSize", name));
                 }
 
                 if (!archive.AsSpan(localHeader, 4).SequenceEqual("PK\x03\x04"u8))
                 {
-                    throw new InvalidDataException($"invalid SI local header for {name}");
+                    throw new InvalidDataException(Loc.F("Sdk.ConvertLocalHeader", name));
                 }
 
                 var localNameSize = BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(localHeader + 26));
@@ -392,7 +393,7 @@ public static class SonySdkConverter
             cursor += 46 + nameSize + extraSize + commentSize;
         }
 
-        return found ?? throw new InvalidDataException($"SI archive must contain exactly one {name}");
+        return found ?? throw new InvalidDataException(Loc.F("Sdk.ConvertOneMember", name));
     }
 
     /// <summary>Ghi dữ liệu mới (cùng kích thước) vào mục ZIP và cập nhật CRC-32 ở header cục bộ lẫn thư mục trung tâm.</summary>
@@ -400,7 +401,7 @@ public static class SonySdkConverter
     {
         if (payload.Length != member.Size)
         {
-            throw new InvalidDataException("SI member size mismatch");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic15"));
         }
 
         payload.CopyTo(archive, member.DataOffset);
@@ -415,7 +416,7 @@ public static class SonySdkConverter
         var table = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(0x18));
         if (count == 0 || count > 0x10000 || table + (long)count * EntryMetaSize > header.Length)
         {
-            throw new InvalidDataException("invalid CNT entry table");
+            throw new InvalidDataException(Loc.T("Sdk.ConvertDiagnostic16"));
         }
 
         var entries = new List<Entry>((int)count);
@@ -436,7 +437,7 @@ public static class SonySdkConverter
     {
         if (offset < 0 || size < 0 || offset > fileSize || size > fileSize - offset)
         {
-            throw new InvalidDataException($"{name} is outside the package");
+            throw new InvalidDataException(Loc.F("Sdk.ConvertOutside", name));
         }
     }
 
@@ -486,7 +487,7 @@ public static class SonySdkConverter
                 var read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, remaining));
                 if (read <= 0)
                 {
-                    throw new InvalidDataException($"truncated package at 0x{offset:X}");
+                    throw new InvalidDataException(Loc.F("Sdk.ConvertTruncated", offset));
                 }
 
                 buffer.Write(chunk, 0, read);
