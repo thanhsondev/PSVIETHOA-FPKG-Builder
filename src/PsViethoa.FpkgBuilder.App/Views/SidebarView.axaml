@@ -150,9 +150,10 @@
                         <Slider Grid.Column="4" Name="MusicVolume" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" Margin="0,-6" ToolTip.Tip="{l:T Xmas.Volume}" AutomationProperties.Name="{l:T Xmas.Volume}" />
                     </Grid>
                     <Border Classes="sidelangbox" BorderThickness="1" CornerRadius="8" Padding="2" IsVisible="{Binding !IsSidebarCompact}" ToolTip.Tip="{l:T Header.LanguageTip}">
-                        <Grid ColumnDefinitions="*,3,*">
+                        <Grid ColumnDefinitions="*,3,*,3,*">
                             <RadioButton Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="Tiếng Việt" IsChecked="{Binding LanguageVi, Mode=TwoWay}" />
                             <RadioButton Grid.Column="2" Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="English" IsChecked="{Binding LanguageEn, Mode=TwoWay}" />
+                            <RadioButton Grid.Column="4" Classes="sidelang" Theme="{StaticResource SegmentRadio}" GroupName="sidelang" Content="Deutsch" IsChecked="{Binding LanguageDe, Mode=TwoWay}" />
                         </Grid>
                     </Border>
                     <UniformGrid Rows="1" Columns="5" IsVisible="{Binding !IsSidebarCompact}">

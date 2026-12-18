@@ -285,6 +285,10 @@ public partial class MainWindow : Window
                 {
                     ViewModel.LanguageEn = true;
                 }
+                else if (target == "de")
+                {
+                    ViewModel.LanguageDe = true;
+                }
                 else
                 {
                     ViewModel.LanguageVi = true;
