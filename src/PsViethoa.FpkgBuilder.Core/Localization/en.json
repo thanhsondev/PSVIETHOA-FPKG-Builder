@@ -1046,6 +1046,7 @@
   "Sdk.AliasFailed": "Could not create an ASCII alias for {0} ({1}). Rename the folder to plain ASCII, or put the temporary folder on an NTFS drive, and try again.",
   "Sdk.AliasNote": "Aliases are temporary links removed after the build; the .gp5 kept next to the package records the alias paths.",
   "Sdk.ParamNormalized": "Normalized param.json for the SDK (applicationDrmType = \"standard\", as the original script does) at {0}; changes from the source: {1}.",
+  "Sdk.ParamDropped": "The Sony SDK rejected the param.json key \"{0}\" (the bundled Publishing Tools is older than the game's SDK) — removed it from the package's param.json (source unchanged) and re-ran the image step.",
   "Sdk.ParamUnchanged": "none (reformatted only)",
   "Sdk.PngInvalidRecovered": "{0} in the source is not an 8-bit {2} PNG as Publishing Tools requires — replaced by a copy converted from {1} with prospero-dds2png (the source file is untouched).",
   "Sdk.PngRecovered": "Converted {1} to {0} ({2}) with prospero-dds2png (the source lacks that PNG).",

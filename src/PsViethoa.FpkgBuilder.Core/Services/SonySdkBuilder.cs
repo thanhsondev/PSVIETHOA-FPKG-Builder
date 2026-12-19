@@ -377,38 +377,55 @@ public static class SonySdkBuilder
             var imageWatch = Stopwatch.StartNew();
             var imageLog = Path.Combine(logFolder, "02-img-create.log");
             SonySdkImageResult image;
-            try
+            var droppedParams = new List<string>();
+            while (true)
             {
-                image = await SonySdkRunner.CreateImageAsync(
-                    runtime,
-                    ToolPath,
-                    project.ProjectPath,
-                    realRawPath,
-                    compressionLevel: request.SdkCompressionLevel,
-                    entry =>
-                    {
-                        if (entry.Level == LogLevel.Warning && entry.Message.StartsWith("SDK: ", StringComparison.Ordinal))
+                try
+                {
+                    image = await SonySdkRunner.CreateImageAsync(
+                        runtime,
+                        ToolPath,
+                        project.ProjectPath,
+                        realRawPath,
+                        compressionLevel: request.SdkCompressionLevel,
+                        entry =>
                         {
-                            warnings.Add(entry.Message);
-                        }
+                            if (entry.Level == LogLevel.Warning && entry.Message.StartsWith("SDK: ", StringComparison.Ordinal))
+                            {
+                                warnings.Add(entry.Message);
+                            }
 
-                        log(entry);
-                    },
-                    sdkProgress =>
-                    {
-                        var written = sdkProgress.BytesWritten > 0 ? Loc.F("Sdk.Written", Formatters.Size(sdkProgress.BytesWritten)) : null;
-                        progress(PhaseCatalog.SdkImage, sdkProgress.Percent, written);
-                    },
-                    cancellationToken,
-                    temporaryFolder: sdkTemp,
-                    referencePackagePath: referencePath,
-                    threads: request.LiveThreads ?? (() => request.Threads)).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                var levelArgument = request.SdkCompressionLevel is { } level ? "--compression_level " + level.ToString(CultureInfo.InvariantCulture) + " " : string.Empty;
-                WriteStageLog(imageLog, "img_create --oformat nwonly " + levelArgument + Quote(project.ProjectPath) + " " + Quote(rawPath), imageStarted, DateTime.UtcNow, "cancelled");
-                throw;
+                            log(entry);
+                        },
+                        sdkProgress =>
+                        {
+                            var written = sdkProgress.BytesWritten > 0 ? Loc.F("Sdk.Written", Formatters.Size(sdkProgress.BytesWritten)) : null;
+                            progress(PhaseCatalog.SdkImage, sdkProgress.Percent, written);
+                        },
+                        cancellationToken,
+                        temporaryFolder: sdkTemp,
+                        referencePackagePath: referencePath,
+                        threads: request.LiveThreads ?? (() => request.Threads)).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    var levelArgument = request.SdkCompressionLevel is { } level ? "--compression_level " + level.ToString(CultureInfo.InvariantCulture) + " " : string.Empty;
+                    WriteStageLog(imageLog, "img_create --oformat nwonly " + levelArgument + Quote(project.ProjectPath) + " " + Quote(rawPath), imageStarted, DateTime.UtcNow, "cancelled");
+                    throw;
+                }
+
+                // Publishing Tools đi kèm có thể không biết khoá param.json của SDK mới hơn (vd flexContent của CoD MW 2019:
+                // "Param flexContent: Unexpected parameter"). Bỏ khoá đó trong bản param.json dựng cho gói (nguồn giữ nguyên) rồi chạy lại.
+                if (!image.Succeeded && droppedParams.Count < 8 && UnexpectedParam(image) is { } badParam && DropParamKey(project.ParamJsonPath, badParam))
+                {
+                    droppedParams.Add(badParam);
+                    log(new LogEntry(LogLevel.Warning, Loc.F("Sdk.ParamDropped", badParam)));
+                    try { if (File.Exists(realRawPath)) File.Delete(realRawPath); } catch (IOException) { }
+                    imageStarted = DateTime.UtcNow;
+                    imageWatch.Restart();
+                    continue;
+                }
+                break;
             }
 
             WriteStageLog(imageLog, image.CommandLine, imageStarted, DateTime.UtcNow, image.ExitCode.ToString(CultureInfo.InvariantCulture), image.Errors.ToArray());
@@ -532,6 +549,31 @@ public static class SonySdkBuilder
         }
 
         log(new LogEntry(LogLevel.Info, Loc.F("Sdk.Cleaned", Path.GetFileName(logFolder))));
+    }
+
+    private static string? UnexpectedParam(SonySdkImageResult image)
+    {
+        foreach (var line in image.Errors)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"param\.json: Param ([A-Za-z0-9_]+): Unexpected parameter");
+            if (m.Success)
+            {
+                return m.Groups[1].Value;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool DropParamKey(string paramJsonPath, string key)
+    {
+        if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(paramJsonPath)) is not System.Text.Json.Nodes.JsonObject node || !node.Remove(key))
+        {
+            return false;
+        }
+
+        SonySdkProject.WriteScriptText(paramJsonPath, PythonJson.Serialize(node) + "\n");
+        return true;
     }
 
     private static string Quote(string value) => "\"" + value + "\"";

@@ -1046,6 +1046,7 @@
   "Sdk.AliasFailed": "Không tạo được bí danh ASCII cho {0} ({1}). Đổi tên thư mục sang chữ không dấu, hoặc đặt thư mục tạm trên ổ NTFS, rồi thử lại.",
   "Sdk.AliasNote": "Bí danh chỉ là liên kết tạm, xoá sau khi tạo gói; tệp .gp5 giữ lại cạnh gói ghi đường dẫn bí danh.",
   "Sdk.ParamNormalized": "param.json chuẩn hoá cho SDK (applicationDrmType = \"standard\", như script gốc) tại {0}; thay đổi so với nguồn: {1}.",
+  "Sdk.ParamDropped": "SDK Sony không nhận khoá \"{0}\" trong param.json (Publishing Tools đi kèm cũ hơn SDK của game) — đã bỏ khoá này khỏi param.json của gói (nguồn giữ nguyên) và chạy lại bước tạo gói.",
   "Sdk.ParamUnchanged": "không có (chỉ ghi lại định dạng)",
   "Sdk.PngInvalidRecovered": "{0} trong nguồn không phải PNG {2} 8 bit như Publishing Tools yêu cầu — thay bằng bản chuyển từ {1} bằng prospero-dds2png (tệp nguồn giữ nguyên).",
   "Sdk.PngRecovered": "Chuyển {1} thành {0} ({2}) bằng prospero-dds2png (nguồn thiếu PNG này).",
