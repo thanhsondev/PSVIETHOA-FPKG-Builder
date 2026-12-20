@@ -32,7 +32,11 @@ public partial class App : Application
         Core.Saves.SaveResigner.BackupRoot = System.IO.Path.Combine(SettingsService.Directory, "save-backups");
         Core.Ps4.Ps4JobRunner.LogRoot = System.IO.Path.Combine(SettingsService.Directory, "ps4-logs");
 
+        // Gói ngôn ngữ của người dùng / user language packs: <data folder>/lang/<code>.json (in addition to lang/ next to the app).
+        Core.Localization.Loc.UserLanguageDirectory = System.IO.Path.Combine(SettingsService.Directory, "lang");
+
         var settings = SettingsService.Load();
+        settings.Language = Core.Localization.Loc.Normalize(settings.Language);
         Core.Localization.Loc.Current.SetLanguage(settings.Language);
         ThemeManager.Apply(ThemeManager.Find(settings.Theme));
 

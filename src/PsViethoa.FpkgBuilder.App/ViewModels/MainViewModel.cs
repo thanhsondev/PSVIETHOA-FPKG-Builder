@@ -490,6 +490,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool _languageVi = true;
     [ObservableProperty] private bool _languageEn;
+    [ObservableProperty] private bool _languageDe;
 
     partial void OnLanguageViChanged(bool value)
     {
@@ -504,6 +505,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (value)
         {
             SetLanguage(Loc.English);
+        }
+    }
+
+    partial void OnLanguageDeChanged(bool value)
+    {
+        if (value)
+        {
+            SetLanguage(Loc.German);
         }
     }
 
@@ -526,8 +535,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             LanguageVi = Loc.Current.Language == Loc.Vietnamese;
             LanguageEn = Loc.Current.Language == Loc.English;
+            LanguageDe = Loc.Current.Language == Loc.German;
             OnPropertyChanged(nameof(PlayGoLanguagesSummary));
             OnPropertyChanged(nameof(CpuCoresHint));
+            OnPropertyChanged(nameof(BuildButtonText));
             RefreshShellTexts();
         }
         finally
@@ -1895,8 +1906,10 @@ public sealed partial class MainViewModel : ObservableObject
         _syncingLanguage = true;
         try
         {
-            LanguageVi = Loc.Normalize(s.Language) == Loc.Vietnamese;
-            LanguageEn = !LanguageVi;
+            var language = Loc.Normalize(s.Language);
+            LanguageVi = language == Loc.Vietnamese;
+            LanguageEn = language == Loc.English;
+            LanguageDe = language == Loc.German;
 
             SourcePath = s.SourcePath;
             OutputFolder = s.OutputFolder;
