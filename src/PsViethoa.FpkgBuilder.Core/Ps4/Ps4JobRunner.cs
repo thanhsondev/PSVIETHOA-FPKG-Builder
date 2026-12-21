@@ -72,7 +72,7 @@ public static class Ps4JobRunner
         catch (Exception ex)
         {
             var cancelled = ex is OperationCanceledException || token.IsCancellationRequested;
-            var packages = Directory.Exists(job.Folder) ? Directory.EnumerateFiles(job.Folder, "*.pkg", SearchOption.TopDirectoryOnly).ToArray() : [];
+            var packages = Ps4Files.Packages(job.Folder);
             job.Log(cancelled ? Loc.T("Ps4.Job.Stopped") : ex.Message, cancelled ? Ps4LogLevel.Stop : Ps4LogLevel.Error);
             job.Save("result.json", new
             {
@@ -250,7 +250,7 @@ public static class Ps4JobRunner
         arguments.AddRange(["--tmp_path", runtime.ToolPath(temp), job.ToolPath(project.Path), runtime.ToolPath(job.Folder)]);
         await Ps4NativeRunner.RunAsync(runtime, tool, arguments, job, project.TotalBytes, false, request.Passcode, !verify, readsReferencePackage: request.Kind == Ps4JobKind.Patch)
             .ConfigureAwait(false);
-        var packages = Directory.EnumerateFiles(job.Folder, "*.pkg", SearchOption.TopDirectoryOnly).ToArray();
+        var packages = Ps4Files.Packages(job.Folder);
         if (packages.Length != 1)
         {
             throw new IOException(Loc.T("Ps4.Job.NotOnePkg"));

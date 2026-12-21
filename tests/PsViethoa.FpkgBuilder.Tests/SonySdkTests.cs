@@ -377,6 +377,46 @@ public sealed class SonySdkTests : IDisposable
         Assert.All(requests, request => Assert.False(Directory.Exists(request.TemporaryFolder) && Directory.EnumerateFileSystemEntries(request.TemporaryFolder).Any()));
     }
 
+    /// <summary>
+    /// Khoá param.json mới hơn Publishing Tools đi kèm (flexContent của CoD MW 2019, PPSA01649): bỏ khỏi param.json của gói, cảnh báo và tạo
+    /// gói thành công; param.json của nguồn không đổi một byte.
+    /// </summary>
+    [Fact]
+    public async Task Build_DropsParamKeysPublishingToolsDoesNotKnow()
+    {
+        if (SonySdkToolchain.Resolve(out _) == null)
+        {
+            return;
+        }
+
+        var source = MakeSource("unknown-param");
+        File.Delete(Path.Combine(source, "sce_sys", "icon0.png"));
+        File.Delete(Path.Combine(source, "sce_sys", "icon0.dds"));
+        var paramPath = Path.Combine(source, "sce_sys", "param.json");
+        var param = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(paramPath))!.AsObject();
+        param["flexContent"] = new System.Text.Json.Nodes.JsonObject { ["enabled"] = true };
+        File.WriteAllText(paramPath, param.ToJsonString());
+        var before = File.ReadAllBytes(paramPath);
+
+        var log = new List<LogEntry>();
+        var outcome = await new BuildEngine().BuildAsync(
+            new BuildRequest
+            {
+                SourcePath = source,
+                OutputFolder = Path.Combine(_root, "out-unknown-param"),
+                TemporaryFolder = Path.Combine(_root, "tmp-unknown-param"),
+                ContentId = ContentId,
+                PreventSleep = false,
+            },
+            entry => { lock (log) { log.Add(entry); } },
+            null,
+            CancellationToken.None);
+
+        Assert.True(outcome.Verification.Contents!.IsValid);
+        Assert.Contains(log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("\"flexContent\"", StringComparison.Ordinal));
+        Assert.Equal(before, File.ReadAllBytes(paramPath));
+    }
+
     /// <summary>Hàng chờ: huỷ một lượt SDK đang chạy không được tắt wineserver dùng chung — lượt kia phải chạy tiếp và thành công.</summary>
     [Fact]
     public async Task Build_CancellingOneSdkBuildLeavesTheOtherRunning()

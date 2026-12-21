@@ -32,7 +32,7 @@ public static class SonySdkRunner
             return;
         }
 
-        if (File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+        if (WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
         {
             return;
         }
@@ -41,9 +41,20 @@ public static class SonySdkRunner
         await PrefixGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+            if (WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
             {
                 return;
+            }
+
+            // Prefix tạo bằng bản Wine kèm theo cũ: dựng lại cho gọn. Không xoá được thì vẫn dùng tiếp prefix đó.
+            if (WinePrefixRevision.IsStale(runtime.WinePrefix, runtime.WinePath))
+            {
+                log(new LogEntry(LogLevel.Info, Loc.T("Sdk.WinePrefixRefresh")));
+                StopWineServer(runtime);
+                if (!WinePrefixRevision.Reset(runtime.WinePrefix) && File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+                {
+                    return;
+                }
             }
 
             log(new LogEntry(LogLevel.Info, Loc.F("Sdk.WinePrefixCreating", runtime.WinePrefix)));
@@ -56,6 +67,7 @@ public static class SonySdkRunner
                 throw new InvalidOperationException(Loc.F("Sdk.WinePrefixFailed", exit));
             }
 
+            WinePrefixRevision.Mark(runtime.WinePrefix, runtime.WinePath);
             log(new LogEntry(LogLevel.Info, Loc.F("Sdk.WinePrefixCreated", Formatters.Duration(watch.Elapsed))));
         }
         finally

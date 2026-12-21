@@ -235,10 +235,10 @@
                                 <PathIcon Classes="sm accent" Data="{StaticResource IconFolderPlus}" VerticalAlignment="Top" Margin="0,2,8,0" />
                                 <TextBlock Grid.Column="1" Classes="small secondary" Text="{Binding FolderPlanText}" TextWrapping="Wrap" />
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0" IsVisible="{Binding FreeSpaceText, Converter={x:Static conv:AppConverters.NotEmpty}}">
-                                <PathIcon Classes="sm diskicon" Data="{StaticResource IconDisk}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                                <TextBlock Classes="small diskinfo" Text="{Binding FreeSpaceText}" TextWrapping="Wrap" MaxWidth="480" />
-                            </StackPanel>
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0" IsVisible="{Binding FreeSpaceText, Converter={x:Static conv:AppConverters.NotEmpty}}">
+                                <PathIcon Classes="sm diskicon" Data="{StaticResource IconDisk}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                <TextBlock Grid.Column="1" Classes="small diskinfo" Text="{Binding FreeSpaceText}" TextWrapping="Wrap" />
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
                 </Border>

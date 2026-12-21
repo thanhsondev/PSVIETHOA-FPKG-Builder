@@ -42,6 +42,40 @@ public sealed class Ps4RuntimeTests : IDisposable
         Assert.False(Ps4Engine.Wine32Missing(Path.Combine(_root, "wine", "bin", "wine")));
     }
 
+    /// <summary>
+    /// Hai tiến trình cùng tạo gói PS4 (ứng dụng và fpkg-cli): ổ tạm của tiến trình còn sống không bị nhận mất; tiến trình đã tắt thì ổ được dùng lại.
+    /// </summary>
+    [Fact]
+    public void DriveLease_RespectsOtherLiveProcessesOnly()
+    {
+        var prefix = Path.Combine(Path.GetTempPath(), "psviethoa-lease-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(prefix);
+        try
+        {
+            Assert.False(Ps4DriveLease.AnyHeldByAnotherProcess(prefix));
+            Assert.True(Ps4DriveLease.Claim(prefix, 'm'));
+            Assert.False(Ps4DriveLease.HeldByAnotherProcess(prefix, 'm')); // của chính mình
+
+            // PID 1 / 4 (launchd, init, System) luôn sống: ổ do nó giữ không được nhận.
+            File.WriteAllText(Ps4DriveLease.OwnerPath(prefix, 'n'), OperatingSystem.IsWindows() ? "4" : "1");
+            Assert.True(Ps4DriveLease.HeldByAnotherProcess(prefix, 'n'));
+            Assert.True(Ps4DriveLease.AnyHeldByAnotherProcess(prefix));
+            Assert.False(Ps4DriveLease.Claim(prefix, 'n'));
+
+            // Tiến trình không còn: ổ còn sót được nhận lại.
+            File.WriteAllText(Ps4DriveLease.OwnerPath(prefix, 'o'), int.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.False(Ps4DriveLease.HeldByAnotherProcess(prefix, 'o'));
+            Assert.True(Ps4DriveLease.Claim(prefix, 'o'));
+
+            Ps4DriveLease.Release(prefix, 'm');
+            Assert.False(File.Exists(Ps4DriveLease.OwnerPath(prefix, 'm')));
+        }
+        finally
+        {
+            Directory.Delete(prefix, recursive: true);
+        }
+    }
+
     [Fact]
     public void Wine32Missing_UnknownLayoutIsNotReported()
     {

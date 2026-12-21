@@ -469,6 +469,78 @@ public sealed class Ps4Tests : IDisposable
     }
 
     /// <summary>
+    /// Ổ exFAT trên macOS: "._tên" cạnh từng tệp không được đóng vào gói, không được đọc như GP4, và "._….pkg" không được tính là gói thứ hai.
+    /// Tệp thật của game có tên bắt đầu bằng "._" thì giữ.
+    /// </summary>
+    [Fact]
+    public async Task MacCompanionFiles_AreNeitherPackedNorCountedAsPackages()
+    {
+        byte[] appleDouble = [0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, .. new byte[4088]];
+        var folder = Game("CUSA00001-base", "gd", "01.00", "01.00", extra: image =>
+        {
+            Write(Path.Combine(image, "._eboot.bin"), appleDouble);
+            Write(Path.Combine(image, "data", "._a.bin"), appleDouble);
+            Write(Path.Combine(image, "sce_sys", "._param.sfo"), appleDouble);
+            Write(Path.Combine(image, "._old.gp4"), appleDouble);
+            Write(Path.Combine(image, "data", "._lonely"), Bytes(64, 50)); // tệp của game: không có tệp chính bên cạnh
+        });
+        var result = await Run(new Ps4JobRequest(Ps4JobKind.Base, folder, Path.Combine(_root, "out"), ProjectOnly: true));
+        var targets = Gp4Files(result.Project!).Keys.ToArray();
+        Assert.DoesNotContain("._eboot.bin", targets);
+        Assert.DoesNotContain("data/._a.bin", targets);
+        Assert.DoesNotContain("sce_sys/._param.sfo", targets);
+        Assert.Contains("eboot.bin", targets);
+        Assert.Contains("data/._lonely", targets);
+
+        var built = Path.Combine(_root, "packages");
+        Write(Path.Combine(built, "GAME.pkg"), Bytes(10, 1));
+        Write(Path.Combine(built, "._GAME.pkg"), appleDouble);
+        Assert.Equal([Path.Combine(built, "GAME.pkg")], Ps4Files.Packages(built));
+        Assert.Empty(Ps4Files.Packages(Path.Combine(_root, "missing")));
+    }
+
+    /// <summary>
+    /// #32: base và update viết hoa/thường tên thư mục khác nhau. GP4 phải dùng một cách viết cho mỗi thư mục, nếu không engine báo
+    /// "invalid attribute value targ_path". Có engine thì tạo gói thật.
+    /// </summary>
+    [Fact]
+    public async Task Merge_FoldersWrittenInDifferentCase_UseOneSpelling()
+    {
+        var baseFolder = Game("CUSA00001-base", "gd", "01.00", "01.00", extra: image => Write(Path.Combine(image, "EXAMPLEGAME", "COOKEDORBISFINAL", "AKAUDIO.XXX"), Bytes(3000, 40)));
+        var update = Game("CUSA00001-update", "gp", "01.07", "01.00", keystone: false, extra: image => Write(Path.Combine(image, "ExampleGame", "CookedOrbisFinal", "Aaa.xxx"), Bytes(2000, 41)));
+        var result = await Run(new Ps4JobRequest(Ps4JobKind.Merge, update, Path.Combine(_root, "out"), baseFolder, ProjectOnly: true));
+
+        var project = XDocument.Load(result.Project!).Root!;
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(XElement parent, string prefix)
+        {
+            foreach (var dir in parent.Elements("dir"))
+            {
+                var path = prefix + (string)dir.Attribute("targ_name")! + "/";
+                Assert.True(declared.Add(path));
+                Collect(dir, path);
+            }
+        }
+
+        Collect(project.Element("rootdir")!, string.Empty);
+        var targets = project.Element("files")!.Elements("file").Select(f => (string)f.Attribute("targ_path")!).ToArray();
+        Assert.All(targets.Where(t => t.Contains('/')), t => Assert.Contains(t[..(t.LastIndexOf('/') + 1)], declared));
+        Assert.Contains(targets, t => t.EndsWith("/AKAUDIO.XXX", StringComparison.Ordinal));
+        Assert.Contains(targets, t => t.EndsWith("/Aaa.xxx", StringComparison.Ordinal));
+        Assert.Single(declared, d => d.Equals("examplegame/", StringComparison.OrdinalIgnoreCase));
+
+        if (Ps4Engine.Resolve(out _) == null)
+        {
+            return;
+        }
+
+        var merged = await RunEngine(new Ps4JobRequest(Ps4JobKind.Merge, update, Path.Combine(_root, "merged"), baseFolder));
+        var listed = Ps4PackageReader.ListFiles(merged.Package!).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("examplegame/cookedorbisfinal/akaudio.xxx", listed);
+        Assert.Contains("examplegame/cookedorbisfinal/aaa.xxx", listed);
+    }
+
+    /// <summary>
     /// Đóng thật bằng orbis-pub-cmd: base từ thư mục tổng hợp → xả lại khớp SHA-256 → update tham chiếu base đó → gộp base + update.
     /// Bỏ qua khi máy không chạy được engine (thiếu Wine có thư viện 32-bit / Rosetta).
     /// </summary>

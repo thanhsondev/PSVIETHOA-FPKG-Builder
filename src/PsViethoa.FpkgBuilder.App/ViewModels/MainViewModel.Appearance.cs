@@ -147,6 +147,26 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(NeedsThemeChoice));
     }
 
+    // ───── Thông báo khi mở app ─────
+
+    /// <summary>1 = cảnh báo virus trên bản macOS (3.4.0). Có thông báo mới thì tăng số này để hiện lại.</summary>
+    public const int SecurityNoticeRevision = 1;
+
+    /// <summary>Hiện mỗi lần mở app, trên mọi hệ điều hành, tới khi bấm "Không hiển thị lại" (bỏ qua khi chạy chụp màn hình tự động).</summary>
+    public bool NeedsSecurityNotice =>
+        _settings.SecurityNoticeRevision < SecurityNoticeRevision &&
+        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PSVIETHOA_SCREENSHOT"));
+
+    /// <summary>Nút "Không hiển thị lại".</summary>
+    public void DismissSecurityNotice()
+    {
+        if (_settings.SecurityNoticeRevision < SecurityNoticeRevision)
+        {
+            _settings.SecurityNoticeRevision = SecurityNoticeRevision;
+            SettingsService.Save(_settings);
+        }
+    }
+
     private void NotifyThemeChoices()
     {
         OnPropertyChanged(nameof(ChoiceDefault));

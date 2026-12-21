@@ -295,10 +295,10 @@
                                         </Button>
                                     </Grid>
                                     <TextBlock Classes="error" Text="{Binding OutputError}" IsVisible="{Binding OutputError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding HasDiskInfo}">
-                                        <PathIcon Classes="sm diskicon" Classes.warning="{Binding DiskWarning}" Data="{StaticResource IconDisk}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                                        <TextBlock Classes="small diskinfo" Classes.warning="{Binding DiskWarning}" Text="{Binding DiskSummary}" TextWrapping="Wrap" MaxWidth="480" />
-                                    </StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,0" IsVisible="{Binding HasDiskInfo}">
+                                        <PathIcon Classes="sm diskicon" Classes.warning="{Binding DiskWarning}" Data="{StaticResource IconDisk}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                        <TextBlock Grid.Column="1" Classes="small diskinfo" Classes.warning="{Binding DiskWarning}" Text="{Binding DiskSummary}" TextWrapping="Wrap" />
+                                    </Grid>
                                 </StackPanel>
 
                                 <!-- Bản vá cập nhật (SDK Sony fix8): tuỳ chọn, mở ra ô chọn gói gốc; thông tin/lỗi hiện ngay dưới ô -->

@@ -122,7 +122,7 @@ internal static class Ps4NativeRunner
                 else
                 {
                     done = 0;
-                    foreach (var package in Directory.EnumerateFiles(job.Folder, "*.pkg", SearchOption.TopDirectoryOnly))
+                    foreach (var package in Ps4Files.Packages(job.Folder))
                     {
                         try
                         {
@@ -174,7 +174,12 @@ internal static class Ps4NativeRunner
             {
             }
 
-            Ps4Engine.StopWineServer(runtime);
+            // wineserver dùng chung: tiến trình khác còn chạy tác vụ PS4 thì không tắt, nếu không engine của nó chết giữa chừng.
+            if (!runtime.UsesWine || !Ps4DriveLease.AnyHeldByAnotherProcess(runtime.WinePrefix!))
+            {
+                Ps4Engine.StopWineServer(runtime);
+            }
+
             try
             {
                 await Task.WhenAll(stdout, stderr).ConfigureAwait(false);

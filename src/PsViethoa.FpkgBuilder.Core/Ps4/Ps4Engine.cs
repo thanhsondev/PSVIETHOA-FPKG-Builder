@@ -21,7 +21,7 @@ public sealed record Ps4Runtime(string ToolDirectory, string? WinePath, string? 
 /// </summary>
 internal sealed class Ps4DriveMap : IDisposable
 {
-    private const string Letters = "mnopqrstuvwxy";
+    private const string Letters = Ps4DriveLease.Letters;
     private static readonly object Gate = new();
     private static int _active;
 
@@ -70,7 +70,7 @@ internal sealed class Ps4DriveMap : IDisposable
             foreach (var letter in Letters)
             {
                 var link = Path.Combine(Devices, letter + ":");
-                if (File.Exists(link) || Directory.Exists(link) || new FileInfo(link).LinkTarget != null)
+                if (File.Exists(link) || Directory.Exists(link) || new FileInfo(link).LinkTarget != null || !Ps4DriveLease.Claim(_runtime.WinePrefix!, letter))
                 {
                     continue;
                 }
@@ -83,9 +83,11 @@ internal sealed class Ps4DriveMap : IDisposable
                 }
                 catch (IOException)
                 {
+                    Ps4DriveLease.Release(_runtime.WinePrefix!, letter);
                 }
                 catch (UnauthorizedAccessException)
                 {
+                    Ps4DriveLease.Release(_runtime.WinePrefix!, letter);
                     return;
                 }
             }
@@ -130,6 +132,8 @@ internal sealed class Ps4DriveMap : IDisposable
                 catch (Exception)
                 {
                 }
+
+                Ps4DriveLease.Release(_runtime.WinePrefix!, map.Letter);
             }
 
             _maps.Clear();
@@ -140,7 +144,10 @@ internal sealed class Ps4DriveMap : IDisposable
     private static bool Inside(string child, string root) =>
         child.Equals(root, StringComparison.Ordinal) || child.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    /// <summary>Xoá ổ m:…y: còn sót (ứng dụng bị tắt ngang) khi không còn tác vụ PS4 nào chạy.</summary>
+    /// <summary>
+    /// Xoá ổ m:…y: còn sót (ứng dụng bị tắt ngang) khi tiến trình này không còn tác vụ PS4 nào. Ổ của tiến trình khác đang chạy được giữ
+    /// nguyên: trước 3.4.0 tác vụ bắt đầu sau xoá mất ổ của tác vụ trước, engine báo "Could not open or read … file".
+    /// </summary>
     private static void CleanupStale(Ps4Runtime runtime)
     {
         var devices = Path.Combine(runtime.WinePrefix!, "dosdevices");
@@ -151,6 +158,12 @@ internal sealed class Ps4DriveMap : IDisposable
 
         foreach (var letter in Letters)
         {
+            if (Ps4DriveLease.HeldByAnotherProcess(runtime.WinePrefix!, letter))
+            {
+                continue;
+            }
+
+            Ps4DriveLease.Release(runtime.WinePrefix!, letter);
             var link = Path.Combine(devices, letter + ":");
             try
             {
@@ -335,7 +348,7 @@ public static class Ps4Engine
     /// <summary>Tạo WINEPREFIX của PS4 nếu chưa có (lần đầu ~10-30 giây). Không làm gì trên Windows.</summary>
     public static async Task EnsurePrefixAsync(Ps4Runtime runtime, Action<string> log, CancellationToken token)
     {
-        if (!runtime.UsesWine || runtime.WinePrefix == null || File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+        if (!runtime.UsesWine || runtime.WinePrefix == null || WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
         {
             return;
         }
@@ -343,9 +356,20 @@ public static class Ps4Engine
         await PrefixGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+            if (WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
             {
                 return;
+            }
+
+            // Prefix tạo bằng bản Wine kèm theo cũ: dựng lại cho gọn (như SDK Sony). Không xoá được thì vẫn dùng tiếp prefix đó.
+            if (WinePrefixRevision.IsStale(runtime.WinePrefix, runtime.WinePath))
+            {
+                log(Loc.T("Sdk.WinePrefixRefresh"));
+                StopWineServer(runtime);
+                if (!WinePrefixRevision.Reset(runtime.WinePrefix) && File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
+                {
+                    return;
+                }
             }
 
             log(Loc.F("Ps4.Engine.PrefixCreating", runtime.WinePrefix));
@@ -368,6 +392,7 @@ public static class Ps4Engine
                 throw new InvalidOperationException(Loc.F("Ps4.Engine.PrefixFailed", process.ExitCode));
             }
 
+            WinePrefixRevision.Mark(runtime.WinePrefix, runtime.WinePath);
             log(Loc.F("Ps4.Engine.PrefixCreated", Formatters.Duration(watch.Elapsed)));
         }
         finally

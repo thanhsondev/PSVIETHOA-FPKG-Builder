@@ -68,8 +68,34 @@ public sealed class Loc : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Mã lạ / trống → tiếng Anh (mặc định từ 3.4.0).</summary>
     public static string Normalize(string? code) =>
-        code != null && code.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? English : Vietnamese;
+        code != null && code.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? Vietnamese : English;
+
+    /// <summary>
+    /// Chuyển mặc định tiếng Việt cũ sang tiếng Anh, chạy một lần (AppSettings.LanguageRevision). Trước 3.4.0 settings.json ghi "vi" cho mọi
+    /// người kể cả khi chưa từng chọn, nên không phân biệt được với lựa chọn thật: máy dùng tiếng Việt hoặc đặt vùng Việt Nam thì giữ
+    /// tiếng Việt, còn lại chuyển sang tiếng Anh.
+    /// </summary>
+    public static string MigrateOldDefault(string? stored, string uiLanguage, string region) =>
+        Normalize(stored) == Vietnamese
+        && !uiLanguage.StartsWith("vi", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(region, "VN", StringComparison.OrdinalIgnoreCase)
+            ? English
+            : Normalize(stored);
+
+    /// <summary>Mã vùng của hệ điều hành ("VN", "US"…); rỗng nếu không xác định được.</summary>
+    public static string SystemRegion()
+    {
+        try
+        {
+            return RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
 
     public static string DetectSystemLanguage() =>
         string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)

@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+        xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+        x:Class="PsViethoa.FpkgBuilder.App.Views.SecurityNoticeWindow"
+        x:DataType="vm:MainViewModel"
+        Title="{l:T Notice.Title}"
+        Width="700" SizeToContent="Height" MaxHeight="860" MinWidth="560"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False">
+
+    <!-- Thông báo hiện khi mở app tới khi bấm "Không hiển thị lại" (AppSettings.SecurityNoticeRevision): bản macOS bị báo virus, nguyên nhân và những gì đã sửa. -->
+    <Window.Styles>
+        <Style Selector="TextBlock.head">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
+        </Style>
+        <Style Selector="TextBlock.body">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource FgSecondaryBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBrush}" Padding="22,16">
+            <Grid ColumnDefinitions="Auto,14,*">
+                <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconShieldCheck}" Width="21" Height="21" Foreground="{DynamicResource OnAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{l:T Notice.Title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}" />
+                    <TextBlock Classes="small muted" Text="{l:T Notice.Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,18" Spacing="16">
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="head" Text="{l:T Notice.What}" />
+                    <TextBlock Classes="body" Text="{l:T Notice.What.Body}" />
+                </StackPanel>
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="head" Text="{l:T Notice.Why}" />
+                    <TextBlock Classes="body" Text="{l:T Notice.Why.Body}" />
+                </StackPanel>
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="head" Text="{l:T Notice.Fixed}" />
+                    <TextBlock Classes="body" Text="{l:T Notice.Fixed.Body}" />
+                </StackPanel>
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="head" Text="{l:T Notice.Left}" />
+                    <TextBlock Classes="body" Text="{l:T Notice.Left.Body}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="{DynamicResource HeaderBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <Grid ColumnDefinitions="Auto,*,Auto,10,Auto">
+                <Button Classes="ghost" Name="DetailsButton">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <PathIcon Data="{StaticResource IconOpenExternal}" Width="14" Height="14" />
+                        <TextBlock Text="{l:T Notice.Details}" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="ghost" Name="NeverButton" Content="{l:T Notice.Never}" />
+                <Button Grid.Column="4" Classes="primary" MinWidth="130" Name="OkButton" Content="{l:T Notice.Ok}" IsDefault="True" IsCancel="True" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

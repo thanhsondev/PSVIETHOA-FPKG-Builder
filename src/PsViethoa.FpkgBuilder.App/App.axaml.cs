@@ -33,6 +33,14 @@ public partial class App : Application
         Core.Ps4.Ps4JobRunner.LogRoot = System.IO.Path.Combine(SettingsService.Directory, "ps4-logs");
 
         var settings = SettingsService.Load();
+        if (settings.LanguageRevision < AppSettings.CurrentLanguageRevision)
+        {
+            settings.Language = Core.Localization.Loc.MigrateOldDefault(
+                settings.Language, System.Globalization.CultureInfo.CurrentUICulture.Name, Core.Localization.Loc.SystemRegion());
+            settings.LanguageRevision = AppSettings.CurrentLanguageRevision;
+            SettingsService.Save(settings);
+        }
+
         Core.Localization.Loc.Current.SetLanguage(settings.Language);
         ThemeManager.Apply(ThemeManager.Find(settings.Theme));
 

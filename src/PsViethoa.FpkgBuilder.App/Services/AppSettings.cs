@@ -15,7 +15,12 @@ public sealed class AppSettings
     public SourceMode SourceMode { get; set; } = SourceMode.Auto;
 
     /// <summary>Ngôn ngữ giao diện: "vi" hoặc "en".</summary>
-    public string Language { get; set; } = "vi";
+    public string Language { get; set; } = "en";
+
+    /// <summary>Mặc định ngôn ngữ đã áp: 0 = trước 3.4.0 (mặc định tiếng Việt), 1 = tiếng Anh. Xem Loc.MigrateOldDefault.</summary>
+    public int LanguageRevision { get; set; }
+
+    public const int CurrentLanguageRevision = 1;
 
     public string OutputFolder { get; set; } = string.Empty;
 
@@ -134,6 +139,9 @@ public sealed class AppSettings
 
     /// <summary>Đã chọn theme ở hộp chào lần đầu mở app (chưa chọn thì hiện hộp chọn, theme gốc được chọn sẵn).</summary>
     public bool ThemeChosen { get; set; }
+
+    /// <summary>Số hiệu thông báo khi mở app đã bấm "Không hiển thị lại" (MainViewModel.SecurityNoticeRevision); nhỏ hơn số hiện tại thì còn hiện.</summary>
+    public int SecurityNoticeRevision { get; set; }
 
     public double WindowWidth { get; set; } = 1320;
 

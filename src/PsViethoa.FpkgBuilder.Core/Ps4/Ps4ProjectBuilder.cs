@@ -182,7 +182,7 @@ public static class Ps4ProjectBuilder
     internal static SortedDictionary<string, string> CollectPaths(string image, Ps4JobKind kind, CancellationToken token)
     {
         var paths = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in Ps4Files.Enumerate(image))
+        foreach (var path in Ps4Files.Enumerate(image).Where(path => !Ps4Files.IsMacCompanion(path)))
         {
             token.ThrowIfCancellationRequested();
             var target = Path.GetRelativePath(image, path).Replace('\\', '/');
@@ -196,7 +196,7 @@ public static class Ps4ProjectBuilder
         var sc0 = Directory.EnumerateDirectories(parent).FirstOrDefault(d => Path.GetFileName(d).Equals("Sc0", StringComparison.OrdinalIgnoreCase));
         if (sc0 != null)
         {
-            foreach (var path in Ps4Files.Enumerate(sc0))
+            foreach (var path in Ps4Files.Enumerate(sc0).Where(path => !Ps4Files.IsMacCompanion(path)))
             {
                 token.ThrowIfCancellationRequested();
                 var target = "sce_sys/" + Path.GetRelativePath(sc0, path).Replace('\\', '/');
@@ -440,7 +440,9 @@ public static class Ps4ProjectBuilder
         var dirMap = new Dictionary<string, XElement>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in records)
         {
-            var node = new XElement("file", new XAttribute("targ_path", entry.Target), new XAttribute("orig_path", job.ToolPath(entry.Source)));
+            var parts = entry.Target.Split('/');
+            AddDirectories(directories, dirMap, parts);
+            var node = new XElement("file", new XAttribute("targ_path", string.Join('/', parts)), new XAttribute("orig_path", job.ToolPath(entry.Source)));
             if (fileOptions.TryGetValue(entry.Target, out var attributes))
             {
                 foreach (var attribute in attributes)
@@ -457,20 +459,6 @@ public static class Ps4ProjectBuilder
             }
 
             fileNodes.Add(node);
-            var parts = entry.Target.Split('/');
-            var current = directories;
-            for (var i = 0; i < parts.Length - 1; i++)
-            {
-                var key = string.Join('/', parts.Take(i + 1));
-                if (!dirMap.TryGetValue(key, out var dir))
-                {
-                    dir = new XElement("dir", new XAttribute("targ_name", parts[i]));
-                    current.Add(dir);
-                    dirMap[key] = dir;
-                }
-
-                current = dir;
-            }
         }
 
         var volumeType = request.Kind switch { Ps4JobKind.Base or Ps4JobKind.Merge => "pkg_ps4_app", Ps4JobKind.Dlc => "pkg_ps4_ac_data", _ => "pkg_ps4_patch" };
@@ -492,6 +480,29 @@ public static class Ps4ProjectBuilder
         job.Log(Loc.T("Ps4.Project.Compression"));
         return new Ps4PreparedProject(project, image, contentId, version, category, total, records,
             request.Kind == Ps4JobKind.Dlc ? version : masterVersionOverride ?? sfo["VERSION"]?.ToString() ?? string.Empty);
+    }
+
+    /// <summary>
+    /// Khai các thư mục cha của một tệp trong <c>rootdir</c> và sửa <paramref name="parts"/> theo đúng cách viết hoa/thường đã khai. Base và
+    /// update có thể viết khác nhau ("EXAMPLEGAME" và "ExampleGame"); PFS không phân biệt nhưng engine so đúng từng ký tự, lệch là báo
+    /// "invalid attribute value targ_path" (#32). Tên tệp giữ nguyên.
+    /// </summary>
+    internal static void AddDirectories(XElement root, Dictionary<string, XElement> map, string[] parts)
+    {
+        var current = root;
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            var key = string.Join('/', parts.Take(i + 1));
+            if (!map.TryGetValue(key, out var dir))
+            {
+                dir = new XElement("dir", new XAttribute("targ_name", parts[i]));
+                current.Add(dir);
+                map[key] = dir;
+            }
+
+            parts[i] = (string)dir.Attribute("targ_name")!;
+            current = dir;
+        }
     }
 
     /// <summary>Sửa một chuỗi param.sfo tại chỗ (không đổi kích thước tệp).</summary>
@@ -536,7 +547,7 @@ public static class Ps4ProjectBuilder
     private static (XElement, Dictionary<string, XAttribute[]>) ReadPlayGo(string image, string contentId, Ps4JobContext job, string? preferredManifest = null)
     {
         var options = new Dictionary<string, XAttribute[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var gp4 in preferredManifest == null ? Directory.EnumerateFiles(image, "*.gp4") : [])
+        foreach (var gp4 in preferredManifest == null ? Directory.EnumerateFiles(image, "*.gp4").Where(path => !Ps4Files.IsMacCompanion(path)) : [])
         {
             try
             {

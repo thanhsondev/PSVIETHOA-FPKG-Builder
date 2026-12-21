@@ -68,8 +68,9 @@ VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-!insertmacro MUI_LANGUAGE "Vietnamese"
+; Ngôn ngữ đầu tiên là mặc định khi Windows không dùng ngôn ngữ nào trong hai.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Vietnamese"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
 LangString RunApp ${LANG_VIETNAMESE} "Mở ${APPNAME}"

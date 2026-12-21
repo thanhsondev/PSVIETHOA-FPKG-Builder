@@ -258,7 +258,7 @@ public sealed class SourceMirror : IDisposable
         return removed;
     }
 
-    private static bool IsAppleDouble(string path)
+    internal static bool IsAppleDouble(string path)
     {
         try
         {

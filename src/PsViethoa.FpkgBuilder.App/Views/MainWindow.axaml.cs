@@ -207,6 +207,10 @@ public partial class MainWindow : Window
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(ShowThemePicker, Avalonia.Threading.DispatcherPriority.Loaded);
         }
+        else if (ViewModel.NeedsSecurityNotice)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowSecurityNotice, Avalonia.Threading.DispatcherPriority.Loaded);
+        }
 
         // Mở thẳng một trang khi khởi động (chụp màn hình/kiểm thử): PSVIETHOA_PAGE=Ps4Patch|Ftp|SaveResign|… (tên AppPage)
         if (Enum.TryParse<AppPage>(Environment.GetEnvironmentVariable("PSVIETHOA_PAGE"), ignoreCase: true, out var startPage))
@@ -495,12 +499,14 @@ public partial class MainWindow : Window
                 await Task.Delay(TimeSpan.FromSeconds(1.5));
             }
             var showPicker = Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_THEMEPICKER") == "1";
-            if (showPicker || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_HELP") == "1" || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1")
+            var showNotice = Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_NOTICE") == "1";
+            if (showPicker || showNotice || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_HELP") == "1" || Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1")
             {
                 // Chụp cửa sổ Hướng dẫn (PSVIETHOA_SHOW_HELP), Giao diện (PSVIETHOA_SHOW_APPEARANCE) hoặc hộp chọn giao diện lần đầu
-                // (PSVIETHOA_SHOW_THEMEPICKER) thay vì cửa sổ chính.
+                // (PSVIETHOA_SHOW_THEMEPICKER), thông báo khi mở app (PSVIETHOA_SHOW_NOTICE) thay vì cửa sổ chính.
                 var appearance = Environment.GetEnvironmentVariable("PSVIETHOA_SHOW_APPEARANCE") == "1";
                 Window help = showPicker ? new ThemePickerWindow { DataContext = ViewModel }
+                    : showNotice ? new SecurityNoticeWindow { DataContext = ViewModel }
                     : appearance ? new AppearanceWindow { DataContext = ViewModel }
                     : new HelpWindow();
                 help.Show(this);
@@ -651,7 +657,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Lần đầu mở app: chọn giao diện (theme gốc chọn sẵn), cửa sổ chính phía sau đổi ngay theo thẻ đang chọn.</summary>
-    private void ShowThemePicker()
+    private async void ShowThemePicker()
     {
         if (ViewModel is not { NeedsThemeChoice: true } vm)
         {
@@ -659,7 +665,17 @@ public partial class MainWindow : Window
         }
 
         vm.PrepareThemeChoice();
-        new ThemePickerWindow { DataContext = vm }.ShowDialog(this);
+        await new ThemePickerWindow { DataContext = vm }.ShowDialog(this);
+        ShowSecurityNotice();
+    }
+
+    /// <summary>Thông báo khi mở app, sau hộp chọn giao diện nếu có (cảnh báo virus trên bản macOS và những gì đã sửa).</summary>
+    private void ShowSecurityNotice()
+    {
+        if (ViewModel is { NeedsSecurityNotice: true } vm && IsVisible)
+        {
+            new SecurityNoticeWindow { DataContext = vm }.ShowDialog(this);
+        }
     }
 
     /// <summary>Cửa sổ Giao diện (nút bảng màu ở chân thanh bên): theme, thanh bên, hiệu ứng — áp dụng ngay khi chọn.</summary>

@@ -251,6 +251,25 @@ public static class Ps4Files
         return c.Equals(p, StringComparison.OrdinalIgnoreCase) || c.StartsWith(p + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Tệp phụ "._tên" macOS tự ghi cạnh "tên" trên ổ exFAT / FAT / mạng (AppleDouble). Không phải tệp của game: không đóng vào gói, không đọc như
+    /// GP4. Chỉ nhận khi có tệp chính bên cạnh và đúng magic, nên tệp thật của game trùng kiểu tên vẫn được giữ.
+    /// </summary>
+    public static bool IsMacCompanion(string path)
+    {
+        var name = System.IO.Path.GetFileName(path);
+        return name.Length > 2 && name.StartsWith("._", StringComparison.Ordinal)
+            && System.IO.Path.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, name[2..])) && SourceMirror.IsAppleDouble(path);
+    }
+
+    /// <summary>
+    /// Các PKG engine đã ghi ngay trong <paramref name="folder"/>. Bỏ "._….pkg" của macOS: trước 3.4.0 đóng PS4 ra ổ exFAT bị đếm thành hai gói và
+    /// báo lỗi dù gói đã xong.
+    /// </summary>
+    public static string[] Packages(string folder) => Directory.Exists(folder)
+        ? Directory.EnumerateFiles(folder, "*.pkg", SearchOption.TopDirectoryOnly).Where(path => !System.IO.Path.GetFileName(path).StartsWith("._", StringComparison.Ordinal)).ToArray()
+        : [];
+
     /// <summary>Mọi tệp trong <paramref name="root"/>; nguồn chứa liên kết thư mục/tệp bị từ chối như bản Studio.</summary>
     public static IEnumerable<string> Enumerate(string root)
     {

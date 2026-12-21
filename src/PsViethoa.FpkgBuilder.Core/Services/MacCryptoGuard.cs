@@ -20,6 +20,9 @@ namespace PsViethoa.FpkgBuilder.Core.Services;
 /// </summary>
 public static class MacCryptoGuard
 {
+    /// <summary>Tên tệp kèm trong app / fpkg-cli của bản phát hành (install name bên trong vẫn là "libcrypto.dylib").</summary>
+    public const string BundledFileName = "libcrypto-guard.dylib";
+
     private const string ResourceName = "PsViethoa.FpkgBuilder.Core.MacCryptoGuard.dylib";
     private static readonly object Gate = new();
     private static nint _handle;
@@ -47,10 +50,20 @@ public static class MacCryptoGuard
 
             try
             {
-                var path = Extract();
-                if (path == null || !NativeLibrary.TryLoad(path, out var handle))
+                // Bản phát hành macOS kèm sẵn thư viện cạnh tệp chạy (scripts/publish-macos.sh) và đã ký cùng app: nạp thẳng, không ghi
+                // tệp nào ra máy người dùng — một "libcrypto.dylib" tự sinh trong Application Support dễ bị phần mềm diệt virus nghi ngờ.
+                var path = Path.Combine(AppContext.BaseDirectory, BundledFileName);
+                if (File.Exists(path) && NativeLibrary.TryLoad(path, out var handle))
                 {
-                    return false;
+                    DeleteExtractedCopies(); // 3.3.0 từng ghi libcrypto.dylib vào Application Support
+                }
+                else
+                {
+                    path = Extract();
+                    if (path == null || !NativeLibrary.TryLoad(path, out handle))
+                    {
+                        return false;
+                    }
                 }
 
                 // Giữ handle suốt đời tiến trình: engine Free() handle của nó sau khi dò, thư viện vẫn còn nạp nhờ tham chiếu này.
@@ -65,8 +78,29 @@ public static class MacCryptoGuard
         }
     }
 
+    /// <summary>Thư mục chứa bản giải ra: &lt;LocalApplicationData&gt;/PSVIETHOA FPKG Builder/crypto-guard.</summary>
+    private static string ExtractRoot()
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
+        return Path.Combine(string.IsNullOrEmpty(root) ? Path.GetTempPath() : root, "PSVIETHOA FPKG Builder", "crypto-guard");
+    }
+
+    private static void DeleteExtractedCopies()
+    {
+        try
+        {
+            if (Directory.Exists(ExtractRoot()))
+            {
+                Directory.Delete(ExtractRoot(), recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <summary>
-    /// Giải bản nhúng ra &lt;LocalApplicationData&gt;/PSVIETHOA FPKG Builder/crypto-guard/&lt;sha256 12 ký tự&gt;/libcrypto.dylib (tên theo mã băm
+    /// Chạy từ mã nguồn (không có tệp kèm): giải bản nhúng ra &lt;LocalApplicationData&gt;/PSVIETHOA FPKG Builder/crypto-guard/&lt;sha256 12 ký tự&gt;/libcrypto.dylib (tên theo mã băm
     /// nên bản mới không đè bản đang được tiến trình khác nạp; ghi tệp tạm rồi đổi tên để không để lại tệp dở dang).
     /// </summary>
     private static string? Extract()
@@ -80,13 +114,7 @@ public static class MacCryptoGuard
         var bytes = new byte[resource.Length];
         resource.ReadExactly(bytes);
         var hash = Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
-        if (string.IsNullOrEmpty(root))
-        {
-            root = Path.GetTempPath();
-        }
-
-        var dir = Path.Combine(root, "PSVIETHOA FPKG Builder", "crypto-guard", hash);
+        var dir = Path.Combine(ExtractRoot(), hash);
         var target = Path.Combine(dir, "libcrypto.dylib");
         if (File.Exists(target) && new FileInfo(target).Length == bytes.Length)
         {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.4.0 — 2026-12-21
+
+- **macOS: antivirus warnings.** The 3.3.0 macOS packages are flagged by 24 / 58 (Apple Silicon) and 23 / 58 (Intel) engines on VirusTotal. All 62 flagged files that VirusTotal lists inside the package are unmodified Wine 11.17 modules (Gcenx build); none is part of the app or of the Sony tools.
+  - `scripts/fetch-wine.sh` now keeps only the 149 Windows modules in `scripts/wine-keep.txt` (of 1,606). The list was measured with `WINEDEBUG=+loaddll` over every real PS5 and PS4 build test, plus what the bundled tools import and what creating the Wine environment needs. Wine drops from 396 MB to about 150 MB.
+  - The Wine environments (`wine-prefix`, `wine-prefix-ps4`) hold copies of those modules, so an environment created by an older version is rebuilt once, at the next build. Links inside it (drives, Pictures…) are only unlinked, never followed.
+  - `metadata-recovery.exe` and the toolkit's Windows scripts, which the app does not use, are no longer in the macOS package.
+- **macOS: the downloaded app had a broken signature** (all releases up to 3.3.0). The ~200 `.dll` files in `Contents/MacOS` keep their signature in extended attributes, which `zip` drops, so macOS killed the downloaded app at launch. The app and `fpkg-cli` are now single-file executables with only Mach-O libraries beside them, and `publish-macos.sh` unzips its own archive and fails if the signature does not verify.
+- **macOS: the libcrypto guard** (#20, #27) is loaded from inside the app instead of being written to `~/Library/Application Support`; the copy written by 3.3.0 is deleted.
+- **Notice window at startup** on every platform, about the warnings, their cause and what changed. It comes back at each start until *Don't show again* is pressed (`SecurityNoticeRevision`). New README section *macOS antivirus warnings*.
+- **Sony SDK: unknown `param.json` keys** (Ngô Phi Phương, #39). Publishing Tools 2.79 stops at keys from newer SDKs, e.g. `flexContent` in Call of Duty: Modern Warfare (`PPSA01649`). The key is removed from the package's own `param.json` with a warning and `img_create` runs again (up to 8 keys); the source is not touched. Now covered by a real build test.
+- **English is the default language** (app and Windows installer). Older versions stored `"vi"` for everyone, so existing settings are migrated once (`LanguageRevision`): Vietnamese is kept when the system language is Vietnamese or the region is Vietnam, otherwise the app switches to English. `fpkg-cli` still follows the system language.
+- **macOS: PS4 packages saved to an external drive** formatted as exFAT or FAT32 (the format of the drive, not a PS5 `.exfat` image). macOS writes a hidden `._name` file next to every file on these drives. The app counted `._….pkg` as a second package and reported a finished job as failed, and a game extracted to such a drive had the hidden files packed into the next PKG. They are now ignored.
+- **PS4 merge: folders spelled differently in the base and the update** (#32). When the base has `EXAMPLEGAME/…` and the update `ExampleGame/…`, the GP4 declared one spelling and some files used the other, and the engine stopped with "invalid attribute value targ_path". Every file now uses the declared spelling.
+- **macOS / Linux: PS4 jobs from two processes** (the app and `fpkg-cli`, or two windows) no longer break each other. A job that started second removed the temporary Wine drives of the first one, which then failed with "Could not open or read … file"; a failed job could also stop the shared wineserver. Each drive now records the process that owns it (`Ps4DriveLease`).
+- The README is rewritten: shorter, with the antivirus findings up front; notes for versions before 3.4 live only in this file.
+- Screenshot hook `PSVIETHOA_SHOW_NOTICE=1`.
+
 ## 3.3.0 — 2026-11-29
 
 Themes, a look picker on first start, and stability fixes: macOS no longer crashes when it opens or verifies a package, and the Windows System panel no longer freezes the computer.

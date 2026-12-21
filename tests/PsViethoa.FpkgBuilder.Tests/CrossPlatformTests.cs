@@ -260,6 +260,102 @@ public sealed class CrossPlatformTests
         Assert.Equal("3A985DA74FE225B2045C172D6BD390BD855F086E3E9D525B46BFE24511431532", Convert.ToHexString(digest));
     }
 
+    /// <summary>
+    /// Prefix Wine tạo bằng bản kèm theo cũ được xoá để dựng lại, nhưng các liên kết bên trong (z: → "/", Pictures → ~/Pictures, ổ ngoài) chỉ
+    /// bị gỡ: dữ liệu thật của người dùng còn nguyên. Wine không phải bản kèm theo thì prefix không bao giờ bị coi là cũ.
+    /// </summary>
+    [Fact]
+    public void WinePrefix_IsRebuiltOnceAndNeverFollowsLinks()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Windows không dùng Wine.
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "psviethoa-prefix-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var wine = Path.Combine(root, "wine", "bin", "wine");
+            var prefix = Path.Combine(root, "prefix");
+            var pictures = Path.Combine(root, "real", "Ảnh của tôi");
+            Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+            Directory.CreateDirectory(Path.Combine(prefix, "dosdevices"));
+            Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "users", "me"));
+            Directory.CreateDirectory(pictures);
+            File.WriteAllText(wine, string.Empty);
+            File.WriteAllText(Path.Combine(pictures, "photo.jpg"), "photo");
+            File.WriteAllText(Path.Combine(prefix, "system.reg"), "REG");
+            Directory.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "z:"), Path.Combine(root, "real"));
+            Directory.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "c:"), "../drive_c");
+            Directory.CreateSymbolicLink(Path.Combine(prefix, "drive_c", "users", "me", "Pictures"), pictures);
+            File.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "e::"), Path.Combine(root, "missing-device"));
+
+            // Wine của hệ thống (không có tệp mã): dùng tiếp, không coi là cũ.
+            Assert.True(WinePrefixRevision.IsReady(prefix, wine));
+            Assert.False(WinePrefixRevision.IsStale(prefix, wine));
+
+            // Bản kèm theo mới: prefix chưa ghi mã là cũ → xoá sạch prefix, dữ liệu thật còn nguyên.
+            File.WriteAllText(Path.Combine(root, "wine", WinePrefixRevision.StampName), "rev-2\n");
+            Assert.True(WinePrefixRevision.IsStale(prefix, wine));
+            Assert.True(WinePrefixRevision.Reset(prefix));
+            Assert.False(Directory.Exists(prefix));
+            Assert.Equal("photo", File.ReadAllText(Path.Combine(pictures, "photo.jpg")));
+
+            // Tạo lại và ghi mã: lần sau dùng ngay.
+            Directory.CreateDirectory(prefix);
+            File.WriteAllText(Path.Combine(prefix, "system.reg"), "REG");
+            WinePrefixRevision.Mark(prefix, wine);
+            Assert.True(WinePrefixRevision.IsReady(prefix, wine));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Danh sách tệp Wine giữ lại cho macOS không được mất các tệp mà thiếu là tạo gói hỏng (đo khi cắt gọn ở 3.4.0).</summary>
+    [Fact]
+    public void WineKeepList_HasTheModulesTheToolsCannotRunWithout()
+    {
+        var src = FindSourceRoot();
+        if (src == null)
+        {
+            return;
+        }
+
+        var keep = File.ReadAllLines(Path.Combine(Path.GetDirectoryName(src)!, "scripts", "wine-keep.txt"))
+            .Where(line => line.Length > 0 && line[0] != '#')
+            .ToList();
+        Assert.Equal(keep.Count, keep.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var architecture in new[] { "x86_64", "i386" })
+        {
+            foreach (var module in new[] { "ntdll.dll", "kernel32.dll", "kernelbase.dll", "ucrtbase.dll", "apisetschema.dll", "atl100.dll", "rsaenh.dll", "ws2_32.dll" })
+            {
+                Assert.Contains($"{architecture} {module}", keep, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        // orbis-pub-cmd (PS4) là chương trình 32-bit: cần lớp WoW64.
+        Assert.Contains("x86_64 wow64.dll", keep, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("x86_64 wow64cpu.dll", keep, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Mặc định tiếng Anh từ 3.4.0: mã trống / lạ là tiếng Anh; "vi" do bản cũ tự ghi chuyển sang tiếng Anh, trừ máy dùng tiếng Việt hoặc đặt
+    /// vùng Việt Nam; người đã chọn tiếng Anh không đổi.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "vi-VN", "VN", "en")]
+    [InlineData("xx", "en-US", "US", "en")]
+    [InlineData("vi", "en-US", "US", "en")]
+    [InlineData("vi", "fr-FR", "", "en")]
+    [InlineData("vi", "vi-VN", "VN", "vi")]
+    [InlineData("vi", "vi", "US", "vi")]
+    [InlineData("vi", "en-VN", "VN", "vi")]
+    [InlineData("en", "vi-VN", "VN", "en")]
+    public void Language_DefaultsToEnglishButKeepsVietnameseForVietnameseComputers(string? stored, string ui, string region, string expected) =>
+        Assert.Equal(expected, Loc.MigrateOldDefault(stored, ui, region));
+
     private static string? FindSourceRoot()
     {
         var current = AppContext.BaseDirectory;

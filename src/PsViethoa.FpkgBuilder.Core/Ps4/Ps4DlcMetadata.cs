@@ -57,7 +57,7 @@ public static class Ps4DlcMetadata
             return ValidateKey(info.EntitlementKey);
         }
 
-        foreach (var gp4 in Directory.EnumerateFiles(image, "*.gp4").Concat(Directory.EnumerateFiles(parent, "*.gp4")))
+        foreach (var gp4 in Directory.EnumerateFiles(image, "*.gp4").Concat(Directory.EnumerateFiles(parent, "*.gp4")).Where(path => !Ps4Files.IsMacCompanion(path)))
         {
             var document = XDocument.Load(gp4);
             var package = document.Root?.Element("volume")?.Element("package");
