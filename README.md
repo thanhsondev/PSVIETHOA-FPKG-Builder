@@ -16,7 +16,7 @@ Build PS5 FPKG and PS4 PKG files, copy them to the console over FTP and resign s
 </div>
 
 > [!IMPORTANT]
-> **The malware reports about the macOS build are false positives.** Every flagged file inside the package is an unmodified part of [Wine](https://www.winehq.org), the open-source software that runs the Windows packaging tools on a Mac. Version 3.4.0 removes the Wine files the app does not need and repairs the app's code signature. [Read what we checked, and how to check it yourself](#macos-antivirus-warnings).
+> **The malware reports about the macOS build are false positives.** Every flagged file inside the package is an unmodified part of [Wine](https://www.winehq.org), the open-source software that runs the Windows packaging tools on a Mac. Since version 3.4.0 the Wine files the app does not need are gone and the app's code signature is intact. [Read what we checked, and how to check it yourself](#macos-antivirus-warnings).
 
 <p align="center">
   <img src="docs/screenshots/en-build.png" alt="The Build PKG page after a PS5 package was built and verified" width="100%" />
@@ -65,7 +65,7 @@ VirusTotal lists 193 files inside the Apple Silicon package. It flags 62 of them
 ### What we checked in 3.3.0
 
 - The Wine files are byte for byte identical to the [Wine 11.17 build published by Gcenx](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.17) (archive SHA-256 `c2b3a827…da770c`).
-- The .NET and library files match the packages their authors publish, apart from the usual compile and signing steps.
+- The .NET and library files match the packages their authors publish, apart from the usual compile and signing steps. In the Apple Silicon package, the .NET runtime was the one Homebrew builds. Since 3.4.0 fix01 it is Microsoft's.
 - While running, the app opened one connection, to GitHub, to look for a new version. It started no other program and installed nothing that starts with the system.
 
 ### What changed in 3.4.0
@@ -125,7 +125,14 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 `fpkg-cli --help` lists every option. Exit codes are `0` for success, `1` for invalid arguments, `2` for a failed job and `3` for a cancelled one. Set `FPKG_LANG=en` or `FPKG_LANG=vi` to choose the language.
 
-## What's new in 3.4
+## What's new
+
+### 3.4.0 fix01
+
+- **The Apple Silicon app starts again.** 3.4.0 crashed at launch on Macs without Homebrew's `brotli` library (#40). If you downloaded `3.4.0-macOS-AppleSilicon.zip`, replace it with `3.4.0-fix01-macOS-AppleSilicon.zip` from the [3.4.0 release](https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/tag/v3.4.0). The app still shows version 3.4.0. The other downloads did not have this fault and have not changed.
+- **PS4 packages on Apple Silicon.** Extracting or merging PS4 packages no longer stops with `The underlying compression routine could not be loaded correctly`. Older versions had this fault on Macs without the same library.
+
+### 3.4
 
 - **macOS antivirus warnings.** The unused Wine files are gone and the code signature is intact. See [macOS antivirus warnings](#macos-antivirus-warnings).
 - **Smaller macOS download.** About 220 MB instead of 290 MB. The Wine environment on disk drops from about 330 MB to 80 MB.
@@ -154,7 +161,9 @@ Version 3.4.0 on a Mac with Apple M5 Pro, with the packages written to an extern
 | PS4 Merge Base + Update | Red Dead Redemption (`CUSA36843`, 1.00 + 1.04) | 9.7 GB package, all 152 game files identical to the originals | 4 min 13 s |
 | PS4 Build Update | Red Dead Redemption 1.04 | 561,905,664 bytes, the same size as the original update | 32 s |
 
-The Linux builds (x64 and arm64) were tested in containers with the built-in engine, ZSTD and DLC packages. Sony SDK and PS4 builds on Linux were not tested for this version. The Windows build was tested through Wine, not on a Windows PC.
+The fixed Apple Silicon build (3.4.0 fix01) packages games the same way. We tested it with Homebrew blocked and an empty user profile: Red Dead Redemption (PS5), both PS4 jobs, Overcooked, Grand Theft Auto IV and its update all passed, and the package sizes matched those above.
+
+The Linux builds (x64 and arm64) were tested in containers with the built-in engine, ZSTD and DLC packages. Sony SDK and PS4 builds on Linux were not tested. The Windows build was tested through Wine, not on a Windows PC.
 <!-- tested:end -->
 
 ## Screenshots

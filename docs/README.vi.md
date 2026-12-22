@@ -16,7 +16,7 @@ Tạo gói FPKG cho PS5 và PKG cho PS4, chép tệp sang máy qua FTP và resig
 </div>
 
 > [!IMPORTANT]
-> **Các báo cáo mã độc về bản macOS là báo nhầm.** Mọi tệp bị gắn cờ bên trong gói đều là tệp nguyên bản của [Wine](https://www.winehq.org), phần mềm mã nguồn mở dùng để chạy công cụ đóng gói Windows trên máy Mac. Bản 3.4.0 bỏ các tệp Wine mà ứng dụng không cần và sửa lại chữ ký của ứng dụng. [Xem nhóm đã kiểm tra những gì và cách tự kiểm tra](#cảnh-báo-virus-trên-macos).
+> **Các báo cáo mã độc về bản macOS là báo nhầm.** Mọi tệp bị gắn cờ bên trong gói đều là tệp nguyên bản của [Wine](https://www.winehq.org), phần mềm mã nguồn mở dùng để chạy công cụ đóng gói Windows trên máy Mac. Từ bản 3.4.0, các tệp Wine mà ứng dụng không cần đã được bỏ và chữ ký của ứng dụng còn nguyên vẹn. [Xem nhóm đã kiểm tra những gì và cách tự kiểm tra](#cảnh-báo-virus-trên-macos).
 
 <p align="center">
   <img src="screenshots/vi-build.png" alt="Trang Tạo gói sau khi gói PS5 đã tạo và kiểm tra xong" width="100%" />
@@ -65,7 +65,7 @@ VirusTotal liệt kê 193 tệp bên trong gói Apple Silicon, gắn cờ 62 t�
 ### Đã kiểm tra gì ở bản 3.3.0
 
 - Các tệp Wine trùng khớp từng byte với [bản Wine 11.17 do Gcenx phát hành](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.17) (SHA-256 của tệp nén: `c2b3a827…da770c`).
-- Các tệp .NET và thư viện khớp với gói do chính tác giả phát hành, chỉ khác ở bước biên dịch và ký thông thường.
+- Các tệp .NET và thư viện khớp với gói do chính tác giả phát hành, chỉ khác ở bước biên dịch và ký thông thường. Riêng gói Apple Silicon dùng runtime .NET do Homebrew biên dịch. Từ bản 3.4.0 fix01 là runtime của Microsoft.
 - Khi chạy, ứng dụng chỉ mở một kết nối, tới GitHub, để xem có bản mới không. Nó không chạy chương trình nào khác và không cài gì khởi động cùng máy.
 
 ### Đã sửa gì ở bản 3.4.0
@@ -125,7 +125,14 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 `fpkg-cli --help` liệt kê mọi tuỳ chọn. Mã thoát: `0` thành công, `1` sai tham số, `2` thất bại, `3` bị huỷ. Đặt `FPKG_LANG=vi` hoặc `FPKG_LANG=en` để chọn ngôn ngữ.
 
-## Có gì mới ở 3.4
+## Có gì mới
+
+### 3.4.0 fix01
+
+- **Bản Apple Silicon mở lại được.** Bản 3.4.0 văng ngay khi mở trên máy Mac không có thư viện `brotli` của Homebrew (#40). Nếu bạn đã tải `3.4.0-macOS-AppleSilicon.zip`, hãy thay bằng `3.4.0-fix01-macOS-AppleSilicon.zip` trong [bản phát hành 3.4.0](https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/tag/v3.4.0). Ứng dụng vẫn hiện phiên bản 3.4.0. Các bản tải khác không bị lỗi này và không thay đổi.
+- **Gói PS4 trên Apple Silicon.** Xả hoặc gộp gói PS4 không còn dừng với lỗi `The underlying compression routine could not be loaded correctly`. Các bản cũ bị lỗi này trên máy Mac không có thư viện nói trên.
+
+### 3.4
 
 - **Cảnh báo virus trên macOS.** Đã bỏ các tệp Wine thừa và chữ ký của ứng dụng còn nguyên. Xem [Cảnh báo virus trên macOS](#cảnh-báo-virus-trên-macos).
 - **Bản macOS nhẹ hơn.** Khoảng 220 MB thay vì 290 MB. Môi trường Wine trên đĩa giảm từ khoảng 330 MB xuống 80 MB.
@@ -154,7 +161,9 @@ Bản 3.4.0 trên máy Mac Apple M5 Pro, gói được ghi ra SSD ngoài. Thời
 | Gộp Base + Update PS4 | Red Dead Redemption (`CUSA36843`, 1.00 + 1.04) | Gói 9,7 GB, cả 152 tệp game giống hệt bản gốc | 4 phút 13 giây |
 | Đóng Update PS4 | Red Dead Redemption 1.04 | 561.905.664 byte, đúng bằng update gốc | 32 giây |
 
-Bản Linux (x64 và arm64) được thử trong container với engine kèm sẵn, ZSTD và gói DLC. Gói SDK Sony và PS4 trên Linux chưa được thử ở bản này. Bản Windows được thử qua Wine, chưa thử trên máy Windows.
+Bản Apple Silicon đã sửa (3.4.0 fix01) đóng gói game giống hệt. Bản này được thử trong lúc chặn Homebrew và dùng hồ sơ người dùng trống: Red Dead Redemption (PS5), cả hai việc PS4, Overcooked, Grand Theft Auto IV và gói update của nó đều đạt, dung lượng gói bằng với bảng trên.
+
+Bản Linux (x64 và arm64) được thử trong container với engine kèm sẵn, ZSTD và gói DLC. Gói SDK Sony và PS4 trên Linux chưa được thử. Bản Windows được thử qua Wine, chưa thử trên máy Windows.
 <!-- tested:end -->
 
 ## Ảnh màn hình

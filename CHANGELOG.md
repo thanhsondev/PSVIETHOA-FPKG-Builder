@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.0 fix01 — 2026-12-22
+
+Only the Apple Silicon download changed: `PSVIETHOA-FPKG-Builder-3.4.0-fix01-macOS-AppleSilicon.zip` replaces `PSVIETHOA-FPKG-Builder-3.4.0-macOS-AppleSilicon.zip` in the 3.4.0 release. The version number stays 3.4.0.
+
+- **macOS, Apple Silicon: 3.4.0 did not start** (#40). It crashed at launch with *"Library not loaded: /opt/homebrew/…/libbrotlidec.1.dylib"* on every Mac without Homebrew's `brotli`. The release computer uses the .NET SDK from Homebrew, whose own Apple Silicon runtime is linked to that library. 3.4.0 was the first version packed as a single executable, so the missing library stopped the app before it could start. `fpkg-cli` had the same fault. The Intel, Windows and Linux packages were not affected.
+  - Earlier Apple Silicon packages carried the same Homebrew runtime. They started, because the library was only loaded when the app handled zlib data. Without Homebrew's `brotli`, extracting a PS4 package stopped with *"The underlying compression routine could not be loaded correctly"*, and so did *Merge Base + Update*, which extracts both packages first. This works now.
+  - `publish-macos.sh` now takes the .NET runtime that Microsoft publishes on NuGet, as every other package already did. It also stops when any executable or library in the finished archive needs a library that is neither part of macOS nor in the package, and it starts the unpacked `fpkg-cli` with Homebrew, MacPorts and the build folders blocked.
+- The README no longer says that all .NET files of 3.3.0 match Microsoft's: those in the Apple Silicon package were built by Homebrew.
+
 ## 3.4.0 — 2026-12-21
 
 - **macOS: antivirus warnings.** The 3.3.0 macOS packages are flagged by 24 / 58 (Apple Silicon) and 23 / 58 (Intel) engines on VirusTotal. All 62 flagged files that VirusTotal lists inside the package are unmodified Wine 11.17 modules (Gcenx build); none is part of the app or of the Sony tools.
