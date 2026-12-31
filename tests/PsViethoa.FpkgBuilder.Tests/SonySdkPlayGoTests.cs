@@ -2,6 +2,7 @@ using System.Text.Json;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
@@ -19,7 +20,13 @@ public sealed class SonySdkPlayGoTests : IDisposable
 
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "playgo-multi", name);
 
-    public SonySdkPlayGoTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public SonySdkPlayGoTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -335,7 +342,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Build_FillsEmptyChunksSoEveryChunkHasData()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -381,7 +388,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Build_ReproducesTheOriginalChunksInTheNewPackage()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -427,7 +434,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Build_GivesEveryScenarioEveryChunk()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -472,7 +479,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Build_WithoutTablesStillUsesOneChunk()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -571,7 +578,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Build_FallbackCreatesChunksAndKeepsTheSourceScenarios()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -624,8 +631,7 @@ public sealed class SonySdkPlayGoTests : IDisposable
     [Fact]
     public async Task Sdk_RebuildsManyLanguageChunksWithDuplicateMasks()
     {
-        var runtime = SonySdkToolchain.Resolve(out _);
-        if (runtime == null)
+        if (SonyTool.Missing(_output) || SonySdkToolchain.Resolve(out _) is not { } runtime)
         {
             return;
         }

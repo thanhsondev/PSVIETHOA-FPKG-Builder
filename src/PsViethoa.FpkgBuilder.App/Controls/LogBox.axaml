@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:models="using:PsViethoa.FpkgBuilder.Core.Models"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Controls.LogBox">
+    <DockPanel>
+        <!-- Nhãn và công cụ nằm ngoài thẻ -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="6,0,2,8" MinHeight="28">
+            <TextBlock Name="TitleText" Classes="lab" Margin="0" Text="{l:T Common.Log}" VerticalAlignment="Bottom" />
+            <ToggleButton Grid.Column="2" Name="ProblemsButton" Classes="problems" Content="{l:T Log.OnlyProblems}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="3" Name="FilterBox" Height="28" Width="170" Padding="12,0" FontSize="13" Margin="6,0,0,0" Watermark="{l:T Log.Find}" AutomationProperties.Name="{l:T Log.Find}" IsVisible="False" />
+            <Button Grid.Column="4" Name="FindButton" Classes="icon tool" ToolTip.Tip="{l:T Log.Find}" AutomationProperties.Name="{l:T Log.Find}"><PathIcon Classes="sm" Data="{StaticResource IconSearch}" /></Button>
+            <Button Grid.Column="5" Name="CopyButton" Classes="icon tool" ToolTip.Tip="{l:T Log.CopyTip}" AutomationProperties.Name="{l:T Log.CopyTip}"><PathIcon Classes="sm" Data="{StaticResource IconCopy}" /></Button>
+            <Button Grid.Column="6" Name="SaveButton" Classes="icon tool" ToolTip.Tip="{l:T Log.SaveTip}" AutomationProperties.Name="{l:T Log.SaveTip}"><PathIcon Classes="sm" Data="{StaticResource IconDownload}" /></Button>
+        </Grid>
+        <ios:Card Padding="0,14">
+            <ios:Card.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="{l:T Log.CopySelected}" Click="CopySelected_Click" InputGesture="Ctrl+C" />
+                    <MenuItem Name="AutoItem" Header="{l:T Log.AutoScroll}" ToggleType="CheckBox" Click="Auto_Click" />
+                    <Separator />
+                    <MenuItem Name="ClearItem" Header="{l:T Log.ClearTip}" Click="Clear_Click" />
+                </ContextMenu>
+            </ios:Card.ContextMenu>
+            <Panel>
+                <ListBox Name="List" Classes="log quiet" SelectionMode="Multiple">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:LogEntry">
+                            <Grid ColumnDefinitions="69,*">
+                                <TextBlock Classes="logtime" Text="{Binding TimeText}" />
+                                <TextBlock Grid.Column="1" Classes="logmsg" Classes.warn="{Binding IsWarning}" Classes.err="{Binding IsError}" Classes.ok="{Binding IsSuccess}" Text="{Binding Message}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Name="EmptyText" Classes="s" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+            </Panel>
+        </ios:Card>
+    </DockPanel>
+</UserControl>

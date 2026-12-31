@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · Cài lên PS5"
+  },
+  "description": {
+    "message": "Gửi liên kết gói game tới danh sách cài đặt trong PSVIETHOA trên máy tính này."
+  },
+  "menu": {
+    "message": "Cài lên PS5 bằng PSVIETHOA"
+  },
+  "connected": {
+    "message": "Đã kết nối"
+  },
+  "offline": {
+    "message": "Chưa kết nối"
+  },
+  "connect": {
+    "message": "Kết nối"
+  },
+  "pairing": {
+    "message": "Cho phép kết nối trong ứng dụng…"
+  },
+  "denied": {
+    "message": "Ứng dụng từ chối kết nối."
+  },
+  "failed": {
+    "message": "Mở PSVIETHOA và bật nhận liên kết."
+  },
+  "enabled": {
+    "message": "Tự động bắt tệp gói"
+  },
+  "site": {
+    "message": "Bắt trên trang này"
+  },
+  "login": {
+    "message": "Dùng phiên đăng nhập của trang"
+  },
+  "loginHelp": {
+    "message": "Cho phép gửi cookie của liên kết tới ứng dụng trên máy này để tải tệp yêu cầu đăng nhập."
+  },
+  "permissionDenied": {
+    "message": "Chưa có quyền. Vẫn gửi được liên kết công khai."
+  },
+  "links": {
+    "message": "Liên kết trên trang"
+  },
+  "empty": {
+    "message": "Không tìm thấy liên kết gói nào."
+  },
+  "restricted": {
+    "message": "Không thể đọc liên kết trên trang này."
+  },
+  "send": {
+    "message": "Gửi"
+  },
+  "sending": {
+    "message": "Đang gửi…"
+  },
+  "sent": {
+    "message": "Đã thêm"
+  },
+  "opened": {
+    "message": "Đã yêu cầu mở ứng dụng"
+  },
+  "retry": {
+    "message": "Thử lại"
+  },
+  "review": {
+    "message": "Kiểm tra danh sách trong ứng dụng trước khi cài."
+  },
+  "pasteLabel": {
+    "message": "Dán link PKG"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "Đây không phải là link web."
+  },
+  "pageLink": {
+    "message": "Đây là trang tải. Mở trang rồi bấm nút tải của nó, tiện ích sẽ bắt tệp."
+  },
+  "openPage": {
+    "message": "Mở trang"
+  },
+  "handed": {
+    "message": "Đã gửi sang app."
+  }
+}

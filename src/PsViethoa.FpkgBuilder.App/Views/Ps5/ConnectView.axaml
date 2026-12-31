@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ConnectView"
+             x:DataType="vm:ConnectViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.box"><Setter Property="Background" Value="{DynamicResource IosFill}" /><Setter Property="CornerRadius" Value="22" /></Style>
+        <Style Selector="TextBlock.name"><Setter Property="FontFamily" Value="{DynamicResource IosFontTitle}" /><Setter Property="FontSize" Value="24" /><Setter Property="LineHeight" Value="30" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="{DynamicResource IosTrackName24}" /></Style>
+        <Style Selector="views|ConnectView.compact TextBlock.name"><Setter Property="FontSize" Value="20" /><Setter Property="LineHeight" Value="26" /><Setter Property="LetterSpacing" Value="{DynamicResource IosTrackName20}" /></Style>
+        <!-- Chữ nhỏ nhưng chỗ bấm cao 28 px -->
+        <Style Selector="WrapPanel > Button.link"><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="8,0" /></Style>
+        <!-- Thẻ hẹp cạnh hàng cài: chỉ đủ chỗ cho một địa chỉ mẫu -->
+        <Style Selector="TextBox#AddressBox"><Setter Property="Watermark" Value="{l:T Connect.Ip.Hint}" /></Style>
+        <Style Selector="views|ConnectView.compact TextBox#AddressBox"><Setter Property="Watermark" Value="192.168.1.20" /></Style>
+    </UserControl.Styles>
+
+    <Panel>
+    <!-- Máy đã nối, trang chỉ đang đọc dữ liệu: một vòng chờ nhỏ, và chỉ khi phải chờ lâu hơn một chút -->
+    <StackPanel Name="Loading" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False">
+        <ios:Spinner Width="26" Height="26" HorizontalAlignment="Center" />
+        <TextBlock Classes="s" Text="{l:T Console.Gate.Loading}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <!-- Máy vẫn nối tốt mà riêng trang này không đọc được dữ liệu: nói vì sao và cho thử lại, không quay vòng mãi -->
+    <StackPanel Name="Broken" x:DataType="vm:Ps5PageViewModel" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="6">
+        <TextBlock Classes="h3 wrap" Text="{Binding GateTitle}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Classes="ink2 wrap" Text="{Binding GateText}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <Button HorizontalAlignment="Center" MinWidth="130" Margin="0,14,0,0" Content="{l:T Common.Retry}" Command="{Binding ReconnectCommand}" />
+    </StackPanel>
+    <ScrollViewer Name="Scroll" Classes="page" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsOpen}">
+        <StackPanel Name="Frame" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,92,20,52">
+            <ios:Card Name="Card" Width="460" CornerRadius="30" Shadow="{DynamicResource IosLiftShadow}">
+                <StackPanel>
+                    <!-- Ảnh PS5 thật, đèn và quầng sáng theo trạng thái -->
+                    <ios:ConsoleStage Name="Stage" Height="256" Corner="30" Mood="{Binding Mood}" Model="{Binding Model}" Ground="{DynamicResource IosCard}" Tint="{DynamicResource IosTint}" />
+
+                    <StackPanel Name="Body" Margin="28,10,28,24">
+                        <TextBlock Classes="name wrap" Text="{Binding Title}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Name="Words" Classes="ink2 wrap" Text="{Binding Text}" TextAlignment="Center" c:Balanced.Width="372" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite" />
+
+                        <!-- Ba bước nối -->
+                        <Border Classes="box" Margin="0,18,0,0" Padding="0,3" IsVisible="{Binding ShowSteps}">
+                            <ItemsControl ItemsSource="{Binding Steps}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack Inset="50" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ConnectStep">
+                                        <Grid ColumnDefinitions="22,12,Auto,*" Margin="16,0" Height="44">
+                                            <Panel Width="22" Height="22" VerticalAlignment="Center">
+                                                <Ellipse Stroke="{DynamicResource IosInk3}" StrokeThickness="1.6" IsVisible="{Binding IsWaiting}" />
+                                                <ios:Spinner IsVisible="{Binding IsRunning}" />
+                                                <Panel IsVisible="{Binding IsDone}"><Ellipse Fill="{DynamicResource IosOk}" /><PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="White" /></Panel>
+                                                <Panel IsVisible="{Binding IsFailed}"><Ellipse Fill="{DynamicResource IosRed}" /><PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" Foreground="White" /></Panel>
+                                            </Panel>
+                                            <TextBlock Grid.Column="2" Classes.ink3="{Binding IsWaiting}" Text="{Binding Name}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Classes="s" Classes.red="{Binding IsFailed}" Text="{Binding Note}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Các PS5 tự trả lời trong mạng -->
+                        <StackPanel Margin="0,18,0,0" Spacing="8" IsVisible="{Binding ShowFind}">
+                            <ItemsControl ItemsSource="{Binding Found}" IsVisible="{Binding Found.Count}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FoundRow">
+                                        <Border Classes="box" Height="62" Padding="16,0,12,0">
+                                            <Grid ColumnDefinitions="34,13,*,Auto">
+                                                <Panel Width="34" Height="34" VerticalAlignment="Center">
+                                                    <ios:Card Background="{DynamicResource IosCard}" CornerRadius="17" Shadow="{DynamicResource IosCardShadow}" />
+                                                    <Path Data="{StaticResource LogoPsMark}" Fill="{DynamicResource IosInk}" Stretch="Uniform" Width="19" Height="15" />
+                                                </Panel>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Classes="t" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Classes="s" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <Button Grid.Column="3" Classes="primary small" Height="36" Padding="18,0" Content="{l:T Console.Add.Connect}" Command="{Binding $parent[views:ConnectView].((vm:ConnectViewModel)DataContext).UseFoundCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Classes="box" MinHeight="62" Padding="18,10" IsVisible="{Binding ShowSearchText}">
+                                <StackPanel VerticalAlignment="Center" Spacing="6">
+                                    <TextBlock Classes="ink2 wrap" Text="{Binding SearchText}" TextAlignment="Center" />
+                                    <Button Classes="link" HorizontalAlignment="Center" Content="{l:T Connect.Blocked.Open}" Command="{Binding OpenNetworkSettingsCommand}" IsVisible="{Binding IsBlocked}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Máy đang dùng vừa đổi địa chỉ -->
+                        <Border Classes="box" Height="52" Padding="18,0,8,0" Margin="0,10,0,0" IsVisible="{Binding HasMoved}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding MovedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Column="1" Classes="primary small" Height="36" Padding="16,0" Content="{l:T Connect.Moved.Use}" Command="{Binding UseMovedCommand}" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Gõ IP -->
+                        <Border Classes="field" Height="50" Padding="17,0,5,0" Margin="0,10,0,0" IsVisible="{Binding ShowAddress}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <PathIcon Data="{StaticResource IconLink}" />
+                                <TextBox Grid.Column="1" Name="AddressBox" Text="{Binding Address, Mode=TwoWay}" AutomationProperties.Name="{l:T Console.Add.Host}" FontFeatures="tnum" Margin="2,0,0,0">
+                                    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UseAddressCommand}" /></TextBox.KeyBindings>
+                                </TextBox>
+                                <Button Grid.Column="2" Height="40" Padding="20,0" Content="{Binding AddressButton}" Command="{Binding UseAddressCommand}" IsEnabled="{Binding HasAddress}" />
+                            </Grid>
+                        </Border>
+                        <TextBlock Classes="s red wrap" Text="{Binding AddressError}" IsVisible="{Binding HasAddressError}" TextAlignment="Center" Margin="0,8,0,0" />
+
+                        <Button Classes="large" Classes.primary="{Binding IsButtonPrimary}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="50" FontSize="16" Margin="0,16,0,0" Content="{Binding ButtonText}" Command="{Binding PressCommand}" IsVisible="{Binding HasButton}" />
+
+                        <WrapPanel HorizontalAlignment="Center" Margin="0,12,0,0" IsVisible="{Binding HasLinks}">
+                            <Button Classes="link" Content="{l:T Connect.Ip.Where}" Command="{Binding ToggleHelpCommand}" IsVisible="{Binding ShowAddress}" />
+                            <Button Classes="link" Content="{l:T Connect.Other}" Command="{Binding ChooseOtherCommand}" IsVisible="{Binding ShowOther}" />
+                            <Button Classes="link" Content="{l:T Common.Back}" Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}" />
+                        </WrapPanel>
+                        <TextBlock Classes="s wrap" Text="{l:T Connect.Ip.Help}" TextAlignment="Center" Margin="0,4,0,0">
+                            <TextBlock.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="ShowAddress" /><Binding Path="ShowsHelp" /></MultiBinding></TextBlock.IsVisible>
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+            </ios:Card>
+            <TextBlock Name="Under" Classes="s wrap" TextAlignment="Center" MaxWidth="460" Margin="0,18,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+    </Panel>
+</UserControl>

@@ -1,0 +1,659 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios">
+    <!-- Khuôn của các control có sẵn theo giao diện mới, mỗi khuôn một khoá: Theme="{StaticResource IosButton}". Muốn thành mặc định cho cả ứng dụng thì thêm IosDefaults.axaml. -->
+
+    <!-- ===== Nút =====
+         Lớp: primary (màu nhấn, mỗi trang một nút), large (50), small (32), round (tròn 40, chỉ có hình), quiet (không nền), danger (chữ đỏ), destructive (nền đỏ, trong tấm xác nhận), onDark (trên ảnh bìa tối). -->
+    <ControlTheme x:Key="IosButton" TargetType="Button">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource IosRound}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="ios:PressScale.To" Value="0.95" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Body" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <Border.Transitions>
+                        <Transitions>
+                            <BrushTransition Property="Background" Duration="0:0:0.2" />
+                        </Transitions>
+                    </Border.Transitions>
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IosFill2}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        </Style>
+
+        <Style Selector="^.large">
+            <Setter Property="MinHeight" Value="50" />
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style Selector="^.small">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="{x:Static ios:IosConverters.Strong}" />
+            <Setter Property="Padding" Value="13,0" />
+        </Style>
+        <Style Selector="^.round">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="^.round.small">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+        </Style>
+
+        <Style Selector="^.primary">
+            <Setter Property="Background" Value="{DynamicResource IosTint}" />
+            <Setter Property="Foreground" Value="{DynamicResource IosOnTint}" />
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource IosTintHover}" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Background" Value="{DynamicResource IosFill}" />
+                <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+            </Style>
+        </Style>
+        <Style Selector="^.quiet">
+            <Setter Property="Background" Value="Transparent" />
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource IosFill}" />
+            </Style>
+        </Style>
+        <Style Selector="^.danger">
+            <Setter Property="Foreground" Value="{DynamicResource IosRed}" />
+        </Style>
+        <Style Selector="^.destructive">
+            <Setter Property="Background" Value="{DynamicResource IosRed}" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="^.onDark">
+            <Setter Property="Background" Value="#29FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="#3DFFFFFF" />
+            </Style>
+        </Style>
+        <!-- Nút nằm trên kính: kính là nền. -->
+        <Style Selector="^.onGlass">
+            <Setter Property="Background" Value="Transparent" />
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource IosFill}" />
+            </Style>
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Hàng bấm được trong thẻ: cao 50, vạch mảnh ở trên bắt đầu từ chữ. Lớp first bỏ vạch. ===== -->
+    <ControlTheme x:Key="IosRowButton" TargetType="Button">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="50" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRow}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="Body" Background="{TemplateBinding Background}" CornerRadius="{StaticResource IosRowRadius}" Margin="6,2" />
+                    <Rectangle Name="Line" Height="0.5" Fill="{DynamicResource IosLine}" VerticalAlignment="Top" Margin="20,0,0,0" UseLayoutRounding="False" />
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        </Style>
+        <Style Selector="^:pressed">
+            <Setter Property="Background" Value="{DynamicResource IosFill2}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+        <Style Selector="^.first /template/ Rectangle#Line">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Công tắc ===== -->
+    <ControlTheme x:Key="{x:Type ios:SwitchTrack}" TargetType="ios:SwitchTrack">
+        <Setter Property="OnBrush" Value="{DynamicResource IosOk}" />
+        <Setter Property="OffBrush" Value="{DynamicResource IosFill2}" />
+        <Setter Property="KnobBrush" Value="{DynamicResource IosKnob}" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosSwitch" TargetType="ToggleSwitch">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinWidth" Value="46" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="OnContent" Value="{x:Null}" />
+        <Setter Property="OffContent" Value="{x:Null}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <!-- ToggleSwitch của Avalonia tự kéo hai khung PART_SwitchKnob và PART_MovingKnobs: vẫn có mặt nhưng trống; núm thật do SwitchTrack vẽ. -->
+                <Grid ColumnDefinitions="*,Auto" Background="{TemplateBinding Background}">
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      Margin="0,0,12,0" IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}" RecognizesAccessKey="False" />
+                    <ios:SwitchTrack Grid.Column="1" VerticalAlignment="Center" IsOn="{TemplateBinding IsChecked, Converter={x:Static ios:IosConverters.IsTrue}}" IsHeld="{TemplateBinding IsPressed}" />
+                    <Canvas Grid.Column="1" IsHitTestVisible="False" Width="0" Height="0">
+                        <Panel Name="PART_SwitchKnob" />
+                        <Panel Name="PART_MovingKnobs" />
+                    </Canvas>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:disabled">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Thanh trượt: ray 6, núm 38 × 28 ===== -->
+    <ControlTheme x:Key="IosSliderPart" TargetType="RepeatButton">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Background="Transparent" MinHeight="32">
+                    <Border Background="{TemplateBinding Background}" Height="6" CornerRadius="3" Margin="{TemplateBinding Padding}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosSliderThumb" TargetType="Thumb">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Width" Value="38" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Background" Value="{DynamicResource IosKnob}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ios:PressScale.To" Value="0.97" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="14" BoxShadow="0 0 0 0.5 #0A000000, 0 2 8 0 #38000000" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosSlider" TargetType="Slider">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosFill2}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosTint}" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" Orientation="Horizontal"
+                       IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                    <Track.DecreaseButton>
+                        <RepeatButton Name="PART_DecreaseButton" Theme="{StaticResource IosSliderPart}" Background="{TemplateBinding Foreground}" Padding="0,0,-19,0" />
+                    </Track.DecreaseButton>
+                    <Track.IncreaseButton>
+                        <RepeatButton Name="PART_IncreaseButton" Theme="{StaticResource IosSliderPart}" Background="{TemplateBinding Background}" Padding="-19,0,0,0" />
+                    </Track.IncreaseButton>
+                    <Thumb Name="Thumb" Theme="{StaticResource IosSliderThumb}" />
+                </Track>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:disabled">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Ô nhập: cao 44, tròn, hình ở InnerLeftContent =====
+         Lớp: area (nhiều dòng), small (36), onCard (nền thẻ, đứng thẳng trên nền trang), error. -->
+    <ControlTheme x:Key="IosField" TargetType="TextBox">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource IosTint}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource IosTint}" />
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource IosOnTint}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource IosRound}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Ibeam" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <DataValidationErrors ClipToBounds="False">
+                    <Panel>
+                        <Border Name="Field" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Border Name="Ring" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="3" BorderBrush="{DynamicResource IosFocus}" Margin="-3" Opacity="0" IsHitTestVisible="False">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="{TemplateBinding Padding}">
+                            <ContentPresenter Name="LeftPart" Content="{TemplateBinding InnerLeftContent}" Foreground="{DynamicResource IosInk3}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                              IsVisible="{TemplateBinding InnerLeftContent, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <ScrollViewer Name="PART_ScrollViewer" Grid.Column="1" HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                          VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}" IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                                          AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}" BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0,0,-2,0">
+                                <!-- Giãn chữ âm làm chữ cuối thò ra khỏi bề rộng đo được: chừa 2 px cho nó, nếu không vùng cuộn cắt mất ở ô canh phải -->
+                                <Panel Margin="0,0,2,0">
+                                    <TextBlock Name="PART_Watermark" Text="{TemplateBinding Watermark}" Foreground="{DynamicResource IosInk3}" TextAlignment="{TemplateBinding TextAlignment}" TextWrapping="{TemplateBinding TextWrapping}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsVisible="{TemplateBinding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                                    <TextPresenter Name="PART_TextPresenter" Text="{TemplateBinding Text, Mode=TwoWay}" CaretIndex="{TemplateBinding CaretIndex}" SelectionStart="{TemplateBinding SelectionStart}"
+                                                   SelectionEnd="{TemplateBinding SelectionEnd}" TextAlignment="{TemplateBinding TextAlignment}" TextWrapping="{TemplateBinding TextWrapping}" LineHeight="{TemplateBinding LineHeight}"
+                                                   LetterSpacing="{TemplateBinding LetterSpacing}" PasswordChar="{TemplateBinding PasswordChar}" RevealPassword="{TemplateBinding RevealPassword}"
+                                                   SelectionBrush="{TemplateBinding SelectionBrush}" SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}" CaretBrush="{TemplateBinding CaretBrush}"
+                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                </Panel>
+                            </ScrollViewer>
+                            <ContentPresenter Grid.Column="2" Content="{TemplateBinding InnerRightContent}" VerticalAlignment="Center" Margin="8,0,-6,0" IsVisible="{TemplateBinding InnerRightContent, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </Grid>
+                    </Panel>
+                </DataValidationErrors>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:focus /template/ Border#Ring">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+        <Style Selector="^.small">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="14,0" />
+        </Style>
+        <Style Selector="^.onCard">
+            <Setter Property="Background" Value="{DynamicResource IosCard}" />
+            <Style Selector="^ /template/ Border#Field">
+                <Setter Property="BoxShadow" Value="{DynamicResource IosCardShadow}" />
+            </Style>
+        </Style>
+        <Style Selector="^.area">
+            <Setter Property="CornerRadius" Value="{StaticResource IosRowRadius}" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style Selector="^.error /template/ Border#Ring">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IosRed}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Danh sách ===== -->
+    <ControlTheme x:Key="IosListRow" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRow}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Body" Background="{TemplateBinding Background}" CornerRadius="{StaticResource IosRowRadius}">
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource IosTint}" />
+            <Setter Property="Foreground" Value="{DynamicResource IosOnTint}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosList" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="ItemContainerTheme" Value="{StaticResource IosListRow}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}" VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Menu ===== -->
+    <Thickness x:Key="IosPopupMargin">10,6,10,18</Thickness>
+    <BoxShadows x:Key="IosPopupShadow">0 0 0 0.5 #1F000000, 0 6 16 0 #26000000</BoxShadows>
+
+    <ControlTheme x:Key="IosMenuItem" TargetType="MenuItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="Body" Background="{TemplateBinding Background}" CornerRadius="17">
+                        <!-- Hình đứng ở cuối hàng, màu nhấn, như menu của iOS. -->
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="{TemplateBinding Padding}" TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter Name="IconPart" Grid.Column="2" Content="{TemplateBinding Icon}" Foreground="{DynamicResource IosTintText}" Width="20" Height="20" Margin="16,0,0,0" VerticalAlignment="Center" IsVisible="{TemplateBinding Icon, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                            <TextBlock Grid.Column="1" Text="{TemplateBinding InputGesture, Converter={x:Static ios:IosConverters.Gesture}}" Foreground="{DynamicResource IosInk2}" FontSize="13" Margin="20,0,0,0" VerticalAlignment="Center"
+                                       IsVisible="{TemplateBinding InputGesture, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <Panel Grid.Column="3">
+                                <ios:Glyph Name="Check" Data="{StaticResource IosIconCheck}" Width="18" Height="18" Margin="16,0,-4,0" IsVisible="False" />
+                                <ios:Glyph Name="More" Turns="True" Data="{StaticResource IosIconChevronRight}" Width="16" Height="16" Margin="16,0,-4,0" IsVisible="False" />
+                            </Panel>
+                        </Grid>
+                    </Border>
+                    <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="-12" VerticalOffset="-12" IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}" WindowManagerAddShadowHint="False">
+                        <Border Background="{DynamicResource IosMenu}" CornerRadius="24" Padding="7" MinWidth="160" Margin="{StaticResource IosPopupMargin}" BoxShadow="{StaticResource IosPopupShadow}">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^.danger">
+            <Setter Property="Foreground" Value="{DynamicResource IosRed}" />
+            <Style Selector="^ /template/ ContentPresenter#IconPart">
+                <Setter Property="Foreground" Value="{DynamicResource IosRed}" />
+            </Style>
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        </Style>
+        <Style Selector="^:checked /template/ ios|Glyph#Check">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:not(:empty) /template/ ios|Glyph#More">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+        <Style Selector="^:separator">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Rectangle Height="0.5" Fill="{DynamicResource IosLine}" Margin="12,6" UseLayoutRounding="False" />
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosMenuPanel" TargetType="MenuFlyoutPresenter">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosMenu}" />
+        <Setter Property="Padding" Value="7" />
+        <Setter Property="MinWidth" Value="200" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="ItemContainerTheme" Value="{StaticResource IosMenuItem}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="24" Padding="{TemplateBinding Padding}" Margin="{StaticResource IosPopupMargin}" BoxShadow="{StaticResource IosPopupShadow}">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue" />
+                    </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosContextMenu" TargetType="ContextMenu">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosMenu}" />
+        <Setter Property="Padding" Value="7" />
+        <Setter Property="MinWidth" Value="200" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="ItemContainerTheme" Value="{StaticResource IosMenuItem}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="24" Padding="{TemplateBinding Padding}" Margin="{StaticResource IosPopupMargin}" BoxShadow="{StaticResource IosPopupShadow}">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue" />
+                    </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosFlyoutPanel" TargetType="FlyoutPresenter">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosMenu}" />
+        <Setter Property="Padding" Value="16" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="22" Padding="{TemplateBinding Padding}" Margin="{StaticResource IosPopupMargin}" BoxShadow="{StaticResource IosPopupShadow}">
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- Lớp danger: chữ đỏ. -->
+    <ControlTheme x:Key="IosSeparator" TargetType="Separator">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Rectangle Height="0.5" Fill="{DynamicResource IosLine}" Margin="12,6" UseLayoutRounding="False" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Ô chọn: viên nhỏ, mở ra menu ===== -->
+    <ControlTheme x:Key="IosPickerItem" TargetType="ComboBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="17">
+                    <Grid ColumnDefinitions="*,Auto" Margin="{TemplateBinding Padding}">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+                        <ios:Glyph Name="Check" Grid.Column="1" Data="{StaticResource IosIconCheck}" Width="18" Height="18" Margin="16,0,-4,0" Opacity="0" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:selected /template/ ios|Glyph#Check">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="^:pointerover, ^:focus">
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosPicker" TargetType="ComboBox">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="PlaceholderForeground" Value="{DynamicResource IosInk3}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="{x:Static ios:IosConverters.Strong}" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="13,0" />
+        <Setter Property="MaxDropDownHeight" Value="420" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="ItemContainerTheme" Value="{StaticResource IosPickerItem}" />
+        <Setter Property="ios:PressScale.To" Value="0.97" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Body" Background="{TemplateBinding Background}" CornerRadius="{StaticResource IosRound}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="{TemplateBinding Padding}">
+                        <TextBlock Text="{TemplateBinding PlaceholderText}" Foreground="{TemplateBinding PlaceholderForeground}" VerticalAlignment="Center" IsVisible="{TemplateBinding SelectionBoxItem, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <ContentControl Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center" />
+                        <ios:Glyph Grid.Column="1" Data="{StaticResource IosIconChevronDown}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}" Placement="BottomEdgeAlignedLeft" HorizontalOffset="-23" MaxHeight="{TemplateBinding MaxDropDownHeight}" PlacementTarget="Body"
+                               IsLightDismissEnabled="True" WindowManagerAddShadowHint="False" InheritsTransform="True">
+                            <Border Name="PopupBorder" Background="{DynamicResource IosMenu}" CornerRadius="24" Padding="7" MinWidth="{Binding $parent[ComboBox].Bounds.Width}" Margin="{StaticResource IosPopupMargin}" BoxShadow="{StaticResource IosPopupShadow}">
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IosFill2}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Thanh cuộn: nằm trên nội dung, mảnh, chỉ hiện khi cuộn hay rê chuột vào ===== -->
+    <ControlTheme x:Key="IosScrollPart" TargetType="RepeatButton">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosScrollGrip" TargetType="Thumb">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosScrollThumb}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4" Margin="{TemplateBinding Padding}">
+                        <Border.Transitions>
+                            <Transitions>
+                                <ThicknessTransition Property="Margin" Duration="0:0:0.12" />
+                            </Transitions>
+                        </Border.Transitions>
+                    </Border>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosScrollBar" TargetType="ScrollBar">
+        <Setter Property="ios:ScrollFade.IsEnabled" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+            </Transitions>
+        </Setter>
+        <Style Selector="^:vertical">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}">
+                        <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}" Orientation="Vertical" IsDirectionReversed="True"
+                               DeferThumbDrag="{TemplateBinding (ScrollViewer.IsDeferredScrollingEnabled)}">
+                            <Track.DecreaseButton>
+                                <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource IosScrollPart}" />
+                            </Track.DecreaseButton>
+                            <Track.IncreaseButton>
+                                <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource IosScrollPart}" />
+                            </Track.IncreaseButton>
+                            <Thumb Theme="{StaticResource IosScrollGrip}" MinHeight="36" Padding="5,2,3,2" />
+                        </Track>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Thumb">
+                <Setter Property="Padding" Value="3,2,2,2" />
+            </Style>
+        </Style>
+        <Style Selector="^:horizontal">
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}">
+                        <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}" Orientation="Horizontal"
+                               DeferThumbDrag="{TemplateBinding (ScrollViewer.IsDeferredScrollingEnabled)}">
+                            <Track.DecreaseButton>
+                                <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource IosScrollPart}" />
+                            </Track.DecreaseButton>
+                            <Track.IncreaseButton>
+                                <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource IosScrollPart}" />
+                            </Track.IncreaseButton>
+                            <Thumb Theme="{StaticResource IosScrollGrip}" MinWidth="36" Padding="2,5,2,3" />
+                        </Track>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="^:scrolling, ^:pointerover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="IosScrollViewer" TargetType="ScrollViewer">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ScrollContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" HorizontalSnapPointsAlignment="{TemplateBinding HorizontalSnapPointsAlignment}"
+                                            HorizontalSnapPointsType="{TemplateBinding HorizontalSnapPointsType}" VerticalSnapPointsAlignment="{TemplateBinding VerticalSnapPointsAlignment}" VerticalSnapPointsType="{TemplateBinding VerticalSnapPointsType}"
+                                            ScrollViewer.IsScrollInertiaEnabled="{TemplateBinding IsScrollInertiaEnabled}">
+                        <ScrollContentPresenter.GestureRecognizers>
+                            <ScrollGestureRecognizer CanHorizontallyScroll="{Binding CanHorizontallyScroll, ElementName=PART_ContentPresenter}" CanVerticallyScroll="{Binding CanVerticallyScroll, ElementName=PART_ContentPresenter}"
+                                                     IsScrollInertiaEnabled="{Binding (ScrollViewer.IsScrollInertiaEnabled), ElementName=PART_ContentPresenter}" />
+                        </ScrollContentPresenter.GestureRecognizers>
+                    </ScrollContentPresenter>
+                    <ScrollBar Name="PART_VerticalScrollBar" Theme="{StaticResource IosScrollBar}" Orientation="Vertical" HorizontalAlignment="Right" />
+                    <ScrollBar Name="PART_HorizontalScrollBar" Theme="{StaticResource IosScrollBar}" Orientation="Horizontal" VerticalAlignment="Bottom" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+</ResourceDictionary>

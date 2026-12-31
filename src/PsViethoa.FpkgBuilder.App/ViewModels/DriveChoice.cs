@@ -91,7 +91,7 @@ public sealed partial class DriveChoice : ObservableObject
                     Free = free,
                     FreeBytes = drive.AvailableFreeSpace,
                     Detail = Loc.F("Drive.Free", free),
-                    Tip = $"{target} · {label} · {drive.DriveFormat} · {free} / {Formatters.Size(drive.TotalSize)}",
+                    Tip = $"{target}, {label}, {drive.DriveFormat}, {free} / {Formatters.Size(drive.TotalSize)}",
                 });
             }
             catch (Exception)

@@ -1,4 +1,5 @@
 using PsViethoa.FpkgBuilder.Core.ExFat;
+using PsViethoa.FpkgBuilder.Core.Models;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
@@ -14,9 +15,10 @@ public sealed record DlcEmuInfo(bool Config, IReadOnlyList<string> Paths)
 /// Tìm bộ giả lập DLC của Drakmor trong nguồn: <c>dlc_emu.ini</c> ở gốc ứng dụng và các module thay thế
 /// (<c>libSceAppContent</c>, <c>libSceNpEntitlementAccess</c>, <c>libSceGameUpdate</c>) trong <c>fakelib</c>/<c>fakelib2</c>.
 /// <para>
-/// Bộ này mở khoá DLC cho bản dump chạy qua ShadowMount+ (SM+ gắn fakelib vào common/lib của sandbox). Khi cài từ gói thì
-/// không có SM+ làm việc đó; cộng đồng báo một số game (Stellar Blade) đứng ở màn hình splash cho tới khi xoá các tệp này.
-/// Ứng dụng phát hiện để cảnh báo và cho phép loại khỏi gói khi người dùng chọn.
+/// Bộ này mở khoá DLC cho bản dump: công cụ backport trên máy (ShadowMount+, BackPork) gắn fakelib đè lên common/lib trong hộp cát của game, kể cả game cài từ gói. Từ lúc
+/// đó game hỏi DLC ở bộ giả lập chứ không hỏi PS5, nên gói DLC đã cài bao nhiêu nó cũng không thấy (đo trên PS5 Pro FW 10.20: gói DLC cài xong, game có bộ giả lập nhận
+/// 0 DLC, game không có thì nhận đủ và đọc được dữ liệu). Máy không chạy công cụ nào thì bộ giả lập không có tác dụng, và cộng đồng báo một số game (Stellar Blade) đứng
+/// ở màn hình splash cho tới khi xoá các tệp này. Muốn DLC là nội dung thêm của PS5 thì gói game phải không có nó: <see cref="BuildRequest.DlcAsPackages"/>.
 /// </para>
 /// </summary>
 public static partial class DlcEmuInspector
@@ -33,6 +35,12 @@ public static partial class DlcEmuInspector
     };
 
     private static readonly string[] ModuleExtensions = { ".sprx", ".prx" };
+
+    /// <summary>Phần của bộ giả lập trả lời thay PS5 khi game hỏi DLC; còn nó trong gói thì game không thấy gói DLC nào.</summary>
+    /// <remarks>
+    /// Không kể <c>libSceGameUpdate</c>: nó chỉ trả lời "không có bản update", không đụng tới DLC, và firmware thấp có thể thiếu thư viện này nên bỏ đi thì game không mở được.
+    /// </remarks>
+    public static IEnumerable<string> DlcCandidates() => Candidates().Where(path => !path.Contains("libSceGameUpdate", StringComparison.Ordinal));
 
     /// <summary>Các đường dẫn (tương đối thư mục ứng dụng) bị loại khỏi gói khi bỏ DLC emu.</summary>
     public static IEnumerable<string> Candidates()
@@ -101,6 +109,40 @@ public static partial class DlcEmuInspector
         {
             return DlcEmuInfo.Empty;
         }
+    }
+
+    /// <summary>
+    /// Thư mục dữ liệu của từng DLC, tính từ gốc game; null = DLC không có dữ liệu riêng. Bản dump hay để dữ liệu DLC dưới tên khác với <c>mount_point</c> (Cyberpunk 2077: ini ghi
+    /// addcont0, dữ liệu nằm ở PLDLC). Thư mục lấy ra từ một DLC có <c>sce_sys</c> riêng của nó, nên khi chỉ còn đúng một DLC thiếu dữ liệu và đúng một thư mục như thế thì chúng là của nhau.
+    /// </summary>
+    /// <param name="hasFiles">Thư mục này có trong nguồn và có tệp không.</param>
+    /// <param name="dumps">Các thư mục ngay dưới gốc game có <c>sce_sys</c> bên trong.</param>
+    public static IReadOnlyList<string?> MatchData(IReadOnlyList<DlcEmuEntry> entries, Func<string, bool> hasFiles, IEnumerable<string> dumps)
+    {
+        var paths = entries.Select(entry => entry.IsAdditionalContent && entry.DataPath is { } path && hasFiles(path) ? path : null).ToList();
+        var missing = Enumerable.Range(0, entries.Count).Where(index => paths[index] == null && entries[index].IsAdditionalContent && entries[index].ExpectsData).ToList();
+        var free = dumps.Where(dump => !paths.Contains(dump, StringComparer.OrdinalIgnoreCase)).Take(2).ToList();
+        if (missing.Count == 1 && free.Count == 1 && hasFiles(free[0]))
+        {
+            paths[missing[0]] = free[0];
+        }
+
+        return paths;
+    }
+
+    internal static IReadOnlyList<string?> MatchData(IReadOnlyList<DlcEmuEntry> entries, GameTree tree) =>
+        MatchData(entries, tree.HasFiles, tree.Folders.Where(name => !name.Equals("sce_sys", StringComparison.OrdinalIgnoreCase) && tree.HasFiles(name + "/sce_sys")));
+
+    /// <summary>Như trên cho một thư mục game trên đĩa; trả về đường dẫn đầy đủ.</summary>
+    public static IReadOnlyList<string?> MatchData(IReadOnlyList<DlcEmuEntry> entries, string? gameFolder)
+    {
+        if (string.IsNullOrWhiteSpace(gameFolder) || !Directory.Exists(gameFolder))
+        {
+            return new string?[entries.Count];
+        }
+
+        using var tree = GameTree.OfFolder(gameFolder);
+        return MatchData(entries, tree).Select(path => path == null ? null : Path.GetFullPath(Path.Combine(gameFolder, path.Replace('/', Path.DirectorySeparatorChar)))).ToList();
     }
 
     public static string Describe(DlcEmuInfo info) => info.Present ? string.Join(", ", info.Paths) : "—";

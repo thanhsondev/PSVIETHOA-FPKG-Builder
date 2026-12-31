@@ -82,17 +82,12 @@ public static class SonySdkBuilder
         SonySdkSourcePlan plan,
         Action<LogEntry> log,
         Action<BuildPhase, double, string?> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<long, long>? sizes = null)
     {
-        // Môi trường chạy: Wine (tạo WINEPREFIX lần đầu) hoặc Visual C++ runtime trên Windows.
+        // Môi trường chạy: Visual C++ runtime.
         progress(PhaseCatalog.SdkRuntime, 0, null);
-        if (runtime.UsesWine)
-        {
-            log(new LogEntry(LogLevel.Info, Loc.F("Sdk.RunVia", runtime.WinePath!)));
-            await Task.Run(() => SonySdkToolchain.ClearQuarantine(runtime), cancellationToken).ConfigureAwait(false);
-            await SonySdkRunner.EnsureWinePrefixAsync(runtime, log, cancellationToken).ConfigureAwait(false);
-        }
-        else if (!SonySdkToolchain.VcRuntimeInstalled)
+        if (!SonySdkToolchain.VcRuntimeInstalled)
         {
             // Hàng chờ chạy song song: chỉ một lượt cài Visual C++ (vc_redist từ chối chạy hai bản cài cùng lúc), các lượt khác chờ.
             await VcInstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -173,7 +168,7 @@ public static class SonySdkBuilder
         string ToolPath(string path) => runtime.ToolPath(aliases.Map(path));
         var realRawPath = SonySdkProject.RealPath(rawPath);
 
-        // pic*.dds không có PNG: bộ chuyển đổi của bộ công cụ (prospero-dds2png.exe, qua Wine trên macOS) khôi phục PNG.
+        // pic*.dds không có PNG: bộ chuyển đổi của bộ công cụ (prospero-dds2png.exe) khôi phục PNG.
         var converterPath = Path.Combine(runtime.ToolkitRoot, DdsConverterFileName);
         Action<string, string, bool>? converter = File.Exists(converterPath)
             ? (dds, png, preserveAlpha) =>
@@ -261,9 +256,7 @@ public static class SonySdkBuilder
 
             foreach (var png in project.RecoveredPngs)
             {
-                log(png.ReplacedInvalid
-                    ? new LogEntry(LogLevel.Warning, Loc.F("Sdk.PngInvalidRecovered", png.Destination, png.DdsName, png.Mode))
-                    : new LogEntry(LogLevel.Info, Loc.F("Sdk.PngRecovered", png.Destination, png.DdsName, png.Mode)));
+                log(png.Describe());
             }
 
             if (project.RepairedSelfs.Count > 0)
@@ -363,12 +356,9 @@ public static class SonySdkBuilder
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            // Thư mục tạm riêng cho tiến trình SDK (Windows): TEMP/TMP của img_create trỏ vào thư mục tạm người dùng chọn.
-            if (!runtime.UsesWine)
-            {
-                sdkTemp = Path.Combine(request.TemporaryFolder, "sdk-tmp-" + Guid.NewGuid().ToString("N")[..8]);
-                Directory.CreateDirectory(sdkTemp);
-            }
+            // Thư mục tạm riêng cho tiến trình SDK: TEMP/TMP của img_create trỏ vào thư mục tạm người dùng chọn.
+            sdkTemp = Path.Combine(request.TemporaryFolder, "sdk-tmp-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(sdkTemp);
 
             // [2/3] Gói thô từ Publishing Tools
             log(new LogEntry(LogLevel.Info, Loc.T("Sdk.Step2")));
@@ -400,6 +390,7 @@ public static class SonySdkBuilder
                         sdkProgress =>
                         {
                             var written = sdkProgress.BytesWritten > 0 ? Loc.F("Sdk.Written", Formatters.Size(sdkProgress.BytesWritten)) : null;
+                            sizes?.Invoke(project.SizeInputs.Bytes, sdkProgress.BytesWritten);
                             progress(PhaseCatalog.SdkImage, sdkProgress.Percent, written);
                         },
                         cancellationToken,
@@ -510,6 +501,12 @@ public static class SonySdkBuilder
             DeleteQuietly(rawPath);
             DeleteQuietly(rawPath + SonySdkPatchReference.RemasteredSuffix);
             DeleteQuietly(metricPath);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // Người dùng bấm Dừng: không có lỗi nào để tra, đừng để lại dự án dở trong thư mục xuất. Nhật ký vẫn ở lại như khi xong.
+                CleanIntermediate(request, projectPath, scenarioPath, assetsFolder, logFolder, stem, _ => { });
+            }
+
             throw;
         }
         finally

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
@@ -28,14 +29,19 @@ public static class JsonFileStore
         return Path.Combine(root, appName);
     }
 
-    public static T Load<T>(string path) where T : class, new()
+    public static T Load<T>(string path) where T : class, new() => Load(path, static stream => JsonSerializer.Deserialize<T>(stream, Options));
+
+    /// <summary>Như <see cref="Load{T}(string)"/> nhưng với mã đọc sinh sẵn lúc dựng: không phải dò kiểu lúc chạy (settings.json mất khoảng 30 ms mỗi lần mở ứng dụng).</summary>
+    public static T Load<T>(string path, JsonTypeInfo<T> type) where T : class, new() => Load(path, stream => JsonSerializer.Deserialize(stream, type));
+
+    private static T Load<T>(string path, Func<Stream, T?> read) where T : class, new()
     {
         try
         {
             if (File.Exists(path))
             {
                 using var stream = File.OpenRead(path);
-                return JsonSerializer.Deserialize<T>(stream, Options) ?? new T();
+                return read(stream) ?? new T();
             }
         }
         catch (Exception)
@@ -46,8 +52,14 @@ public static class JsonFileStore
         return new T();
     }
 
-    public static bool Save<T>(string path, T value) where T : class
+    public static bool Save<T>(string path, T value) where T : class => Save(path, stream => JsonSerializer.Serialize(stream, value, Options));
+
+    public static bool Save<T>(string path, T value, JsonTypeInfo<T> type) where T : class => Save(path, stream => JsonSerializer.Serialize(stream, value, type));
+
+    private static bool Save(string path, Action<Stream> write)
     {
+        // Tên tạm riêng cho mỗi lượt ghi: hai cửa sổ ứng dụng cùng lưu thì không cắt ngang tệp tạm của nhau.
+        var temporary = $"{path}.{Environment.ProcessId}-{Guid.NewGuid():N}.tmp";
         try
         {
             var directory = Path.GetDirectoryName(path);
@@ -56,10 +68,9 @@ public static class JsonFileStore
                 Directory.CreateDirectory(directory);
             }
 
-            var temporary = path + ".tmp";
             using (var stream = File.Create(temporary))
             {
-                JsonSerializer.Serialize(stream, value, Options);
+                write(stream);
             }
 
             File.Move(temporary, path, overwrite: true);
@@ -67,6 +78,14 @@ public static class JsonFileStore
         }
         catch (Exception)
         {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception)
+            {
+            }
+
             return false;
         }
     }

@@ -22,7 +22,8 @@ public static class OutputConflict
     /// <summary>Các tệp .pkg trong thư mục xuất thuộc về Content ID này (tên gói là &lt;contentId&gt;-A….pkg).</summary>
     /// <param name="namePrefix">Tiền tố tên gói của lượt này ("UPDATE_" cho bản vá) — chỉ tệp cùng tiền tố mới là trùng.</param>
     /// <param name="exclude">Tệp không bao giờ được coi là trùng (gói gốc của bản vá: đổi tên/xoá nó là hỏng lượt tạo bản vá).</param>
-    public static IReadOnlyList<string> Find(string outputFolder, string contentId, string namePrefix = "", string? exclude = null)
+    /// <param name="keep">Các tệp khác cũng không được coi là trùng (bản cập nhật đang được đọc).</param>
+    public static IReadOnlyList<string> Find(string outputFolder, string contentId, string namePrefix = "", string? exclude = null, IReadOnlyCollection<string>? keep = null)
     {
         if (string.IsNullOrWhiteSpace(outputFolder) || string.IsNullOrWhiteSpace(contentId) || !Directory.Exists(outputFolder))
         {
@@ -41,8 +42,9 @@ public static class OutputConflict
         try
         {
             return Directory.EnumerateFiles(outputFolder, "*.pkg", SearchOption.TopDirectoryOnly)
-                .Where(path => IsMatch(Path.GetFileName(path), contentId, namePrefix))
+                .Where(path => IsMatch(Path.GetFileName(path), contentId, namePrefix) && !IsKept(path))
                 .Where(path => excluded == null || !string.Equals(Path.GetFullPath(path), excluded, StringComparison.OrdinalIgnoreCase))
+                .Where(path => keep?.Any(item => string.Equals(Path.GetFullPath(path), Path.GetFullPath(item), StringComparison.OrdinalIgnoreCase)) != true)
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
@@ -52,7 +54,10 @@ public static class OutputConflict
         }
     }
 
-    /// <summary>Đổi tên tệp cũ thành "&lt;tên&gt; (1).pkg" (tăng dần cho tới khi trống). Trả về tên mới, null nếu không đổi được.</summary>
+    /// <summary>"… (1).pkg": bản người dùng đã chọn giữ ở lần trước. Gói mới không bao giờ mang tên đó nên không trùng; coi nó là trùng thì nó bị đổi tiếp thành "(1) (1)".</summary>
+    private static bool IsKept(string path) => Path.GetFileNameWithoutExtension(path) is var name && name.EndsWith(')')
+        && name.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var open && name[(open + 2)..^1] is { Length: > 0 and < 5 } digits && digits.All(char.IsAsciiDigit);
+
     /// <summary>
     /// Gói thường: &lt;contentId&gt;-….pkg trừ gói đi kèm bản vá (.remastered.pkg). Bản vá (<paramref name="namePrefix"/> = "UPDATE_"):
     /// UPDATE_&lt;contentId&gt;-….pkg và gói đi kèm &lt;contentId&gt;-….remastered.pkg của nó.
@@ -66,6 +71,7 @@ public static class OutputConflict
             : name.StartsWith(namePrefix + contentId + "-", StringComparison.OrdinalIgnoreCase) || (plain && companion);
     }
 
+    /// <summary>Đổi tên tệp cũ thành "&lt;tên&gt; (1).pkg" (tăng dần cho tới khi trống). Trả về tên mới, null nếu không đổi được.</summary>
     public static string? KeepExisting(string path)
     {
         var folder = Path.GetDirectoryName(path);

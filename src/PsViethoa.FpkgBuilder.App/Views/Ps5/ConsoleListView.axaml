@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ConsoleListView"
+             x:DataType="vm:ConsoleHub"
+             Width="360">
+
+    <UserControl.Styles>
+        <Style Selector="Button.consolerow"><Setter Property="Padding" Value="12,9" /><Setter Property="CornerRadius" Value="16" /><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+        <Style Selector="Button.consolerow.on, Button.consolerow:pointerover"><Setter Property="Background" Value="{DynamicResource IosFill}" /></Style>
+    </UserControl.Styles>
+
+    <!-- Danh sách PS5 đã lưu, mở từ viên kính của máy ở góc trên -->
+    <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Consoles}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ConsoleEntry">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Button Classes="bare consolerow" Classes.on="{Binding IsCurrent}" Command="{Binding $parent[UserControl].((vm:ConsoleHub)DataContext).UseCommand}" CommandParameter="{Binding}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <c:ConsoleBadge Dot="{Binding Dot}" BorderBrush="{DynamicResource IosCard}" />
+                                <StackPanel Grid.Column="1" Margin="12,0,6,0" VerticalAlignment="Center">
+                                    <TextBlock Classes="m" Text="{Binding DisplayName}" />
+                                    <TextBlock Classes="s" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <PathIcon Grid.Column="2" Classes="sm tint" Data="{StaticResource IconCheck}" IsVisible="{Binding IsCurrent}" />
+                            </Grid>
+                        </Button>
+                        <Button Grid.Column="1" Classes="icon" Margin="2,0,0,0" VerticalAlignment="Center" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}">
+                            <PathIcon Data="{StaticResource IconMore}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{l:T Console.StartHelper}" IsVisible="{Binding CanStartHelper}" Command="{Binding Owner.StartHelperCommand}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="{l:T Console.Rename}" Command="{Binding Owner.RenameCommand}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="{l:T Console.Remove}" Command="{Binding Owner.RemoveCommand}" CommandParameter="{Binding}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- PSVIETHOA trên chính máy đang dùng, và các phiên bản -->
+        <StackPanel DataContext="{Binding Page}" IsVisible="{Binding IsConnected}">
+            <Border Classes="line" Margin="12,6,12,0" />
+            <views:HelperPageView ShowVersions="True" Pad="12,0" Inset="12" QrSize="122" />
+        </StackPanel>
+
+        <Border Classes="line" Margin="12,0,12,6" IsVisible="{Binding HasConsole}" />
+
+        <!-- Thêm máy ngay trong bảng này -->
+        <StackPanel Margin="8,2,8,6" Spacing="8">
+            <TextBlock Classes="s" Text="{l:T Console.Add}" />
+            <Grid ColumnDefinitions="*,6,Auto">
+                <TextBox Name="NewHostBox" Text="{Binding NewHost, Mode=TwoWay}" Watermark="192.168.1.20" IsEnabled="{Binding !IsAdding}" AutomationProperties.Name="{l:T Console.Add.Host}">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding AddConsoleCommand}" />
+                    </TextBox.KeyBindings>
+                </TextBox>
+                <Button Grid.Column="2" Content="{l:T Common.Add}" Command="{Binding AddConsoleCommand}" />
+            </Grid>
+            <TextBlock Classes="s" Text="{l:T Console.Add.Checking}" IsVisible="{Binding IsAdding}" />
+            <TextBlock Classes="s red" Text="{Binding AddError}" IsVisible="{Binding HasAddError}" TextWrapping="Wrap" />
+            <Button Classes="link" Content="{l:T Console.Add.Anyway}" Command="{Binding AddAnywayCommand}" IsVisible="{Binding CanAddAnyway}" HorizontalAlignment="Left" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

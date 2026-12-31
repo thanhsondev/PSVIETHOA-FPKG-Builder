@@ -1,0 +1,20 @@
+{
+  "Ps4.Native.Selected": "Packaging engine: PSVIETHOA.",
+  "Ps4.Native.Component": "PSVIETHOA engine, built into the app",
+  "Ps4.Native.ModeFast": "FAST MODE: the package carries no digest of the whole image, as before.",
+  "Ps4.Native.ModeFull": "FULL MODE: computes the digest of the whole image; an update is also compared with its base package.",
+  "Ps4.Native.WritingDetail": "Reading, compressing and writing straight into the PKG",
+  "Ps4.Native.MovingDetail": "Moving the compressed data to its final place in the PKG",
+  "Ps4.Native.SdkVersion": "SDK version of the game: {0}",
+  "Ps4.Native.ElfConverted": "{0} is an unsigned ELF: it is stored in the PKG as a fake SELF, the source file stays as it is.",
+  "Ps4.Native.Stopped": "Stopped. The unfinished PKG was removed; only the log is kept.",
+  "Ps4.Native.LeftBehind": "Could not remove {0}: {1}",
+  "Ps4.Native.Referable": "Compared with the base: {0} of {1} already exist in the base package.",
+  "Ps4.Native.Finished": "Package built in {0} seconds.",
+  "Ps4.Native.Rejected": "This source cannot be packed: {0}",
+  "Ps4.Native.BadProject": "The GP4 is not valid ({0}).",
+  "Ps4.Native.BaseLacks": "The base package has no {0}, so it cannot serve as the base of an update. Use a base package built with this app or with Sony's tool.",
+  "Ps4.Native.SourceChanged": "A source file changed while it was being packed: {0}",
+  "Ps4.Native.TooLarge": "The game is too large for one PS4 PKG.",
+  "Ps4.Native.PackageDamaged": "The PKG failed the integrity check ({0})."
+}

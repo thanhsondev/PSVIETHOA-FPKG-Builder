@@ -30,7 +30,7 @@ public sealed class Gp5ProjectRedirect : IDisposable
     /// Ghi bản sao dự án vào thư mục tạm. <paramref name="mirrorFolder"/> là thư mục gương thay cho rootdir (null nếu không cần
     /// bỏ hay sửa gì — khi đó vẫn tạo bản sao để tệp gốc chắc chắn không bị đụng tới). Trả về null nếu không đọc/ghi được.
     /// </summary>
-    public static Gp5ProjectRedirect? Create(BuildRequest request, SourceInfo source, string? appFolder, string? mirrorFolder, Action<LogEntry> log)
+    public static Gp5ProjectRedirect? Create(BuildRequest request, SourceInfo source, string? appFolder, string? mirrorFolder, Action<LogEntry> log, IReadOnlyList<string>? pictures = null)
     {
         try
         {
@@ -50,6 +50,8 @@ public sealed class Gp5ProjectRedirect : IDisposable
                 // Mục liệt kê tường minh trỏ tới tệp đã bị bỏ khỏi gương (bộ playgo*, tàn dư emu) phải bỏ hẳn khỏi bản sao
                 // dự án, nếu không thư viện dừng với lỗi "GP5 source file was not found".
                 Prune(project, mirrorFolder);
+                // Ảnh DDS công cụ đã mã hoá sẵn vào gương (PictureFiles): dự án liệt kê từng tệp nên phải ghi thêm chúng.
+                project.Files.AddRange((pictures ?? []).Select(dds => new Gp5File { DestinationPath = "sce_sys/" + dds, SourcePath = System.IO.Path.Combine(mirrorFolder, "sce_sys", dds) }));
             }
 
             var path = System.IO.Path.Combine(folder, System.IO.Path.GetFileName(source.Path));

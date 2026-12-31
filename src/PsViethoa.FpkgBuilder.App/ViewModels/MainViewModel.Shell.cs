@@ -1,24 +1,52 @@
 using System.ComponentModel;
-using Avalonia.Media;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.App.ViewModels.Shell;
 using PsViethoa.FpkgBuilder.Core.Localization;
+using PsViethoa.FpkgBuilder.Core.Ps5;
 
 namespace PsViethoa.FpkgBuilder.App.ViewModels;
 
 /// <summary>
-/// Khung ứng dụng 3.0.0: thanh bên chia nhóm theo hệ máy, trang đang mở và đầu trang. Các trang PS5 FPKG vẫn là bốn chế độ cũ
-/// (Tạo gói, Tạo gói Update, Giải nén gói, Hàng chờ) — chọn mục PS5 chỉ bật đúng chế độ đó, cơ chế tạo gói giữ nguyên.
+/// Khung ứng dụng: năm nơi trên thanh chọn đầu cửa sổ (Cài game, PS5 Đóng gói, PS5 ZSTD, PS4 Đóng gói, Máy PS5), trang đang mở và các việc đang chạy. Bốn trang PS5 PKG vẫn là bốn chế độ cũ (Tạo gói, Tạo
+/// gói Update, Giải nén gói, Hàng chờ): mở trang chỉ bật đúng chế độ đó, cơ chế tạo gói giữ nguyên.
 /// </summary>
 public partial class MainViewModel
 {
     private bool _syncingPage;
+    private bool _isWindowOpen;
     private AppPage? _buildPage;
 
-    /// <summary>Các nhóm trên thanh bên, theo thứ tự PS5 FPKG → PS4 PKG → Kết nối PS5 → Save game.</summary>
-    public IReadOnlyList<NavGroup> NavGroups { get; private set; } = Array.Empty<NavGroup>();
+    public IReadOnlyList<NavZone> Zones { get; private set; } = [];
+
+    private IEnumerable<NavItem> NavItems => Zones.SelectMany(zone => zone.Items);
+
+    /// <summary>Vùng của trang đang mở.</summary>
+    [ObservableProperty] private NavZone? _currentZone;
+
+    /// <summary>PS5 đang dùng, chung cho thanh bên và mọi trang.</summary>
+    public ConsoleHub Hub { get; private set; } = null!;
+
+    public BrowserViewModel Browser { get; private set; } = null!;
+
+    public InstallViewModel Install { get; private set; } = null!;
+
+    public ConsoleViewModel Console { get; private set; } = null!;
+
+    public StorageViewModel Storage { get; private set; } = null!;
+
+    /// <summary>Thẻ "Trên PS5" của trang Save.</summary>
+    public SavesViewModel Saves { get; private set; } = null!;
+
+    public CheatsViewModel Cheats { get; private set; } = null!;
+
+    public PayloadsViewModel Payloads { get; private set; } = null!;
+
+    public AccountsViewModel Accounts { get; private set; } = null!;
+
+    public BackupViewModel Backup { get; private set; } = null!;
 
     /// <summary>Trang PS4 PKG: xả, đóng base / update / DLC, gộp base + update.</summary>
     public Ps4ViewModel Ps4 { get; private set; } = null!;
@@ -26,361 +54,318 @@ public partial class MainViewModel
     /// <summary>Trang ZSTD PS5 (beta): đóng / giải / vá gói ampr_zstd.</summary>
     public ZstdViewModel Zstd { get; private set; } = null!;
 
-    /// <summary>Trang FTP PS5.</summary>
+    /// <summary>Trang Tệp: nối qua helper hoặc máy chủ FTP nhập tay.</summary>
+    public FilesViewModel Files { get; private set; } = null!;
+
+    /// <summary>Trình quản lý FTP cho máy chủ nhập tay, mở từ menu của trang Tệp.</summary>
     public FtpViewModel Ftp { get; private set; } = null!;
 
-    /// <summary>Trang FPKG trên PS5: quét gói đã cài, mở gói qua FTP và trích tệp về PC.</summary>
+    /// <summary>Trang Game: kệ game đã cài trên PS5, mở và gỡ.</summary>
+    public GamesViewModel Games { get; private set; } = null!;
+
+    /// <summary>Tệp bên trong gói của một game trên PS5 (nằm trong trang Game).</summary>
     public RemotePkgViewModel RemotePkg { get; private set; } = null!;
 
-    /// <summary>Trang Resign save PS4 / PS5.</summary>
+    /// <summary>Thẻ Resign của trang Save.</summary>
     public SaveViewModel Save { get; private set; } = null!;
 
     [ObservableProperty] private AppPage _currentPage = AppPage.Ps5Build;
 
-    /// <summary>Người dùng thu gọn thanh bên (chỉ còn biểu tượng).</summary>
-    [ObservableProperty] private bool _sidebarCollapsed;
-
-    /// <summary>Cửa sổ hẹp: thanh bên tự thu gọn để trang tạo gói vẫn đủ chỗ.</summary>
-    [ObservableProperty] private bool _sidebarNarrow;
-
-    public bool IsSidebarCompact => SidebarCollapsed || SidebarNarrow;
-
-    /// <summary>
-    /// Hệ số phóng thanh bên đang dùng: theo cỡ người dùng chọn (Nhỏ 0,85 · Vừa 1 · Lớn 1,15) hoặc theo cửa sổ
-    /// (<see cref="AutoSidebarScale"/>) — xem <see cref="UpdateSidebarScale"/>.
-    /// </summary>
-    [ObservableProperty] private double _sidebarScale = 1;
-
-    /// <summary>Hệ số theo cửa sổ (1 ở 1380×900, 0,9 khi nhỏ / thấp, tối đa 1,3) do MainWindow tính; chỉ dùng ở cỡ "Theo cửa sổ".</summary>
-    [ObservableProperty] private double _autoSidebarScale = 1;
-
-    partial void OnAutoSidebarScaleChanged(double value) => UpdateSidebarScale();
-
-    private void UpdateSidebarScale() => SidebarScale = SidebarSizeMode switch
-    {
-        SidebarSizeMode.Small => 0.85,
-        SidebarSizeMode.Large => 1.15,
-        SidebarSizeMode.Auto => AutoSidebarScale,
-        _ => 1,
-    };
-
-    /// <summary>Bề rộng thanh bên ở hệ số 1 (lưới hai cột, chữ 13,5).</summary>
-    private const double SidebarBaseWidth = 316;
-
-    /// <summary>Bề rộng người dùng kéo ở mép phải thanh bên (null = tự theo cỡ cửa sổ).</summary>
-    [ObservableProperty] private double? _sidebarUserWidth;
-
-    public const double SidebarMinWidth = 190, SidebarMaxWidth = 560;
-
-    /// <summary>Dưới bề rộng này (đã chia hệ số phóng) lưới công cụ chuyển sang một cột.</summary>
-    private const double SingleColumnBelow = 250;
-
-    public double SidebarWidth => IsSidebarCompact ? 76 : Math.Round(SidebarUserWidth ?? SidebarBaseWidth * SidebarScale);
-
-    /// <summary>Lưới công cụ một cột: kiểu "Một cột", hoặc kiểu "Tự động" khi thanh bên hẹp.</summary>
-    public bool SidebarSingleColumn => !IsSidebarCompact && SidebarLayoutMode switch
-    {
-        SidebarLayoutMode.Single => true,
-        SidebarLayoutMode.Grid => false,
-        _ => SidebarWidth / Math.Max(0.5, SidebarScale) < SingleColumnBelow,
-    };
-
-    /// <summary>Thanh bên mở rộng hiện lưới công cụ (một / hai cột).</summary>
-    public bool ShowNavGrid => !IsSidebarCompact && SidebarLayoutMode != SidebarLayoutMode.List;
-
-    /// <summary>Thanh bên mở rộng hiện danh sách chi tiết như 3.0 (biểu tượng, tên, dòng phụ, số thứ tự).</summary>
-    public bool ShowNavList => !IsSidebarCompact && SidebarLayoutMode == SidebarLayoutMode.List;
-
-    /// <summary>Kéo mép phải thanh bên.</summary>
-    public void ResizeSidebar(double width) => SidebarUserWidth = Math.Round(Math.Clamp(width, SidebarMinWidth, SidebarMaxWidth));
-
-    /// <summary>Nháy đúp mép phải: về bề rộng tự động.</summary>
-    public void ResetSidebarWidth() => SidebarUserWidth = null;
-
-    partial void OnSidebarUserWidthChanged(double? value)
-    {
-        _settings.SidebarUserWidth = value;
-        OnPropertyChanged(nameof(SidebarWidth));
-        OnPropertyChanged(nameof(HasCustomSidebarWidth));
-        UpdateNavColumns();
-    }
-
-    private void UpdateNavColumns()
-    {
-        OnPropertyChanged(nameof(SidebarSingleColumn));
-        OnPropertyChanged(nameof(ShowNavGrid));
-        OnPropertyChanged(nameof(ShowNavList));
-        if (NavGroups == null)
-        {
-            return;
-        }
-
-        foreach (var group in NavGroups)
-        {
-            group.SetSingleColumn(SidebarSingleColumn);
-        }
-    }
-
-    /// <summary>Hệ số phóng nội dung thanh bên (thu gọn thì giữ 1).</summary>
-    public double SidebarContentScale => IsSidebarCompact ? 1 : SidebarScale;
-
-    partial void OnSidebarScaleChanged(double value)
-    {
-        OnPropertyChanged(nameof(SidebarWidth));
-        OnPropertyChanged(nameof(SidebarContentScale));
-        UpdateNavColumns();
-    }
-
-    // ───────── ô Tìm công cụ (Ctrl+K) ─────────
-
-    [ObservableProperty] private string _navFilter = string.Empty;
-
-    partial void OnNavFilterChanged(string value) => ApplyNavFilter();
-
-    /// <summary>Lọc lưới theo ô tìm; mục bị ẩn hẳn (Vá ZSTD khi tiếng Anh) không bao giờ hiện.</summary>
-    private void ApplyNavFilter()
-    {
-        foreach (var group in NavGroups)
-        {
-            foreach (var item in group.Items)
-            {
-                item.IsListed = item.IsShown && item.Matches(NavFilter, group.Title);
-            }
-
-            group.RebuildRows();
-        }
-    }
-
-    /// <summary>Enter trong ô tìm: mở mục đầu tiên còn hiện.</summary>
-    [RelayCommand]
-    private void OpenFirstNavMatch()
-    {
-        if (NavGroups.SelectMany(group => group.Items).FirstOrDefault(item => item.IsListed) is { } item)
-        {
-            CurrentPage = item.Page;
-            NavFilter = string.Empty;
-        }
-    }
-
-    [RelayCommand]
-    private void ClearNavFilter() => NavFilter = string.Empty;
-
-    public bool IsPs5Page => CurrentPage is AppPage.Ps5Build or AppPage.Ps5Update or AppPage.Ps5Extract or AppPage.Ps5Queue;
-
-    public bool IsPs4Page => CurrentPage is AppPage.Ps4Extract or AppPage.Ps4Base or AppPage.Ps4Patch or AppPage.Ps4Dlc or AppPage.Ps4Merge;
-
-    public bool IsFtpPage => CurrentPage == AppPage.Ftp;
-
-    public bool IsRemotePkgPage => CurrentPage == AppPage.RemotePkg;
-
-    public bool IsZstdPage => CurrentPage is AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch;
-
-    /// <summary>Vá ZSTD (thêm bản Việt hoá vào game đã đóng) chỉ có trong giao diện tiếng Việt.</summary>
-    private static bool ZstdPatchAllowed => Loc.Current.Language == Loc.Vietnamese;
-
-    /// <summary>Màn hình Tạo gói / Tạo gói Update của PS5 đang hiện (chế độ cũ và đang ở nhóm PS5).</summary>
-    public bool ShowPs5Build => IsPs5Page && ShowBuildView;
-
-    public bool ShowPs5Extract => IsPs5Page && IsExtractMode;
-
-    public bool ShowPs5Queue => IsPs5Page && IsQueueMode;
-
-    public bool IsSavePage => CurrentPage == AppPage.SaveResign;
-
-    public NavItem? CurrentNav => NavGroups.SelectMany(group => group.Items).FirstOrDefault(item => item.Page == CurrentPage);
-
-    public NavGroup? CurrentGroup => NavGroups.FirstOrDefault(group => group.Items.Any(item => item.Page == CurrentPage));
-
-    public Platform PagePlatform => CurrentNav?.Platform ?? Platform.Ps5;
-
-    /// <summary>Dòng nhỏ trên tiêu đề trang: "PS5 FPKG · 01".</summary>
-    public string PageEyebrow => CurrentGroup is { } group && CurrentNav is { } item ? group.Title + "  ·  " + item.Index : string.Empty;
-
-    public string PageTitle => CurrentNav?.Title ?? string.Empty;
-
-    public string PageDescription => Loc.T("Page." + CurrentPage + ".Description");
-
-    public IBrush PageAccentBrush => IsDarkTheme ? ShellBrushes.Accent(PagePlatform) : ShellBrushes.AccentStrong(PagePlatform);
-
-    /// <summary>Chân trang: phiên bản và nền tảng.</summary>
-    public string SidebarVersionText => Loc.F("Shell.Version", AppInfo.Version);
-
     private void InitShell()
     {
+        InitBuildPage();
+        UiMigration.Apply(_settings);
+        LinkDownloads.Connections = Math.Clamp(_settings.LinkConnections, 1, LinkDownloads.Most);
+        Hub = new ConsoleHub(_settings, _dialogs) { SwitchGuard = ConsoleWork };
+        Hub.Page.OpenVersions = OpenVersions;
+        Browser = new BrowserViewModel(_settings, _dialogs);
+        Install = new InstallViewModel(Hub, _dialogs) { Browser = Browser, BringToFront = Browser.BringToFront, ShowPage = () => CurrentPage = AppPage.Install };
+        Browser.Caught = link => _ = Install.AddCaughtAsync(link);
+        Console = new ConsoleViewModel(Hub, _dialogs);
+        Storage = new StorageViewModel(Hub, _dialogs) { OpenCleanup = () => CurrentPage = AppPage.Cleanup };
+        Saves = new SavesViewModel(Hub, _dialogs, _settings);
+        Cheats = new CheatsViewModel(Hub, _dialogs);
+        Payloads = new PayloadsViewModel(Hub, _dialogs, _settings);
+        Accounts = new AccountsViewModel(Hub, _dialogs) { UseForResign = UseForResign };
+        Backup = new BackupViewModel(Hub, _dialogs, _settings);
         Ps4 = new Ps4ViewModel(_settings, _dialogs);
         Ftp = new FtpViewModel(_settings, _dialogs);
         RemotePkg = new RemotePkgViewModel(_settings, _dialogs);
+        Files = new FilesViewModel(Hub, _dialogs, Ftp, _settings, Activity)
+        {
+            Package = RemotePkg,
+            InstallPackage = path =>
+            {
+                CurrentPage = AppPage.Install;
+                _ = Install.AddConsolePathAsync(path);
+            },
+            ShowPage = page => CurrentPage = page,
+        };
+        Games = new GamesViewModel(Hub, _dialogs, RemotePkg);
+        Console.OpenPage = page => CurrentPage = page;
+        Console.LaunchGame = Games.LaunchAsync;
+        Console.ShowGame = title =>
+        {
+            Games.Show(title);
+            CurrentPage = AppPage.Games;
+        };
         Zstd = new ZstdViewModel(_settings, _dialogs);
-        Save = new SaveViewModel(_settings, _dialogs);
+        Save = new SaveViewModel(Hub, _settings, _dialogs);
 
-        // Thứ tự và lưới hai cột như PSVIETHOA STUDIO: PS4 PKG → PS5 PKG → ZSTD PS5 → Kết nối PS5 · Save.
-        NavGroups =
+        Install.DescribeGame = async (path, _) => await Queue.DescribeAsync(path);
+        Install.BuildPackage = BuildForInstallAsync;
+        Install.ReadLinkConnections = () => LinkConnections;
+        Install.WriteLinkConnections = value => LinkConnections = value;
+        Extraction.BelongsElsewhere = path => BelongsElsewhereAsync(path, SavePlatform.Ps5);
+        Queue.BelongsElsewhere = path => BelongsElsewhereAsync(path, SavePlatform.Ps5);
+        Ps4.ReadInstallWhenDone = Queue.ReadInstallWhenDone = () => InstallWhenDone;
+        Ps4.WriteInstallWhenDone = Queue.WriteInstallWhenDone = value => InstallWhenDone = value;
+        Shell.JobPanel.AutoScrollSetting = (() => AutoScrollLog, value => AutoScrollLog = value);
+        Queue.Build = this;
+        Ps4.PackageDone = Queue.PackageDone = OfferInstallAsync;
+        Ps4.BelongsElsewhere = path => BelongsElsewhereAsync(path, SavePlatform.Ps4);
+        Ps4.OpenElsewhere = Extraction.OpenElsewhere = Zstd.OpenElsewhere = OpenAt;
+
+        Zones =
         [
-            new NavGroup(Platform.Ps4, "Nav.Group.Ps4",
-            [
-                new NavItem(AppPage.Ps4Extract, Platform.Ps4, 1, "Nav.Ps4Extract", "Nav.Ps4Extract.Sub", "Nav.Ps4Extract.Tip", "IconPackageDown"),
-                new NavItem(AppPage.Ps4Base, Platform.Ps4, 2, "Nav.Ps4Base", "Nav.Ps4Base.Sub", "Nav.Ps4Base.Tip", "IconPackage"),
-                new NavItem(AppPage.Ps4Patch, Platform.Ps4, 3, "Nav.Ps4Patch", "Nav.Ps4Patch.Sub", "Nav.Ps4Patch.Tip", "IconRefresh"),
-                new NavItem(AppPage.Ps4Dlc, Platform.Ps4, 4, "Nav.Ps4Dlc", "Nav.Ps4Dlc.Sub", "Nav.Ps4Dlc.Tip", "IconPuzzle"),
-                new NavItem(AppPage.Ps4Merge, Platform.Ps4, 5, "Nav.Ps4Merge", "Nav.Ps4Merge.Sub", "Nav.Ps4Merge.Tip", "IconMerge"),
-            ]),
-            new NavGroup(Platform.Ps5, "Nav.Group.Ps5",
-            [
-                new NavItem(AppPage.Ps5Build, Platform.Ps5, 6, "Nav.Ps5Build", "Nav.Ps5Build.Sub", "Nav.Ps5Build.Tip", "IconPackage"),
-                new NavItem(AppPage.Ps5Update, Platform.Ps5, 7, "Nav.Ps5Update", "Nav.Ps5Update.Sub", "Nav.Ps5Update.Tip", "IconRefresh"),
-                new NavItem(AppPage.Ps5Extract, Platform.Ps5, 8, "Nav.Ps5Extract", "Nav.Ps5Extract.Sub", "Nav.Ps5Extract.Tip", "IconPackageDown"),
-                new NavItem(AppPage.Ps5Queue, Platform.Ps5, 9, "Nav.Ps5Queue", "Nav.Ps5Queue.Sub", "Nav.Ps5Queue.Tip", "IconFileTree"),
-            ]),
-            new NavGroup(Platform.Ps5, "Nav.Group.Zstd",
-            [
-                new NavItem(AppPage.ZstdPack, Platform.Ps5, 10, "Nav.ZstdPack", "Nav.ZstdPack.Sub", "Nav.ZstdPack.Tip", "IconZip"),
-                new NavItem(AppPage.ZstdUnpack, Platform.Ps5, 11, "Nav.ZstdUnpack", "Nav.ZstdUnpack.Sub", "Nav.ZstdUnpack.Tip", "IconFolderDownload"),
-                new NavItem(AppPage.ZstdPatch, Platform.Ps5, 12, "Nav.ZstdPatch", "Nav.ZstdPatch.Sub", "Nav.ZstdPatch.Tip", "IconPencil"),
-            ]),
-            new NavGroup(Platform.Ftp, "Nav.Group.Connect",
-            [
-                new NavItem(AppPage.Ftp, Platform.Ftp, 13, "Nav.Ftp", "Nav.Ftp.Sub", "Nav.Ftp.Tip", "IconLan"),
-                new NavItem(AppPage.RemotePkg, Platform.Ftp, 14, "Nav.RemotePkg", "Nav.RemotePkg.Sub", "Nav.RemotePkg.Tip", "IconFolderDownload"),
-                new NavItem(AppPage.SaveResign, Platform.Save, 15, "Nav.SaveResign", "Nav.SaveResign.Sub", "Nav.SaveResign.Tip", "IconSave"),
-            ], Platform.Save),
+            new NavZone(ZoneKind.Ps5,
+                new NavItem(AppPage.Ps5Build, "Nav.Ps5Build", "IosIconBox"),
+                new NavItem(AppPage.Ps5Extract, "Nav.Ps5Extract", "IosIconUnbox"),
+                new NavItem(AppPage.Ps5Update, "Nav.Ps5Update", "IosIconUpdate"),
+                new NavItem(AppPage.Ps5Queue, "Nav.Ps5Queue", "IosIconQueue")),
+            new NavZone(ZoneKind.Zstd,
+                new NavItem(AppPage.ZstdPack, "Nav.ZstdPack", "IosIconZip"),
+                new NavItem(AppPage.ZstdUnpack, "Nav.ZstdUnpack", "IosIconUnzip"),
+                new NavItem(AppPage.ZstdPatch, "Nav.ZstdPatch", "IosIconPencil")),
+            new NavZone(ZoneKind.Ps4,
+                new NavItem(AppPage.Ps4Base, "Nav.Ps4Base", "IosIconBox"),
+                new NavItem(AppPage.Ps4Extract, "Nav.Ps4Extract", "IosIconUnbox"),
+                new NavItem(AppPage.Ps4Patch, "Nav.Ps4Patch", "IosIconUpdate"),
+                new NavItem(AppPage.Ps4Dlc, "Nav.Ps4Dlc", "IosIconDlc"),
+                new NavItem(AppPage.Ps4Merge, "Nav.Ps4Merge", "IosIconMerge")),
+            new NavZone(ZoneKind.Install, new NavItem(AppPage.Install, "Nav.Install", "IosIconInstall")),
+            new NavZone(ZoneKind.Manage,
+                new NavItem(AppPage.Console, "Nav.Console", "IconConsole"),
+                new NavItem(AppPage.Games, "Nav.Games", "IosIconGamepad"),
+                new NavItem(AppPage.Files, "Nav.Files", "IconFolder"),
+                new NavItem("Nav.Saves", "IconSave", new PageTab(AppPage.Saves, "Nav.Saves.OnPs5"), new PageTab(AppPage.SaveResign, "Nav.SaveResign")),
+                new NavItem(AppPage.Cheats, "Nav.Cheats", "IconCheat"),
+                new NavItem(AppPage.Payloads, "Nav.Payloads", "IconBolt"),
+                new NavItem(AppPage.Accounts, "Nav.Accounts", "IconAccount"),
+                new NavItem(AppPage.Backup, "Nav.Backup", "IconBackup"),
+                new NavItem(AppPage.Cleanup, "Nav.Cleanup", "IconBroom"),
+                new NavItem(AppPage.Storage, "Nav.Storage", "IconDisk")),
         ];
 
-        foreach (var item in NavGroups.SelectMany(group => group.Items))
+        foreach (var zone in Zones)
         {
-            item.PropertyChanged += OnNavItemChanged;
+            zone.PropertyChanged += OnZoneChanged;
+            if (_settings.ZonePages.TryGetValue(zone.Kind.ToString(), out var last) && AppPages.TryParse(last, out var page) && zone.Contains(page))
+            {
+                zone.LastPage = page;
+            }
+
+            foreach (var item in zone.Items)
+            {
+                item.PropertyChanged += OnNavItemChanged;
+            }
         }
 
-        ApplyZstdPatchVisibility();
+        Activity.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ActivityCenter.HasLead))
+            {
+                OnPropertyChanged(nameof(BottomInset));
+            }
+        };
+        foreach (INotifyPropertyChanged source in new INotifyPropertyChanged[] { this, Extraction, DlcJob, Queue, Install, Files, Saves, Backup, Ps4, Ftp, RemotePkg, Games, Zstd, Save })
+        {
+            source.PropertyChanged += OnShellSourceChanged;
+        }
 
-        PropertyChanged += OnShellSourceChanged;
-        Extraction.PropertyChanged += OnShellSourceChanged;
-        Queue.PropertyChanged += OnShellSourceChanged;
-        Ps4.PropertyChanged += OnShellSourceChanged;
-        Ftp.PropertyChanged += OnShellSourceChanged;
-        RemotePkg.PropertyChanged += OnShellSourceChanged;
-        Zstd.PropertyChanged += OnShellSourceChanged;
-        Save.PropertyChanged += OnShellSourceChanged;
         ApplyPageSelection();
     }
 
-    /// <summary>Mục Vá ZSTD chỉ hiện khi giao diện tiếng Việt; đổi sang tiếng Anh khi đang ở đó thì về Đóng ZSTD.</summary>
-    private void ApplyZstdPatchVisibility()
-    {
-        var allowed = ZstdPatchAllowed;
-        foreach (var item in NavGroups.SelectMany(group => group.Items).Where(item => item.Page == AppPage.ZstdPatch))
-        {
-            item.IsShown = allowed;
-        }
-
-        ApplyNavFilter();
-
-        if (!allowed && CurrentPage == AppPage.ZstdPatch && !Zstd.IsBusy)
-        {
-            CurrentPage = AppPage.ZstdPack;
-        }
-    }
-
     /// <summary>Đặt trang đã mở lần trước (cài đặt), sau khi các chế độ PS5 đã nạp xong.</summary>
-    private void RestorePage()
+    private void RestorePage(string? lastPage)
     {
-        if (Enum.TryParse<AppPage>(_settings.LastPage, out var page) && Enum.IsDefined(page))
+        if (AppPages.TryParse(lastPage, out var page))
         {
-            CurrentPage = page == AppPage.ZstdPatch && !ZstdPatchAllowed ? AppPage.ZstdPack : page;
+            CurrentPage = page;
         }
 
-        SidebarCollapsed = _settings.SidebarCollapsed;
-        SidebarUserWidth = _settings.SidebarUserWidth is { } savedWidth ? Math.Clamp(savedWidth, SidebarMinWidth, SidebarMaxWidth) : null;
         LoadAppearance();
-        UpdateNavColumns();
+    }
+
+    /// <summary>Cửa sổ đã mở: từ đây trang đang mở mới được nối tới PS5.</summary>
+    public void OnWindowOpened()
+    {
+        _isWindowOpen = true;
+        PageOf(CurrentPage)?.OnShown();
+        Browser.Start();
+    }
+
+    // ───────── Đổi nơi, đổi trang ─────────
+
+    /// <summary>Mục đang chọn trên thanh chọn nhỏ của vùng đóng gói.</summary>
+    public NavItem? CurrentItem
+    {
+        get => CurrentNav;
+        set
+        {
+            if (value != null && !value.Contains(CurrentPage))
+            {
+                CurrentPage = value.LastPage;
+            }
+        }
+    }
+
+    partial void OnCurrentZoneChanged(NavZone? value)
+    {
+        // Thanh chọn đổi mục: mở trang dùng gần nhất của nơi đó.
+        if (value != null && !value.Contains(CurrentPage))
+        {
+            CurrentPage = value.LastPage;
+        }
+    }
+
+    /// <summary>Trang mở từ màn hình chính của máy PS5: có nút quay lại.</summary>
+    public bool IsAppPage => CurrentZone is { Kind: ZoneKind.Manage } && CurrentPage != AppPage.Console;
+
+    [RelayCommand]
+    private void GoHome() => CurrentPage = AppPage.Console;
+
+    public string SearchTip => Loc.T("Shell.Search") + "  " + (OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl K");
+
+    /// <summary>Bấm một ô vùng: mở trang dùng gần nhất của vùng đó.</summary>
+    private void OnZoneChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(NavZone.IsSelected) && sender is NavZone { IsSelected: true } zone && !zone.Contains(CurrentPage))
+        {
+            CurrentPage = zone.LastPage;
+        }
+    }
+
+    /// <summary>Lần đổi trang này đến từ bàn phím: không trượt, không mờ.</summary>
+    public bool FromKeyboard { get; private set; }
+
+    /// <summary>Ctrl / Cmd 1..5.</summary>
+    public void OpenZone(int index)
+    {
+        FromKeyboard = true;
+        Dispatcher.UIThread.Post(() => FromKeyboard = false, DispatcherPriority.Background);
+        if (index >= 0 && index < Zones.Count)
+        {
+            Zones[index].IsSelected = true;
+        }
+    }
+
+    // ───────── Tìm trang (Ctrl+K) ─────────
+
+    [ObservableProperty] private bool _isSearchOpen;
+
+    [ObservableProperty] private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoHits))]
+    private IReadOnlyList<PageHit> _searchHits = [];
+
+    [ObservableProperty] private int _searchIndex;
+
+    public bool HasNoHits => SearchHits.Count == 0;
+
+    partial void OnSearchTextChanged(string value) => FindPages();
+
+    partial void OnIsSearchOpenChanged(bool value)
+    {
+        SearchText = string.Empty;
+        FindPages();
+    }
+
+    /// <summary>Trang ở mọi vùng khớp chữ đang gõ (tên trang, tên thẻ, từ khoá, tên vùng). Ô trống thì liệt kê mọi trang.</summary>
+    private void FindPages()
+    {
+        var text = NavItem.Fold(SearchText.Trim());
+        SearchHits = Zones.SelectMany(zone => zone.VisibleItems.Select(item => (Zone: zone, Item: item)))
+            .Select(pair => (pair.Zone, pair.Item, Page: pair.Item.Match(SearchText) ?? (NavItem.Fold(pair.Zone.Title).Contains(text, StringComparison.Ordinal) ? pair.Item.LastPage : null)))
+            .Where(hit => hit.Page != null)
+            .Select(hit => new PageHit(hit.Page!.Value, hit.Item.TitleOf(hit.Page.Value), hit.Zone, hit.Item.Icon))
+            .ToList();
+        SearchIndex = 0;
     }
 
     [RelayCommand]
-    private void Navigate(AppPage page) => CurrentPage = page;
+    private void OpenHit(PageHit? hit)
+    {
+        hit ??= SearchIndex >= 0 && SearchIndex < SearchHits.Count ? SearchHits[SearchIndex] : null;
+        if (hit != null)
+        {
+            FromKeyboard = true;
+            Dispatcher.UIThread.Post(() => FromKeyboard = false, DispatcherPriority.Background);
+            IsSearchOpen = false;
+            CurrentPage = hit.Page;
+        }
+    }
 
     [RelayCommand]
-    private void ToggleSidebar() => SidebarCollapsed = !SidebarCollapsed;
+    private void OpenSearch() => IsSearchOpen = true;
 
-    partial void OnSidebarCollapsedChanged(bool value)
+    // ───────── Trang đang mở ─────────
+
+    public bool IsPs5Page => CurrentPage is AppPage.Ps5Build or AppPage.Ps5Update or AppPage.Ps5Extract or AppPage.Ps5Queue;
+
+    private NavItem? CurrentNav => NavItems.FirstOrDefault(item => item.Contains(CurrentPage));
+
+    /// <summary>Tên trang đang mở, cho các view dùng chung nhiều mục (PS4 PKG, Tạo PKG / Tạo update).</summary>
+    public string PageTitle => CurrentNav?.Title ?? string.Empty;
+
+    /// <summary>Các thẻ của mục đang mở (trang có một thẻ thì không dùng tới).</summary>
+    public IReadOnlyList<PageTab>? PageTabs => CurrentNav is { HasTabs: true } item ? item.VisibleTabs : null;
+
+    public PageTab? CurrentTab
     {
-        _settings.SidebarCollapsed = value;
-        OnPropertyChanged(nameof(IsSidebarCompact));
-        OnPropertyChanged(nameof(SidebarWidth));
-        OnPropertyChanged(nameof(SidebarContentScale));
-        OnPropertyChanged(nameof(ShowSystemHost));
-        UpdateNavColumns();
+        get => CurrentNav?.Tabs.FirstOrDefault(tab => tab.Page == CurrentPage);
+        set
+        {
+            if (value != null && value.Page != CurrentPage)
+            {
+                CurrentPage = value.Page;
+            }
+        }
     }
 
-    partial void OnSidebarNarrowChanged(bool value)
+    private IPage? PageOf(AppPage page) => page switch
     {
-        OnPropertyChanged(nameof(IsSidebarCompact));
-        OnPropertyChanged(nameof(SidebarWidth));
-        OnPropertyChanged(nameof(SidebarContentScale));
-        OnPropertyChanged(nameof(ShowSystemHost));
-        UpdateNavColumns();
-    }
+        AppPage.Install => Install,
+        AppPage.Console => Console,
+        AppPage.Games => Games,
+        AppPage.Files => Files,
+        AppPage.Storage or AppPage.Cleanup => Storage,
+        AppPage.Saves => Saves,
+        AppPage.SaveResign => Save,
+        AppPage.Cheats => Cheats,
+        AppPage.Payloads => Payloads,
+        AppPage.Accounts => Accounts,
+        AppPage.Backup => Backup,
+        _ => null,
+    };
 
-    partial void OnCurrentPageChanged(AppPage value)
+    partial void OnCurrentPageChanged(AppPage oldValue, AppPage newValue)
     {
-        DebugLog.Write("Page: " + value + (Environment.GetEnvironmentVariable("PSVIETHOA_TRACE_PAGE") == "1" ? Environment.NewLine + Environment.StackTrace : string.Empty));
-        _settings.LastPage = value.ToString();
+        DebugLog.Write("Page: " + newValue + (Environment.GetEnvironmentVariable("PSVIETHOA_TRACE_PAGE") == "1" ? Environment.NewLine + Environment.StackTrace : string.Empty));
+        if (RedirectOf(newValue) is { } redirect)
+        {
+            CurrentPage = redirect;
+            return;
+        }
+
+        _settings.LastPage = newValue.ToString();
         if (!_syncingPage)
         {
             _syncingPage = true;
             try
             {
-                switch (value)
-                {
-                    case AppPage.Ps5Build:
-                        IsBuildMode = true;
-                        break;
-                    case AppPage.Ps5Update:
-                        IsUpdateMode = true;
-                        break;
-                    case AppPage.Ps5Extract:
-                        IsExtractMode = true;
-                        break;
-                    case AppPage.Ps5Queue:
-                        IsQueueMode = true;
-                        break;
-                    case AppPage.Ps4Extract:
-                        Ps4.Mode = Ps4Mode.Extract;
-                        break;
-                    case AppPage.Ps4Base:
-                        Ps4.Mode = Ps4Mode.Base;
-                        break;
-                    case AppPage.Ps4Patch:
-                        Ps4.Mode = Ps4Mode.Patch;
-                        break;
-                    case AppPage.Ps4Dlc:
-                        Ps4.Mode = Ps4Mode.Dlc;
-                        break;
-                    case AppPage.Ps4Merge:
-                        Ps4.Mode = Ps4Mode.Merge;
-                        break;
-                    case AppPage.Ftp:
-                        Ftp.EnsureLoaded();
-                        break;
-                    case AppPage.ZstdPatch when !ZstdPatchAllowed:
-                        // Vá ZSTD chỉ có trong giao diện tiếng Việt (thanh bên đã ẩn mục; đây chặn đường vào khác: cài đặt, móc kiểm thử).
-                        if (!Zstd.IsBusy)
-                        {
-                            Zstd.Mode = ZstdMode.Pack;
-                        }
-
-                        CurrentPage = AppPage.ZstdPack;
-                        return;
-                    case AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch:
-                        var mode = value switch { AppPage.ZstdUnpack => ZstdMode.Unpack, AppPage.ZstdPatch => ZstdMode.Patch, _ => ZstdMode.Pack };
-                        if (Zstd.IsBusy && Zstd.Mode != mode)
-                        {
-                            // Đang chạy một việc ZSTD: giữ trang của việc đó (một trang dùng chung bộ tiến độ / nhật ký).
-                            CurrentPage = Zstd.Mode switch { ZstdMode.Unpack => AppPage.ZstdUnpack, ZstdMode.Patch => AppPage.ZstdPatch, _ => AppPage.ZstdPack };
-                            return;
-                        }
-
-                        Zstd.Mode = mode;
-                        break;
-                }
+                ApplyPageMode(newValue);
             }
             finally
             {
@@ -390,142 +375,27 @@ public partial class MainViewModel
 
         ApplyPageSelection();
         BuildCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(FooterStatusText));
+        if (_isWindowOpen && PageOf(oldValue) is var before && PageOf(newValue) is var after && before != after)
+        {
+            before?.OnHidden();
+            after?.OnShown();
+        }
     }
 
-    /// <summary>Gọi khi một chế độ PS5 được bật từ nơi khác (cài đặt, phím tắt, móc kiểm thử): mở trang PS5 tương ứng.</summary>
-    private void SyncPageFromPs5Mode()
+    /// <summary>Trang không mở được lúc này thì mở trang nào thay, null khi mở được.</summary>
+    private AppPage? RedirectOf(AppPage page)
     {
-        RaisePs5Visibility();
-        if (_syncingPage || NavGroups.Count == 0)
+        if (page is not (AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch))
         {
-            return;
+            return null;
         }
 
-        var page = IsUpdateMode ? AppPage.Ps5Update : IsExtractMode ? AppPage.Ps5Extract : IsQueueMode ? AppPage.Ps5Queue : AppPage.Ps5Build;
-        _syncingPage = true;
-        try
-        {
-            CurrentPage = page;
-        }
-        finally
-        {
-            _syncingPage = false;
-        }
+        return page == AppPage.ZstdPatch && !Zstd.IsBusy && Loc.Current.Language != Loc.Vietnamese ? AppPage.ZstdPack : null;
     }
 
-    private void ApplyPageSelection()
-    {
-        foreach (var group in NavGroups)
-        {
-            var active = false;
-            foreach (var item in group.Items)
-            {
-                var selected = item.Page == CurrentPage;
-                item.IsSelected = selected;
-                active |= selected;
-            }
+    private static AppPage ZstdPageOf(ZstdMode mode) => mode switch { ZstdMode.Unpack => AppPage.ZstdUnpack, ZstdMode.Patch => AppPage.ZstdPatch, _ => AppPage.ZstdPack };
 
-            group.IsActive = active;
-        }
-
-        OnPropertyChanged(nameof(IsPs5Page));
-        OnPropertyChanged(nameof(IsPs4Page));
-        OnPropertyChanged(nameof(IsFtpPage));
-        OnPropertyChanged(nameof(IsRemotePkgPage));
-        OnPropertyChanged(nameof(IsZstdPage));
-        OnPropertyChanged(nameof(IsSavePage));
-        RaisePs5Visibility();
-        RefreshPageHeader();
-    }
-
-    private void RaisePs5Visibility()
-    {
-        OnPropertyChanged(nameof(ShowPs5Build));
-        OnPropertyChanged(nameof(ShowPs5Extract));
-        OnPropertyChanged(nameof(ShowPs5Queue));
-    }
-
-    private void RefreshPageHeader()
-    {
-        OnPropertyChanged(nameof(CurrentNav));
-        OnPropertyChanged(nameof(CurrentGroup));
-        OnPropertyChanged(nameof(PagePlatform));
-        OnPropertyChanged(nameof(PageEyebrow));
-        OnPropertyChanged(nameof(PageTitle));
-        OnPropertyChanged(nameof(PageDescription));
-        OnPropertyChanged(nameof(PageAccentBrush));
-    }
-
-    /// <summary>Bấm một mục (RadioButton) → mở trang đó; các mục khác được bỏ chọn qua <see cref="ApplyPageSelection"/>.</summary>
-    private void OnNavItemChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(NavItem.IsSelected) && sender is NavItem { IsSelected: true } item && item.Page != CurrentPage)
-        {
-            CurrentPage = item.Page;
-        }
-    }
-
-    private void OnShellSourceChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (sender == this && e.PropertyName == nameof(IsDarkTheme))
-        {
-            OnPropertyChanged(nameof(PageAccentBrush));
-        }
-
-        if (sender is Ps4ViewModel or FtpViewModel or RemotePkgViewModel or SaveViewModel or ZstdViewModel && e.PropertyName == "StatusText")
-        {
-            OnPropertyChanged(nameof(FooterStatusText));
-        }
-
-        if (sender is ZstdViewModel or RemotePkgViewModel && e.PropertyName == nameof(ZstdViewModel.IsBusy))
-        {
-            UpdateBusyBadges();
-        }
-
-        if (e.PropertyName is nameof(IsBuilding) or nameof(ExtractionViewModel.IsBusy) or nameof(QueueViewModel.IsBusy)
-            or nameof(ExtractionViewModel.IsLoading) or nameof(ExtractionViewModel.IsExtracting) or nameof(ExtractionViewModel.IsHashing)
-            or nameof(ExtractionViewModel.IsVerifying) or nameof(QueueViewModel.IsRunning))
-        {
-            UpdateBusyBadges();
-        }
-    }
-
-    /// <summary>Gọi từ OnIsBuildingChanged: nhớ trang nào đã bắt đầu lượt tạo gói để chỉ mục đó nhấp nháy.</summary>
-    private void TrackBuildPage(bool building)
-    {
-        _buildPage = building ? (IsUpdateMode ? AppPage.Ps5Update : AppPage.Ps5Build) : null;
-        UpdateBusyBadges();
-    }
-
-    /// <summary>Trang và nhóm nào đang chạy việc nền: chấm nhấp nháy ở mục, quầng sáng nhịp chậm ở huy hiệu nhóm.</summary>
-    private void UpdateBusyBadges()
-    {
-        foreach (var group in NavGroups)
-        {
-            var busy = false;
-            foreach (var item in group.Items)
-            {
-                item.IsBusy = item.Page switch
-                {
-                    AppPage.Ps5Build or AppPage.Ps5Update => IsBuilding && _buildPage == item.Page,
-                    AppPage.Ps5Extract => Extraction.IsBusy,
-                    AppPage.Ps5Queue => Queue.IsBusy,
-                    AppPage.Ps4Extract or AppPage.Ps4Base or AppPage.Ps4Patch or AppPage.Ps4Dlc or AppPage.Ps4Merge => Ps4.IsBusy && Ps4.BusyMode == Ps4ModeOf(item.Page),
-                    AppPage.Ftp => Ftp.IsBusy,
-                    AppPage.RemotePkg => RemotePkg.IsBusy,
-                    AppPage.ZstdPack => Zstd.IsBusy && Zstd.Mode == ZstdMode.Pack,
-                    AppPage.ZstdUnpack => Zstd.IsBusy && Zstd.Mode == ZstdMode.Unpack,
-                    AppPage.ZstdPatch => Zstd.IsBusy && Zstd.Mode == ZstdMode.Patch,
-                    AppPage.SaveResign => Save.IsBusy,
-                    _ => false,
-                };
-                busy |= item.IsBusy;
-            }
-
-            group.IsBusy = busy;
-        }
-    }
+    private static ZstdMode ZstdModeOf(AppPage page) => page switch { AppPage.ZstdUnpack => ZstdMode.Unpack, AppPage.ZstdPatch => ZstdMode.Patch, _ => ZstdMode.Pack };
 
     private static Ps4Mode? Ps4ModeOf(AppPage page) => page switch
     {
@@ -537,15 +407,384 @@ public partial class MainViewModel
         _ => null,
     };
 
-    private void RefreshShellTexts()
+    private void ApplyPageMode(AppPage page)
     {
-        ApplyZstdPatchVisibility();
-        foreach (var group in NavGroups)
+        switch (page)
         {
-            group.RefreshTexts();
+            case AppPage.Ps5Build:
+                IsBuildMode = true;
+                // Gói DLC có thể vừa được đổi tên, tạo thêm hay xoá ở nơi khác.
+                RefreshReadyDlc();
+                break;
+            case AppPage.Ps5Update:
+                IsUpdateMode = true;
+                break;
+            case AppPage.Ps5Extract:
+                IsExtractMode = true;
+                break;
+            case AppPage.Ps5Queue:
+                IsQueueMode = true;
+                break;
+            case AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch:
+                Zstd.Mode = ZstdModeOf(page);
+                break;
+            default:
+                if (Ps4ModeOf(page) is { } mode)
+                {
+                    Ps4.Mode = mode;
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Gọi khi một chế độ PS5 được bật từ nơi khác (cài đặt, phím tắt, móc kiểm thử): mở trang PS5 tương ứng.</summary>
+    private void SyncPageFromPs5Mode()
+    {
+        if (_syncingPage || Zones.Count == 0)
+        {
+            return;
         }
 
-        RefreshPageHeader();
-        OnPropertyChanged(nameof(SidebarVersionText));
+        _syncingPage = true;
+        try
+        {
+            CurrentPage = IsUpdateMode ? AppPage.Ps5Update : IsExtractMode ? AppPage.Ps5Extract : IsQueueMode ? AppPage.Ps5Queue : AppPage.Ps5Build;
+        }
+        finally
+        {
+            _syncingPage = false;
+        }
+    }
+
+    private void ApplyPageSelection()
+    {
+        foreach (var zone in Zones)
+        {
+            foreach (var item in zone.Items)
+            {
+                item.Select(CurrentPage);
+            }
+
+            zone.IsSelected = zone.Contains(CurrentPage);
+            if (zone.IsSelected)
+            {
+                zone.LastPage = CurrentPage;
+                _settings.ZonePages[zone.Kind.ToString()] = CurrentPage.ToString();
+                CurrentZone = zone;
+            }
+        }
+
+        // Tạo PKG và Bản update chung một khung: việc đang chạy hiện ở cả hai nên không nhắc lại ở dải.
+        Activity.SetPage(CurrentPage is AppPage.Ps5Build or AppPage.Ps5Update ? _buildPage ?? CurrentPage : CurrentPage);
+
+        OnPropertyChanged(nameof(IsPs5Page));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageTabs));
+        OnPropertyChanged(nameof(CurrentTab));
+        OnPropertyChanged(nameof(CurrentItem));
+        OnPropertyChanged(nameof(IsAppPage));
+    }
+
+    /// <summary>Bấm một mục trên thanh bên → mở thẻ dùng gần nhất của mục đó; các mục khác được bỏ chọn qua <see cref="ApplyPageSelection"/>.</summary>
+    private void OnNavItemChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(NavItem.IsSelected) && sender is NavItem { IsSelected: true } item && !item.Contains(CurrentPage))
+        {
+            CurrentPage = item.LastPage;
+        }
+    }
+
+    // ───────── Việc đang chạy nền ─────────
+
+    private void OnShellSourceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(IsBuilding) or nameof(OverallPercent) or nameof(ExtractionViewModel.IsBusy) or nameof(ExtractionViewModel.IsLoading)
+            or nameof(ExtractionViewModel.IsExtracting) or nameof(ExtractionViewModel.IsHashing) or nameof(ExtractionViewModel.IsVerifying)
+            or nameof(ExtractionViewModel.ProgressPercent) or nameof(QueueViewModel.IsRunning) or nameof(FtpViewModel.TotalPercent) or nameof(Ps4ViewModel.Percent) or nameof(Ps4ViewModel.BusyMode)
+            or nameof(InstallViewModel.IsInstalling) or nameof(FilesViewModel.HasJobs))
+        {
+            UpdateBusyBadges();
+        }
+    }
+
+    /// <summary>Gọi từ OnIsBuildingChanged: nhớ trang nào đã bắt đầu lượt tạo gói để chỉ mục đó báo đang chạy.</summary>
+    private void TrackBuildPage(bool building)
+    {
+        _buildPage = building ? (IsUpdateMode ? AppPage.Ps5Update : AppPage.Ps5Build) : null;
+        if (building)
+        {
+            _jobIsUpdate = IsUpdateMode;
+            _jobTakesCores = SdkActive;
+            _isJobPutAway = false;
+        }
+        else
+        {
+            PlaceJob();
+        }
+
+        UpdateBusyBadges();
+    }
+
+    private void UpdateBusyBadges()
+    {
+        foreach (var item in NavItems)
+        {
+            item.IsBusy = BusyOf(item.Tabs[0].Page).Item1;
+        }
+
+        foreach (var zone in Zones)
+        {
+            zone.IsBusy = zone.Items.Any(item => item.IsBusy);
+        }
+
+        OnPropertyChanged(nameof(HasActivity));
+        SyncActivity();
+    }
+
+    /// <summary>Mục có trang đầu là <paramref name="page"/> đang chạy việc nền không, và tới đâu (null = không biết).</summary>
+    private (bool Busy, double? Percent) BusyOf(AppPage page) => page switch
+    {
+        AppPage.Install => (Install.IsInstalling, Install.TotalPercent),
+        AppPage.Ps5Build when DlcJob.IsBusy => (true, DlcJob.Percent),
+        AppPage.Ps5Build or AppPage.Ps5Update => (IsBuilding && _buildPage == page, OverallPercent),
+        AppPage.Ps5Extract => (Extraction.IsBusy, Extraction.IsExtracting ? Extraction.ProgressPercent : null),
+        AppPage.Ps5Queue => (Queue.IsBusy, Queue.OverallPercent),
+        AppPage.Ps4Base or AppPage.Ps4Extract or AppPage.Ps4Patch or AppPage.Ps4Dlc or AppPage.Ps4Merge => (Ps4.IsBusy && Ps4.BusyMode == Ps4ModeOf(page), Ps4.Percent),
+        AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch => (Zstd.IsBusy && Zstd.JobMode == ZstdModeOf(page), Zstd.Percent),
+        AppPage.Files => (Ftp.IsBusy || Files.HasJobs, Ftp.IsBusy ? Ftp.TotalPercent : null),
+        AppPage.Games => (RemotePkg.IsBusy || Games.IsBusy, RemotePkg.IsBusy && RemotePkg.Progress > 0 ? RemotePkg.Progress : null),
+        AppPage.Saves => (Save.IsBusy || Saves.IsBusy, Saves.IsBusy ? Saves.Percent : null),
+        AppPage.Backup => (Backup.IsBusy, Backup.Percent),
+        _ => (false, null),
+    };
+
+    /// <summary>"Dùng cho Resign" ở trang Tài khoản: điền sẵn mã tài khoản và người dùng rồi mở thẻ Resign.</summary>
+    private void UseForResign(Core.Ps5.ConsoleUser user)
+    {
+        Save.AccountId = user.AccountHex;
+        Save.UserId = user.IdHex;
+        CurrentPage = AppPage.SaveResign;
+    }
+
+    /// <summary>Mọi việc đang chạy, cho dải ở đáy cửa sổ và nút Hoạt động.</summary>
+    public ActivityCenter Activity { get; } = new();
+
+    /// <summary>Chỗ thanh việc thu nhỏ chiếm ở đáy cửa sổ.</summary>
+    public double BottomInset => Activity.HasLead ? 72 : 0;
+
+    /// <summary>Có việc nền ở bất kỳ vùng nào: chấm vàng trên nút Hoạt động.</summary>
+    public bool HasActivity => Zones.Any(zone => zone.IsBusy);
+
+    private readonly Dictionary<string, ActivityJob> _pageJobs = [];
+    private DispatcherTimer? _activityTimer;
+
+    /// <summary>Một việc của trang: tên, dòng số liệu, phần trăm và cách dừng. Trang tự lo tiến độ của mình, ở đây chỉ đọc lại.</summary>
+    private sealed record PageWork(string Key, AppPage Page, bool IsRunning, Func<string> Name, Func<string> Detail, Func<double?> Percent, Action? Stop)
+    {
+        /// <summary>Game của việc và động từ đứng trước phần trăm, cho thanh thu nhỏ.</summary>
+        public Func<(string Name, Avalonia.Media.IImage? Cover, bool IsPs4)>? Game { get; init; }
+
+        public string Verb { get; init; } = string.Empty;
+
+        /// <summary>Đang sửa thẳng dữ liệu của người dùng (game đã đóng, save): đã báo dừng thì phải đợi nó dừng hẳn, đóng ứng dụng giữa chừng là để lại dữ liệu hỏng.</summary>
+        public bool MustFinish { get; init; }
+    }
+
+    private IEnumerable<PageWork> PageWorks()
+    {
+        yield return new("install", AppPage.Install, Install.IsInstalling, () => Loc.F("Activity.Install", Install.Featured?.Title ?? string.Empty), () => Words.Join(PercentOf(Install.TotalPercent), Install.FlowText), () => Install.TotalPercent,
+            () => Install.StopCommand.Execute(null)) { Verb = "Activity.Verb.Install", Game = () => (Install.Featured?.Title ?? string.Empty, Install.Featured?.Icon, Install.Featured?.IsPs4 == true) };
+        yield return new("build", _buildPage ?? AppPage.Ps5Build, IsBuilding, () => Loc.F("Activity.Build", Title.Length > 0 ? Title : "PKG"), () => BuildMetrics, () => OverallPercent, () => CancelCommand.Execute(null)) { Verb = "Activity.Verb.Build", Game = () => (Title, IconImage, false) };
+        yield return new("extract", AppPage.Ps5Extract, Extraction.IsExtracting, () => Loc.F("Activity.Extract", Extraction.MetaTitle), () => Extraction.MetricsText, () => Extraction.ProgressPercent, () => Extraction.CancelWorkCommand.Execute(null)) { Verb = "Activity.Verb.Extract", Game = () => (Extraction.MetaTitle, Extraction.IconImage, false) };
+        yield return new("dlc", AppPage.Ps5Build, DlcJob.IsBusy, () => Loc.F("Activity.Build", MetaTitle + " DLC"), () => DlcJob.MetricsText, () => DlcJob.Percent, () => DlcJob.StopCommand.Execute(null)) { Verb = "Activity.Verb.Build", Game = () => (MetaTitle, IconImage, false) };
+        yield return new("queue", AppPage.Ps5Queue, Queue.IsRunning, () => Loc.T("Nav.Ps5Queue"), () => Queue.HeadlineText, () => Queue.OverallPercent, () => Queue.CancelAllCommand.Execute(null));
+        yield return new("ps4", Ps4PageOf(Ps4.BusyMode ?? Ps4.Mode), Ps4.IsBusy, () => "PS4: " + Ps4.PhaseText, () => Ps4.MetricsText, () => Ps4.Percent, () => Ps4.StopCommand.Execute(null));
+        yield return new("zstd", ZstdPageOf(Zstd.JobMode), Zstd.IsBusy, () => "ZSTD", () => Zstd.MetricsText, () => Zstd.Percent, () => Zstd.StopCommand.Execute(null)) { MustFinish = Zstd.ChangesGame };
+        yield return new("saves", AppPage.Saves, Saves.IsBusy, () => Saves.BusyText, () => PercentOf(Saves.Percent), () => Saves.Percent, () => Saves.StopCommand.Execute(null)) { MustFinish = true };
+        yield return new("backup", AppPage.Backup, Backup.IsBusy, () => Backup.BusyText, () => PercentOf(Backup.Percent), () => Backup.Percent, () => Backup.StopCommand.Execute(null)) { MustFinish = true };
+        yield return new("resign", AppPage.SaveResign, Save.IsBusy, () => Loc.T("Save.Start"), () => Save.DetailText, () => Save.Percent, () => Save.StopCommand.Execute(null)) { MustFinish = true };
+        yield return new("ftp", AppPage.Files, Ftp.IsBusy, () => Ftp.TransferText, () => PercentOf(Ftp.TotalPercent), () => Ftp.TotalPercent, () => Ftp.StopTransfersCommand.Execute(null));
+        yield return new("games", AppPage.Games, RemotePkg.IsBusy, () => Loc.F("Activity.Extract", RemotePkg.SelectedGame?.Title ?? string.Empty), () => PercentOf(RemotePkg.Progress), () => RemotePkg.Progress > 0 ? RemotePkg.Progress : null, () => RemotePkg.CancelCommand.Execute(null));
+    }
+
+    /// <summary>Mọi việc đang chạy hoặc đang chờ, kể cả việc với tệp trên PS5, để hỏi trước khi đóng.</summary>
+    private List<DialogRow> RunningWork() => WorkRows(_ => true);
+
+    private List<DialogRow> WorkRows(Func<AppPage, bool> where)
+    {
+        SyncActivity();
+        var rows = Activity.Jobs.Where(job => job.IsActive && where(job.Page)).Select(job => new DialogRow(job.Name, job.Detail)).ToList();
+        // Thao tác ngắn với PS5 (thêm người dùng, gửi payload, xoá game…) không lên dải hoạt động nhưng cắt ngang thì vẫn hỏng việc.
+        (AppPage Page, Ps5PageViewModel Model)[] pages = [(AppPage.Games, Games), (AppPage.Files, Files), (AppPage.Storage, Storage), (AppPage.Cheats, Cheats), (AppPage.Payloads, Payloads), (AppPage.Accounts, Accounts)];
+        rows.AddRange(pages.Where(page => page.Model.IsBusy && where(page.Page)).Select(page => new DialogRow(page.Model.BusyText.Length > 0 ? page.Model.BusyText : NavItems.First(item => item.Contains(page.Page)).TitleOf(page.Page), string.Empty)));
+        return rows;
+    }
+
+    /// <summary>Đang có việc dùng PS5 hiện tại: chưa đổi máy, khởi động lại hay tắt máy được. Trả về câu giải thích, hoặc null khi rảnh.</summary>
+    private string? ConsoleWork()
+    {
+        var rows = WorkRows(page => page is AppPage.Install or AppPage.Files or AppPage.Games or AppPage.Saves or AppPage.SaveResign or AppPage.Backup or AppPage.Cheats or AppPage.Payloads or AppPage.Storage or AppPage.Accounts);
+        return rows.Count == 0 ? null : Loc.F("Console.BusyWith", rows[0].Title);
+    }
+
+    /// <summary>Đóng ứng dụng: báo dừng cho mọi việc rồi đợi tối đa vài giây để chúng dọn tệp dở dang, sau đó mới tắt máy chủ gửi gói.</summary>
+    private async Task StopEverythingAsync()
+    {
+        // Lượt cài dừng trước và không hỏi lại: người dùng vừa trả lời "Dừng và đóng" rồi.
+        Install.StopNow();
+        foreach (var work in PageWorks().Where(work => work.IsRunning))
+        {
+            work.Stop?.Invoke();
+        }
+
+        Files.Shutdown();
+        Extraction.Shutdown();
+        Queue.Shutdown();
+        RemotePkg.Shutdown();
+        // Việc thường: vài giây để dọn tệp dở dang. Việc đang sửa dữ liệu của người dùng thì đợi tới khi xong đoạn không cắt được (hai phút là quá đủ, trừ khi ổ đĩa hay máy PS5 đã chết).
+        var now = DateTime.UtcNow;
+        var (until, patience) = (now.AddSeconds(4), now.AddMinutes(2));
+        while (PageWorks().Any(work => work.IsRunning && (DateTime.UtcNow < until || (work.MustFinish && DateTime.UtcNow < patience))) || (Files.HasJobs && DateTime.UtcNow < until))
+        {
+            await Task.Delay(50);
+        }
+
+        try
+        {
+            await Install.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(4));
+        }
+        catch (Exception ex)
+        {
+            // Đang đóng: máy chủ không dừng kịp thì tiến trình kết thúc sẽ đóng nó.
+            DebugLog.Write("Shutdown: " + ex.GetType().Name);
+        }
+
+        Browser.Shutdown();
+    }
+
+    private static string PercentOf(double value) => value > 0 ? value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%" : string.Empty;
+
+    private static AppPage Ps4PageOf(Ps4Mode mode) => mode switch { Ps4Mode.Extract => AppPage.Ps4Extract, Ps4Mode.Merge => AppPage.Ps4Merge, Ps4Mode.Patch => AppPage.Ps4Patch, Ps4Mode.Dlc => AppPage.Ps4Dlc, _ => AppPage.Ps4Base };
+
+    /// <summary>Thêm / bớt việc của các trang và đọc lại số liệu nửa giây một lần, chỉ trong lúc có việc chạy.</summary>
+    private void SyncActivity()
+    {
+        var running = false;
+        foreach (var work in PageWorks())
+        {
+            if (!work.IsRunning)
+            {
+                if (_pageJobs.Remove(work.Key, out var finished))
+                {
+                    Activity.Jobs.Remove(finished);
+                }
+
+                continue;
+            }
+
+            running = true;
+            if (!_pageJobs.TryGetValue(work.Key, out var job))
+            {
+                job = _pageJobs[work.Key] = new ActivityJob(work.Page, work.Name(), work.Stop);
+                Activity.Add(job);
+            }
+
+            job.Name = work.Name();
+            job.Detail = work.Detail();
+            job.Percent = work.Percent();
+            job.Verb = work.Verb.Length > 0 ? Loc.T(work.Verb) : string.Empty;
+            if (work.Game?.Invoke() is { Name.Length: > 0 } game)
+            {
+                job.Game = game.Name;
+                job.Cover = game.Cover;
+                job.Platform = game.IsPs4 ? "PS4" : "PS5";
+            }
+            else
+            {
+                job.Platform = work.Page is AppPage.Ps4Base or AppPage.Ps4Patch or AppPage.Ps4Dlc or AppPage.Ps4Merge or AppPage.Ps4Extract ? "PS4" : "PS5";
+            }
+        }
+
+        Activity.RefreshLead();
+        if (running)
+        {
+            _activityTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => SyncActivity());
+            _activityTimer.Start();
+        }
+        else
+        {
+            _activityTimer?.Stop();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenJob(ActivityJob? job)
+    {
+        if (job != null)
+        {
+            CurrentPage = job.Page;
+        }
+    }
+
+    /// <summary>Bấm thanh thu nhỏ: một việc thì mở trang của nó, nhiều việc thì mở danh sách.</summary>
+    [RelayCommand]
+    private void OpenLead()
+    {
+        if (Activity.HasMany)
+        {
+            ShowActivity?.Invoke();
+        }
+        else
+        {
+            OpenJob(Activity.Lead);
+        }
+    }
+
+    /// <summary>Cửa sổ mở danh sách việc trên thanh thu nhỏ.</summary>
+    public Action? ShowActivity { get; set; }
+
+    /// <summary>Tấm nhật ký của một việc; cửa sổ gắn vào.</summary>
+    public Action<ActivityJob>? ShowActivityLog { get; set; }
+
+    /// <summary>Trang đóng gói có nhật ký ngay trên trang nên mở trang đó; việc với tệp và lượt cài thì mở tấm nhật ký.</summary>
+    [RelayCommand]
+    private void OpenActivityLog(ActivityJob? job)
+    {
+        job ??= Activity.Lead;
+        if (job is { Page: AppPage.Files or AppPage.Install or AppPage.Backup or AppPage.Saves or AppPage.Games })
+        {
+            ShowActivityLog?.Invoke(job);
+        }
+        else
+        {
+            OpenJob(job);
+        }
+    }
+
+    [RelayCommand]
+    private Task ShowProblemsAsync(ActivityJob? job) => job is { HasProblems: true } ? _dialogs.ShowListAsync(job.Name, job.Problems) : Task.CompletedTask;
+
+    // ───────── Thông báo chung của cửa sổ ─────────
+
+    /// <summary>Lỗi bất ngờ hoặc tin không thuộc trang nào: hiện ở đầu vùng trang tới khi đóng.</summary>
+    [ObservableProperty] private string _shellNotice = string.Empty;
+
+    [RelayCommand]
+    private void CloseShellNotice() => ShellNotice = string.Empty;
+
+    private void RefreshShellTexts()
+    {
+        foreach (var zone in Zones)
+        {
+            zone.RefreshTexts();
+        }
+
+        if (RedirectOf(CurrentPage) is { } redirect)
+        {
+            CurrentPage = redirect;
+        }
+
+        ApplyPageSelection();
     }
 }

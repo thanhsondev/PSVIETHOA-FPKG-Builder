@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.PackageFilesView"
+             x:DataType="vm:RemotePkgViewModel">
+    <!-- Tệp bên trong gói của một game đang nằm trên PS5: đọc qua mạng, chọn rồi trích về máy tính -->
+    <c:PageScroll>
+        <c:PageScroll.Header>
+            <c:PageHeader Title="{Binding SelectedGame?.Title}" />
+        </c:PageScroll.Header>
+        <Grid ColumnDefinitions="*,26,330">
+            <c:Group Header="{l:T Remote.FilesIn}" Note="{Binding FileSummary}" Margin="0">
+                <Grid RowDefinitions="Auto,560">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="10">
+                        <Border Classes="field">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <PathIcon Data="{StaticResource IconSearch}" />
+                                <TextBox Grid.Column="1" Name="FileFilterBox" Text="{Binding FileFilter, Mode=TwoWay}" Watermark="{l:T Remote.Filter}" IsEnabled="{Binding HasReader}" />
+                            </Grid>
+                        </Border>
+                        <Button Grid.Column="1" Classes="round" Width="44" Height="44" IsEnabled="{Binding HasReader}" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}">
+                            <PathIcon Data="{StaticResource IconMore}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{l:T Remote.CheckFiltered}" Command="{Binding CheckFilteredCommand}" />
+                                    <MenuItem Header="{l:T Remote.UncheckAll}" Command="{Binding UncheckAllCommand}" />
+                                    <MenuItem Header="{Binding SortText}" Command="{Binding ToggleSortCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                    <Panel Grid.Row="1" Margin="6,0,6,6">
+                        <!-- Không mở được gói: nói lý do ngay giữa chỗ trống -->
+                        <c:EmptyState IsVisible="{Binding !HasVisibleFiles}" Icon="{StaticResource IconFile}" Classes.blind="{Binding !HasReader}">
+                            <c:EmptyState.Styles>
+                                <Style Selector="c|EmptyState" x:DataType="vm:RemotePkgViewModel"><Setter Property="Text" Value="{Binding FilesEmptyText}" /></Style>
+                                <Style Selector="c|EmptyState.blind" x:DataType="vm:RemotePkgViewModel"><Setter Property="Title" Value="{Binding FilesEmptyText}" /><Setter Property="Text" Value="{Binding StatusText}" /></Style>
+                            </c:EmptyState.Styles>
+                        </c:EmptyState>
+                        <ProgressBar Classes="thin" IsIndeterminate="{Binding IsIndeterminate}" IsVisible="{Binding IsIndeterminate}" VerticalAlignment="Top" Margin="12,0" />
+                        <ListBox Name="FileList" Classes="quiet" ItemsSource="{Binding VisibleFiles}" SelectionMode="Multiple" IsVisible="{Binding HasVisibleFiles}" IsHitTestVisible="{Binding IsIdle}" Opacity="{Binding ListOpacity}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RemoteFileRow">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <CheckBox Classes="round" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,12,0">
+                                            <TextBlock Classes="m" Text="{Binding Name}" />
+                                            <TextBlock Classes="s" Text="{Binding Dir}" TextTrimming="PrefixCharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Classes="s" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Panel>
+                </Grid>
+            </c:Group>
+
+            <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top">
+                <TextBlock Classes="lab" Text="{l:T Common.Result}" />
+                <c:JobCard Cover="{Binding Cover}" Title="{Binding SelectedGame?.Title}" IsRunning="{Binding IsBusy}" Percent="{Binding Progress}" Line="{Binding StatusText}" StopCommand="{Binding CancelCommand}"
+                           StartText="{l:T Remote.Extract}" StartCommand="{Binding ExtractCommand}" Classes.ready="{Binding HasReader}">
+                    <c:JobCard.Styles>
+                        <Style Selector="c|JobCard.ready" x:DataType="vm:RemotePkgViewModel"><Setter Property="Caption" Value="{Binding StatusText}" /></Style>
+                    </c:JobCard.Styles>
+                    <Button HorizontalAlignment="Stretch" Margin="0,8,0,0" Content="{l:T Remote.OpenOutput}" Command="{Binding OpenOutputCommand}" />
+                </c:JobCard>
+                <c:Group Header="{l:T Common.SaveTo}" Margin="0,22,0,0">
+                    <c:RowStack>
+                        <c:Row Header="{l:T Extract.OutputAuto}"><ToggleSwitch IsChecked="{Binding AutoFolder, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{l:T Extract.OutputAuto}" /></c:Row>
+                        <c:Row Header="{l:T Common.PickFolder}" Value="{Binding OutputFolder}" Command="{Binding BrowseOutputCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding OutputPlanText}" />
+                        <ItemsControl ItemsSource="{Binding Drives}" IsEnabled="{Binding IsIdle}" Margin="16,12">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DriveChoice">
+                                    <Button Classes="small choice" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" Command="{Binding $parent[UserControl].((vm:RemotePkgViewModel)DataContext).PickDriveCommand}" CommandParameter="{Binding}">
+                                        <StackPanel Classes="btn"><TextBlock Text="{Binding Letter}" /><TextBlock Classes="s" Text="{Binding Free}" /></StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:RowStack>
+                </c:Group>
+            </StackPanel>
+        </Grid>
+    </c:PageScroll>
+</UserControl>

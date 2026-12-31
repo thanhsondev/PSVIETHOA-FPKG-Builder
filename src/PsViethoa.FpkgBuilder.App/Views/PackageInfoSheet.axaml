@@ -1,0 +1,17 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:conv="using:PsViethoa.FpkgBuilder.App.Converters"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.PackageInfoSheet"
+             x:DataType="vm:ExtractionViewModel" Width="860" Title="{l:T Extract.InfoTitle}">
+    <!-- Mọi thông tin đọc được từ gói -->
+    <StackPanel>
+        <c:Group Header="{Binding PackageName}"><ItemsControl ItemsSource="{Binding GeneralRows}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:KeyValueRow"><Grid ColumnDefinitions="190,*" Margin="20,7"><SelectableTextBlock Classes="s wrap" Text="{Binding Key}" Margin="0,0,12,0" /><SelectableTextBlock Grid.Column="1" Classes="wrap" FontSize="13" Text="{Binding Value}" /></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></c:Group>
+        <c:Group Header="param.json" IsVisible="{Binding HasParams}" Margin="0"><ItemsControl ItemsSource="{Binding ParamRows}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:KeyValueRow"><Grid ColumnDefinitions="260,*" Margin="20,7"><SelectableTextBlock Classes="s mono wrap" Text="{Binding Key}" Margin="0,0,12,0" /><SelectableTextBlock Grid.Column="1" Classes="wrap mono" FontSize="13" Text="{Binding Value}" /></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></c:Group>
+        <TextBlock Classes="s red wrap" Text="{Binding ParamError}" IsVisible="{Binding HasParamError}" Margin="6,0" />
+    </StackPanel>
+</c:SheetBody>

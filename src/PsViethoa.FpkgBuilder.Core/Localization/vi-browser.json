@@ -1,0 +1,13 @@
+{
+  "BrowserBridge.ExtractFailed": "Không thể ghi tiện ích trình duyệt. Hãy kiểm tra quyền truy cập thư mục dữ liệu ứng dụng.",
+  "BrowserBridge.Chromium": "Mở {0}, bật Chế độ dành cho nhà phát triển, chọn Tải tiện ích đã giải nén rồi chọn thư mục {1}. Mở tiện ích và chọn Kết nối.",
+  "BrowserBridge.Firefox": "Mở about:debugging#/runtime/this-firefox, chọn Tải tiện ích tạm thời rồi chọn manifest.json trong thư mục {0}. Mở tiện ích và chọn Kết nối. Cần tải lại tiện ích sau mỗi lần khởi động Firefox.",
+  "BrowserBridge.Safari": "Safari không thể tải tiện ích này. Bạn có thể dán liên kết vào trang Cài game.",
+  "BrowserBridge.Title": "Trình duyệt vừa thấy một gói",
+  "BrowserBridge.ChooseAction": "Cài luôn lên PS5?",
+  "BrowserBridge.Install": "Cài lên PS5",
+  "BrowserBridge.Keep": "Để vào danh sách",
+  "BrowserBridge.Download": "Tải bằng trình duyệt",
+  "BrowserBridge.NotPkg": "Tệp này không phải gói PS4 hay PS5.",
+  "BrowserBridge.GivenBack": "Trình duyệt tải tệp này như thường."
+}

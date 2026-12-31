@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · PS5에 설치"
+  },
+  "description": {
+    "message": "패키지 링크를 이 컴퓨터의 PSVIETHOA 설치 목록으로 보냅니다."
+  },
+  "menu": {
+    "message": "PSVIETHOA로 PS5에 설치"
+  },
+  "connected": {
+    "message": "연결됨"
+  },
+  "offline": {
+    "message": "연결 안 됨"
+  },
+  "connect": {
+    "message": "연결"
+  },
+  "pairing": {
+    "message": "앱에서 연결을 허용하세요…"
+  },
+  "denied": {
+    "message": "앱이 연결을 거부했습니다."
+  },
+  "failed": {
+    "message": "PSVIETHOA를 열고 브라우저 링크 받기를 켜세요."
+  },
+  "enabled": {
+    "message": "패키지 다운로드 가져오기"
+  },
+  "site": {
+    "message": "이 사이트에서 가져오기"
+  },
+  "login": {
+    "message": "이 사이트의 로그인 사용"
+  },
+  "loginHelp": {
+    "message": "로그인이 필요할 때 이 컴퓨터의 앱이 다운로드 링크의 쿠키를 사용하도록 허용합니다."
+  },
+  "permissionDenied": {
+    "message": "권한이 없습니다. 공개 링크는 계속 보낼 수 있습니다."
+  },
+  "links": {
+    "message": "이 페이지의 링크"
+  },
+  "empty": {
+    "message": "패키지 링크가 없습니다."
+  },
+  "restricted": {
+    "message": "이 페이지의 링크를 읽을 수 없습니다."
+  },
+  "send": {
+    "message": "보내기"
+  },
+  "sending": {
+    "message": "보내는 중…"
+  },
+  "sent": {
+    "message": "추가됨"
+  },
+  "opened": {
+    "message": "앱 열기를 요청함"
+  },
+  "retry": {
+    "message": "다시 시도"
+  },
+  "review": {
+    "message": "설치하기 전에 앱에서 목록을 확인하세요."
+  },
+  "pasteLabel": {
+    "message": "PKG 링크 붙여넣기"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "웹 링크가 아닙니다."
+  },
+  "pageLink": {
+    "message": "다운로드 페이지입니다. 열어서 다운로드 버튼을 누르면 확장 프로그램이 파일을 가져옵니다."
+  },
+  "openPage": {
+    "message": "페이지 열기"
+  },
+  "handed": {
+    "message": "앱으로 보냈습니다."
+  }
+}

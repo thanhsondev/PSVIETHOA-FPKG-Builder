@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.WithoutPs5"
+             x:DataType="vm:MainViewModel">
+    <!-- Những việc của nhóm Máy PS5 không cần PS5 -->
+    <WrapPanel ItemSpacing="14" LineSpacing="2" HorizontalAlignment="Center">
+        <TextBlock Classes="s" Text="{l:T Connect.Without}" VerticalAlignment="Center" />
+        <Button Classes="link" Content="{l:T Connect.Without.Resign}" Command="{Binding OpenSaveResignCommand}" />
+        <Button Classes="link" Content="{l:T Files.Other}" Command="{Binding OpenOtherServerCommand}" />
+    </WrapPanel>
+</UserControl>

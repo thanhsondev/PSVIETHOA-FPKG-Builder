@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ModeGrid"
+             x:DataType="files:ModeEditor">
+    <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="h3" Text="{l:T Files.Permissions}" />
+            <TextBlock Grid.Column="1" Classes="ink2 num" Text="{Binding Octal}" VerticalAlignment="Center" />
+        </Grid>
+        <Grid ColumnDefinitions="118,*,*,*" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Classes="s" Text="{l:T Files.Mode.Owner}" VerticalAlignment="Center" />
+            <CheckBox Grid.Column="1" IsChecked="{Binding OwnerRead, Mode=TwoWay}" Content="{l:T Files.Mode.Read}" />
+            <CheckBox Grid.Column="2" IsChecked="{Binding OwnerWrite, Mode=TwoWay}" Content="{l:T Files.Mode.Write}" />
+            <CheckBox Grid.Column="3" IsChecked="{Binding OwnerRun, Mode=TwoWay}" Content="{l:T Files.Mode.Run}" />
+            <TextBlock Grid.Row="1" Classes="s" Text="{l:T Files.Mode.Group}" VerticalAlignment="Center" />
+            <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding GroupRead, Mode=TwoWay}" Content="{l:T Files.Mode.Read}" />
+            <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding GroupWrite, Mode=TwoWay}" Content="{l:T Files.Mode.Write}" />
+            <CheckBox Grid.Row="1" Grid.Column="3" IsChecked="{Binding GroupRun, Mode=TwoWay}" Content="{l:T Files.Mode.Run}" />
+            <TextBlock Grid.Row="2" Classes="s" Text="{l:T Files.Mode.Other}" VerticalAlignment="Center" />
+            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding OtherRead, Mode=TwoWay}" Content="{l:T Files.Mode.Read}" />
+            <CheckBox Grid.Row="2" Grid.Column="2" IsChecked="{Binding OtherWrite, Mode=TwoWay}" Content="{l:T Files.Mode.Write}" />
+            <CheckBox Grid.Row="2" Grid.Column="3" IsChecked="{Binding OtherRun, Mode=TwoWay}" Content="{l:T Files.Mode.Run}" />
+        </Grid>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,132 @@
+# Helper control protocol (version 1)
+
+The helper listens on TCP **9145**. One connection carries one command. The app side is `Core/Ps5/HelperClient.cs`.
+
+**Request:** one line ending in `\n`. Fields are separated by TAB. In every field, `%` and bytes below 0x20 are percent-encoded; everything else is plain UTF-8.
+
+**Reply:** the first line starts with `OK` or `ERR`, followed by TAB-separated `key=value` pairs (values encoded the same way). Lists add one line per record; its first field is the record type. The helper closes the connection after the reply.
+
+`ERR` carries `error=<short code>` and `detail=<text for the log>`, plus `code=<8 hex>` when Sony's own error code is known.
+
+| Command | Reply |
+|---|---|
+| `HELLO` | `version`, `build` (8 hex digits), `protocol`, `pid`, `fw`, `ftp` (port), `page` (9144), `install` = `starting` / `ready` / `failed`, `installing` |
+| `INFO` | `fw`, `model`, `uptime` (s), `cpu_temp`, `soc_temp`, `fan` (%), `fan_target` and `fan_default` (°C), `running` (title id), `running_name`, `running_for` (s when known), `installing`. A sensor the firmware does not offer is left out. |
+| `VOLUMES` | `VOLUME`: `path`, `kind` = `internal` / `m2` / `extended` / `usb`, `device`, `fs`, `total`, `free` |
+| `PROCESSES` | `PROCESS`: `pid`, `name`, `title`, `memory`, `self` |
+| `DU <path>` | `bytes`, `files`, `dirs`, `partial` (stopped after 20 s) |
+| `REACH <port>` | `OK` when the console can connect back to the computer that asks, on that port. Errors: `timeout`, `unreachable` |
+| `INSTALL <url> <name> <icon url> <wait s>` | `OK` once Sony's installer accepted the package; the console then downloads it by itself with HTTP Range requests. The URL's host must be the address of the computer that sends the command, and its file name the content id. The command waits (at most 30 s) while the console has not finished the last install of this title, or is just writing one of another title: an update that comes too early makes the console give up the install of the base game, which then neither starts nor takes an update (`80B21141`) until it is removed. URL and name: at most 127 bytes. |
+| `LOCAL_INSTALL <package on the console> <name> keep\|delete` | `id`, `resumed` = 1 when this package is already being installed (the running one's id). The helper serves that one file to Sony's installer on a port of 127.0.0.1 and follows the installation itself, so the computer may leave. `delete` removes the package after the console shows it installed. Up to 4 at once. Errors: `pkg_invalid`, `pkg_kept` (a file Sony keeps for an installed title), `pkg_busy`, `game_folder` (the title runs from a folder), `missing` |
+| `LOCAL_STATUS [id]` | `INSTALL`, newest first: `id`, `path`, `name`, `content_id`, `state` = `handing` / `copying` / `finishing` / `done` / `failed`, `bytes` (different bytes read so far), `total`, `idle_ms` (since the installer last asked), `verified`, `deleted`; when failed `error`, `detail`, `code`. `pkg_gone`: the drive was unplugged, or the file was deleted or changed. `pkg_dropped`: someone removed the download on the console. `sony` with `code`: the console gave up, also in the middle of the copy or after it. The last 8 are kept until the helper stops. |
+| `LOCAL_CANCEL <id>` | Stops serving; the installation fails with `pkg_cancelled`. `no_install` when it is not running. |
+| `TITLES` | `TITLE`: `id`, `name`, `version`, `origin` = `package` / `folder` / `image` (added by `GAME_ADD`) / `tool` (by ShadowMount+ or another tool) / `web` (a tile of a homebrew tool that opens a web page, no game) / `none` (on the console's list, but its files are not there, for example on an unplugged drive), `path`, `size` (package and update) |
+| `GAME_CHECK <folder or image>` | Changes nothing. `path` (links resolved), `source` = `folder` / `image`, `id`, `name`, `version`, `required` (firmware), `fw`; when another mount tool is on the console `tool`, `tool_running`, `tool_watches` (this path is in a folder it watches), `tool_folders` (separated by `\|`). Then `PROBLEM`: `code`, `blocks` (0 = only good to know, such as `game_firmware`, `game_drm`, `game_mode`, `game_usb`), `detail`. An `.exfat` image is read without mounting it. |
+| `GAME_PLACE <path>` | Changes nothing; the path need not exist yet. Which other mount tool would put a game at this path on the home screen: `tool`, `tool_running`, `tool_watches`, `tool_folders` as in `GAME_CHECK`. No `tool` = there is none, `GAME_ADD` can do it. Ask before copying a game: while such a tool runs `GAME_ADD` is refused (`game_tool`), and a game in a folder it watches is put on the home screen by the tool. |
+| `GAME_ADD <folder or image>` | Puts the game on the home screen and connects the folder: `id`, `name`, `version`, `path`, `source`, `state`, `running`. On any error the console is as it was; the first blocking `code` of `GAME_CHECK` is the error. Others: `game_stage`, `game_connect`, `game_register`, `image_refused`, `game_busy`. |
+| `GAME_CONNECT <title id>` | Connects it again and repairs what is missing; reply as `GAME_ADD`. Errors: `not_installed` (not added here), `game_missing`, `game_tool`, `game_installed` |
+| `GAME_REMOVE <title id>` | `gone`. The game's folder is never touched. Errors: `running`, `game_in_use` (nothing is ever unmounted by force), `game_unregister`, `game_listed` |
+| `GAMES` | `GAME`: fields of `GAME_ADD`, for what this helper added. `state` = `ready` / `disconnected` / `missing` (the folder is not there) / `tool` (left to `tool`) |
+| `TITLE <title id> [add-on label]` | `name`, `version`, and for each of `base`, `patch`, `addon` that is installed: `<kind>` (bytes), `<kind>_id` (content id), `<kind>_path`. For a title that runs from a folder or image: `folder` (its path) and `folder_held` (1 = added here or connected now; a base package or update must not be installed over it). `task`, `task_closed`, `task_error`: the newest entry for it in the console's own download list; `task_closed` = 1 once the console has finished with that install, about a second after the package file is complete; `task_error` is Sony's code. They are missing when the console has no such list. A PS5 update leaves no `patch`: the console merges it into the base package, only `version` changes |
+| `LAUNCH <title id>` / `CLOSE` | `app_id` / `was_running`, `title` |
+| `UNINSTALL app\|patch\|addon <title id> [label]` | `gone` = 1 when the folder disappeared within 20 s. `app` on a title added by `GAME_ADD` does what `GAME_REMOVE` does; `game_tool` when another tool has a folder connected to it, because the installer would delete through that connection. |
+| `USERS` | `USER`: `uid` (8 hex), `name`, `account` (16 hex, zero = none; `account_error` instead when it could not be read), `front` |
+| `ACCOUNT <uid> <16 hex\|auto>` | `account` |
+| `SAVES [uid]` | `SAVE`: `uid`, `kind` = `ps5` / `ps4`, `title`, `name`, `path` (folder), `size`, `mtime`, `count`, `parts` (names without `sdimg_`, separated by `\|`), `label` (the title the saves carry, for a game that is no longer installed), `icon` (path of a picture of one of its saves) |
+| `SAVE_OPEN <image> ro\|rw` | `open`, `image`, `mount`, `kind`, `read_only`. One save at a time. The helper mounts a copy; the real save is replaced on close, and only when something changed. `rw` is refused with `running` while the game runs. |
+| `SAVE_CLOSE [discard]` | `was_open`, `written`. Refused with `running` while the save's game runs; `discard` drops the edits instead. |
+| `SAVE_STATUS` | same as `SAVE_OPEN`; `open=0` with `pending=1` when edits could not be written back yet: `SAVE_CLOSE` tries again. `save_busy` while a save is being opened or written. |
+| `SAVE_OWNER info <image>` | `source`, `title`, `dir`, `main_title`, `sub_title`, `account`, `user` |
+| `SAVE_OWNER set <image> [account] [uid]` | as `info`, plus `mark`, `database` = `added` / `updated` / `none`. Gives the save (PS5 or PS4) to the user in whose folder it lies and adds it to the console's list; an image in the inbox needs both arguments, and a PS4 image its `<name>.bin` beside it. All or nothing: on any error the save is as it was (`put_back_failed` names the copy when that was impossible). Errors: `wrong_user`, `name_mismatch`, `running`, `block_failed`. |
+| `SAVE_OWNER forget <image>` | `rows` |
+| `SAVE_PUT <inbox image> <save image> <bytes> [<inbox key> <save key> <bytes>]` | Puts an uploaded save image into a user's folder in one step. A PS4 image comes with its `.bin` key and both are replaced together. Refused: `cut_upload` (the upload is shorter than `bytes`), `not_a_save`, `key_missing`, `running`, `save_open`. |
+| `JUNK` | `JUNK`: `kind` = `pkg` / `system` / `temp` / `download` / `patch` / `unsaved` (save edits that could not be written back), `path`, `size`, `mtime`, `count`, `title`, `name` |
+| `JUNK_DELETE <kind> <path>` | `files`, `bytes`, `failed`. The path is checked again by the same rules. |
+| `LIST <folder>` | `ENTRY`: `name`, `type` = `dir` / `file` / `link` / `other`, `size`, `mtime`, `mode` (decimal 0..07777), and for links `target`, `link_dir` (0/1). Uses `lstat`; streamed so 20,000+ entries work with constant memory. |
+| `STAT <path>` | `path`, `name`, `type`, `size`, `mtime`, `mode`, `dev`, and for links `target`, `link_dir`. Error `missing` when absent. |
+| `MKDIR <path> [parents]` | Creates a folder (`parents` creates missing ancestors and succeeds if the folder already exists). |
+| `RENAME <from> <to>` | Same drive only (`cross_device` across mounts). Never overwrites (`exists`), except case-only rename of the same inode on exFAT. |
+| `CHMOD <path> <octal>` | Changes Unix permissions (0000..7777). Skips symlinks; exFAT unsupported errors are ignored. |
+| `FS_STAT <path>` | `total`, `free`, `dev`, `fs`, `exfat` (0/1) for the filesystem holding `<path>` (or its nearest existing ancestor). |
+| `EXISTING <folder> <count>` | Client sends `<count>` lines of percent-encoded names after the command line; replies `NAME` lines (`name`) for entries that exist in `<folder>`. |
+| `JOB_NEW <kind> [args...]` | Allocates a staged background job (`copy <dest> <skip\|replace\|keep>`, `move <dest> <skip\|replace\|keep>`, `delete`, `chmod <octal> <0\|1>`). Reply: `id`. |
+| `JOB_ADD <id> <path>...` | Appends 1..6 paths to a staged job. Reply: `count`. |
+| `JOB_PATHS <id> <count>` | Streaming path feed: client sends `<count>` percent-encoded path lines after the command line (supports 2,000+ items in one connection). Reply: `count`. |
+| `JOB_GO <id>` | Starts a staged job in its own 512 KiB worker thread (at most 4 active jobs at once; `too_many_jobs` otherwise). |
+| `JOB_START <kind> ...` | One-shot start for `find <root\|*> <pattern>`, `hash <path>`, `delete <path>...`, `chmod <path> <octal> <0\|1>`, `copy\|move <src> <dest> <skip\|replace\|keep>`. Reply: `id`. |
+| `JOB_STATUS <id> [fail_offset]` | `id`, `kind`, `state` = `staged` / `scanning` / `running` / `done` / `cancelled` / `failed`, `bytes`, `total_bytes`, `files`, `total_files`, `skipped`, `failed`, `failed_stored`, `current`, optional `error`/`detail`, `need`/`free`/`missing` (`no_space`), `crc32`/`sha256` (`hash`), `results`/`truncated` (`find`), plus up to 200 `FAIL` lines (`path`, `error`, `detail`). |
+| `JOB_CANCEL <id>` | Signals cancellation (`state`). Cancelled copies unlink their temporary file immediately. |
+| `JOB_RESULTS <id> <offset> [limit]` | Paged results for a `find` job (usable while still running): `state`, `total`, `next`, `more`, `truncated`, plus `ENTRY` lines (with `path`). |
+| `JOB_DROP <id>` | Cancels (if running) and releases a job slot early. |
+| `PUT <path> <size> <mtime> <octal> <replace\|skip\|keep>` | Raw control-port upload with 4 MiB `SO_RCVBUF`, dual-thread 8×1 MiB ring buffer, and 32 MiB `fsync`. Partial file `.name.psvh-part.<size>.<mtime>` resumes when `(size, mtime)` matches. Reply line 1: `OK\toffset=<n>\tpath=<resolved>` (or `OK\tskipped=1`); client then sends `size - offset` raw bytes; helper replies `OK\tbytes=<size>\tpath=<resolved>` after atomic rename. |
+| `PUT_CLEAN <path> <size> <mtime>` | Removes a partial upload file on explicit cancellation. |
+| `PUT_BATCH <dest_dir> <replace\|skip\|keep>` | Pipelined multi-file upload in one connection. After `OK\n`, client streams `D\t<rel>\t<octal>\n`, `F\t<rel>\t<size>\t<mtime>\t<octal>\n` + `<size>` raw bytes, ending with `END\n`. Helper replies `OK\tfiles=…\tbytes=…\tskipped=…\tfailed=…` plus `FAIL` lines. |
+| `GET <path> [offset] [max_bytes]` | Raw control-port download with 4 MiB `SO_SNDBUF` and dual-thread 8×1 MiB ring buffer. Reply line 1: `OK\tsize=<n>\tmtime=<t>\tsend=<n>`, followed immediately by `<send>` raw bytes. |
+| `GET_BATCH <count>` | Pipelined multi-file download in one connection. Client sends `<count>` percent-encoded path lines; after `OK\n`, helper streams `F\t<path>\t<size>\t<mtime>\n` + `<size>` raw bytes or `E\t<path>\t<error>\t<detail>\n` per file, ending with `END\n`. |
+| `POWER restart\|rest\|off`, `FAN <45-80\|default>`, `TOAST <text>` | |
+| `CHEATS <lang>` and the `CHEAT_…` commands | See [Cheats](#cheats) |
+| `STOP [force]` | The helper exits, after work in progress has finished. Refused while a package is being handed over or a save is open, unless forced. Port 9145 closes at once; the FTP port closes when the process has really ended. |
+
+Files go through the helper's FTP server on **9146** (ftpsrv, no password). Uploads that belong to a command go to `/data/psviethoa/helper/inbox/` first.
+
+Only one Sony call runs at a time. While a large package is being handed over (it can take minutes), commands that need Sony's libraries answer `ERR error=busy`.
+
+## Cheats
+
+Every command takes the app's language first (`vi` or `en`): the notices on the TV use it. `ERR` codes start with `cheat_`; `detail` then holds the values for the app's sentence, separated by `|`. A cheat is named by its 16 hex digit id, made from its file name and its own name, so adding or removing files never moves a switch to another cheat.
+
+| Command | Reply |
+|---|---|
+| `CHEATS <lang>` | `running` (title), `other` and `other_active` (another cheat tool, below), `code` (firmware 14 and later: 1 = cheats may change program code), `partial`, `wakes` (how often the watcher woke up; it stands still while nothing is on). Rows `TITLE`: `title`, `name`, `version` (installed), `installed`, `running`, `files`, `cheats`, `on`, `auto`, `paused`, `fits`, `versions` (separated by `\|`) |
+| `CHEAT_LIST <lang> <title>` | The fields of `TITLE` and `other`. Rows `FILE`: `file`, `format`, `made_for`, `fits`, `ours`, `cheats`, `author`, `problem`. Rows `CHEAT`: `cheat` (id), `name`, `hint`, `kind` = `toggle` / `button`, `file`, `made_for`, `fits`, `on`, `auto`, `state` = `off` / `waiting` / `applied` / `failed` / `changed`, `reason`, `detail`, `after_ms`, `late` |
+| `CHEAT_SET <lang> <title> <id> on\|off` | One `CHEAT` row. Acts on the running game, for this run only. A button is pressed. |
+| `CHEAT_AUTO <lang> <title> <id> on\|off` | One `CHEAT` row. The cheat comes on each time the game starts. |
+| `CHEAT_OFF <lang>` | `off`: how many cheats were taken out of the running game |
+| `CHEAT_RESUME <lang> <title>` | Lifts the pause of the crash guard |
+| `CHEAT_OPTION <lang> code on\|off` | Firmware 14 and later only |
+| `CHEAT_IMPORT <lang> <inbox file> <original name> [title]` | `title`, `name`, `file`, `cheats`, `made_for`, `fits`, `version`, `replaced`. The file is read first; an inbox copy is always removed. A read-only source on `/mnt/usb*`, `/mnt/ext*` or `/data` is copied and left untouched. |
+| `CHEAT_DELETE <lang> <file>` | Only files in `/data/psviethoa/helper/cheats` |
+
+`fits`: 1 = made for the installed version, 0 = for another version (refused), -1 = unknown (the original bytes in the file decide; a file with `_version_lock` and an XML patch are refused).
+
+**Files.** `.json`, `.shn`, `.mc4` and `.xml` (PS-Game-Patch), named `<title id>_<version>.<ext>`. Read from `/data/psviethoa/helper/cheats`, `/data/etaHEN/cheats`, `/data/GoldHEN/cheats` and `/data/ps5upload/cheats` (the folder itself and its `json`, `shn`, `mc4`, `xml` folders), and XML patches from `/data/GoldHEN/patches/xml`, `/data/cheatrunner/patches/xml_prospero`, `/data/cheatrunner/patches/xml` and `/data/elf-arsenal/patches/xml`. A name found twice counts once, in this order. Other tools' folders are never changed.
+
+**Writing.** Only to the process that runs the title the file is for, checked again before every write, and only inside the game's own modules or memory that belongs to no module. All places of a cheat must hold the original bytes (or the cheat's); then all are written and read back, or none. Switching off puts the original bytes back; code that another active cheat also uses stays.
+
+**While the game runs.** A cheat waits until the game has loaded the code it changes. Applied cheats are read again about every 6 seconds and put right when the game reloaded its code; after 5 times in 2 minutes the helper stops (`keeps_undoing`). With nothing on and nothing set to come on by itself, the watcher sleeps without a timer.
+
+**Crash guard.** A game that closes within 30 seconds of its cheats coming on by themselves, twice in a row, is `paused`; so is a game whose cheats were being applied when the console or the helper died. Nothing comes on by itself for it until `CHEAT_RESUME`.
+
+**Other tools.** `other` is `ps5upload`, `cheatrunner`, `elf-arsenal` or `etahen` when one runs. `other_active` = 1 when ps5upload's engine is on and has cheats on for this title: `CHEAT_SET … on` then answers `cheat_other_engine`.
+
+## Game folders
+
+A game folder needs three things: `sce_sys` staged in `/user/app/<id>` and `/user/appmeta/<id>`, the folder connected (nullfs) to `/system_ex/app/<id>`, and a tile registered by Sony's installer. The connection is lost when the console restarts; the tile stays.
+
+- Before anything is changed, the helper writes a record to `/data/psviethoa/helper/games/<id>`. After a crash or a power cut the next start reads it and undoes what was half done. Titles without a record are never touched.
+- On start, and once a minute, the helper connects its own titles again. It leaves them alone while ShadowMount+, Kraken Mount or HyperHEN runs, when the title is now installed from a package, and when the previous attempt never finished (`/data/psviethoa/helper/games_restoring` exists): then only `GAME_CONNECT` tries again.
+- `.exfat` images are attached read-only through `/dev/lvdctl` at `/mnt/psviethoa/<id>`, from internal storage or an extended drive only.
+
+## HTTP page (9144)
+
+The page listens on port 9144 of every address, so a phone in the same network can open it. `PAGE lan off` rebinds it to `127.0.0.1` only. `GET /` and `GET /text/<code>.json` return gzip content from the built page, `GET /icon/<title id>` returns a saved title icon, and `GET /mark.png` returns the tile mark. POST requests require `X-PSVH: 1`, a matching Host and, when present, a matching `Origin`; `/api` carries one normal command body and `/inbox/<name>` stores at most 4 MiB in the inbox. The page has no CORS headers.
+
+**Uploads** (`POST /upload?op=…`): a file of any size goes up in pieces that are written straight to disk, one request per piece, at most 64 MiB each. Every request names the whole file: `path` (target), `size`, `mtime` (seconds), `id` (the sender, up to 39 characters), all percent-encoded. The reply is one line as on 9145.
+
+| `op` | More | Reply |
+| --- | --- | --- |
+| `where` | | `got` (bytes already on disk, the next piece starts there), `exists` (a file with this name is there). Checks everything that can be refused before a byte is sent |
+| `put` | `at`, `how` = `keep` (default) / `replace`, body = the piece | `got`; with the last byte also `done=1` and `path`. With `keep` a taken name gets a number, a file is never overwritten unasked |
+| `drop` | | Deletes what has arrived so far |
+
+- The unfinished file lies beside the target as `.<name>.psvh-part.<size>.<mtime>` (the same as `PUT` on 9145), so only the same source continues it. It is synced every 32 MiB, then dated and renamed. After a restart of the helper the last 64 MiB are asked for again, because a power cut may have lost them.
+- A piece whose connection breaks keeps what arrived. A newer request of the same `id` ends an older one that hangs. Another `id` gets `upload_busy` until 30 seconds after the last byte.
+- Only below `/data`, `/user/data`, `/mnt/usb<n>` and `/mnt/ext<n>`, also after following links, and never in the helper's own folder. Errors: `bad_path`, `bad_request`, `protected`, `missing` (folder), `is_dir`, `no_space` (`need`, `free`, `missing`), `fat32_limit` (4 GiB or more on FAT32), `wrong_offset` (`got`), `upload_busy`.
+
+**Downloads**: `POST /ticket?path=<file>` gives `ticket` and `size`; `GET /file/<ticket>/<any name>` then sends the file as an attachment, with `Range`. A browser downloads with GET, which cannot carry `X-PSVH`, so the ticket (128 random bits, 30 minutes after its last use) stands for the checked request.
+
+| `PAGE` | `port`, `lan`, `address`, `tile`, `tile_state`, `tile_error` |
+| `PAGE tile on\|off` / `PAGE lan on\|off` | Saves the setting and schedules the tile or listener change. Ask `PAGE` again for the result. |
+| `PKG_INFO <path>` | Bounded package-header read: `kind`, `platform`, `title`, `label`, `content_id`, `name`, `version`, `size`, `icon`; errors `missing` and `bad_package`. |
+| `PAYLOAD_RUN <path>` | Sends a local `.elf` or `.bin` to the loader on 127.0.0.1:9021; reply `bytes`; errors `missing`, `not_elf`, `too_big`, `no_loader`, `loader_refused`. |
+| `PAGE_LOG <text>` | Appends one line to `/data/psviethoa/helper/page.log`, retained below 64 KiB. |

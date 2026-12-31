@@ -4,115 +4,142 @@ using PsViethoa.FpkgBuilder.Core.Localization;
 
 namespace PsViethoa.FpkgBuilder.App.ViewModels.Shell;
 
-/// <summary>Các trang của ứng dụng, theo thứ tự trên thanh bên.</summary>
+/// <summary>
+/// Các trang của ứng dụng. Save là một mục có hai thẻ; mỗi thẻ vẫn là một trang riêng để mở thẳng được.
+/// Tên trang được lưu trong cài đặt (LastPage) và dùng cho PSVIETHOA_PAGE: đổi tên thì thêm tên cũ vào <see cref="AppPages"/>.
+/// </summary>
 public enum AppPage
 {
+    Install,
+    Console,
+    Games,
+    Files,
+    Storage,
+    Saves,
+    SaveResign,
+    Cheats,
+    Payloads,
+    Accounts,
+    Backup,
+    Cleanup,
     Ps5Build,
     Ps5Update,
     Ps5Extract,
     Ps5Queue,
-    ZstdPack,
-    ZstdUnpack,
-    ZstdPatch,
     Ps4Extract,
     Ps4Base,
     Ps4Patch,
     Ps4Dlc,
     Ps4Merge,
-    Ftp,
-    SaveResign,
-    RemotePkg,
+    ZstdPack,
+    ZstdUnpack,
+    ZstdPatch,
 }
 
-/// <summary>Hệ máy / nhóm chức năng: quyết định huy hiệu, màu nhấn và nhãn nhóm trên thanh bên.</summary>
-public enum Platform
+public static class AppPages
 {
-    Ps5,
-    Ps4,
-    Ftp,
-    Save,
+    /// <summary>Tên trang của các bản trước 4.0 và tên gọi tắt của mục có nhiều thẻ.</summary>
+    private static readonly Dictionary<string, AppPage> Aliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ftp"] = AppPage.Files,
+        ["RemotePkg"] = AppPage.Games,
+        ["Ps4"] = AppPage.Ps4Base,
+        ["Zstd"] = AppPage.ZstdPack,
+    };
+
+    public static bool TryParse(string? name, out AppPage page)
+    {
+        page = AppPage.Install;
+        var text = name?.Trim() ?? string.Empty;
+        return text.Length > 0 && (Aliases.TryGetValue(text, out page) || (!char.IsAsciiDigit(text[0]) && Enum.TryParse(text, ignoreCase: true, out page) && Enum.IsDefined(page)));
+    }
 }
 
-/// <summary>Một mục trên thanh bên. Tiêu đề/mô tả là khoá bản dịch để đổi ngôn ngữ ngay khi chạy.</summary>
+/// <summary>Một thẻ trong mục có nhiều trang.</summary>
+public sealed partial class PageTab(AppPage page, string titleKey) : ObservableObject
+{
+    public AppPage Page { get; } = page;
+
+    public string Title => Loc.T(titleKey);
+
+    /// <summary>Vá ZSTD chỉ có trong giao diện tiếng Việt.</summary>
+    public bool IsAllowed => Page != AppPage.ZstdPatch || Loc.Current.Language == Loc.Vietnamese;
+
+    public void RefreshTexts() => OnPropertyChanged(nameof(Title));
+}
+
+/// <summary>Một trang của vùng: mục trên thanh chọn nhỏ hoặc biểu tượng trên màn hình chính của máy PS5.</summary>
 public sealed partial class NavItem : ObservableObject
 {
-    public NavItem(AppPage page, Platform platform, int index, string titleKey, string subtitleKey, string tipKey, string iconKey)
+    private readonly string _titleKey;
+    private readonly string _iconKey;
+
+    public NavItem(string titleKey, string iconKey, params PageTab[] tabs)
     {
-        Page = page;
-        Platform = platform;
-        Index = index.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-        TitleKey = titleKey;
-        SubtitleKey = subtitleKey;
-        TipKey = tipKey;
-        IconKey = iconKey;
+        _titleKey = titleKey;
+        _iconKey = iconKey;
+        Tabs = tabs;
+        LastPage = tabs[0].Page;
     }
 
-    public AppPage Page { get; }
+    public NavItem(AppPage page, string titleKey, string iconKey)
+        : this(titleKey, iconKey, new PageTab(page, titleKey))
+    {
+    }
 
-    public Platform Platform { get; }
+    public IReadOnlyList<PageTab> Tabs { get; }
 
-    /// <summary>Số thứ tự hiện ở bên phải (01, 02…).</summary>
-    public string Index { get; }
+    public IReadOnlyList<PageTab> VisibleTabs => Tabs.Where(tab => tab.IsAllowed).ToList();
 
-    public string TitleKey { get; }
+    public bool HasTabs => Tabs.Count > 1;
 
-    public string SubtitleKey { get; }
+    /// <summary>Trang mở khi bấm mục: thẻ dùng gần nhất.</summary>
+    public AppPage LastPage { get; private set; }
 
-    public string TipKey { get; }
+    public string Title => Loc.T(_titleKey);
 
-    /// <summary>Khoá hình trong Styles/Icons.axaml.</summary>
-    public string IconKey { get; }
+    /// <summary>Các từ khác người dùng có thể gõ để tìm ("ftp", "resign"…).</summary>
+    private string Keywords => Loc.T(_titleKey + ".Find");
 
-    public string Title => Loc.T(TitleKey);
-
-    public string Subtitle => Loc.T(SubtitleKey);
-
-    public string Tip => Loc.T(TipKey);
-
-    public Geometry? Icon =>
-        Avalonia.Application.Current?.TryGetResource(IconKey, null, out var value) == true ? value as Geometry : null;
-
-    /// <summary>Màu nhấn của hệ máy (thanh sáng, số thứ tự khi được chọn).</summary>
-    public IBrush AccentBrush => ShellBrushes.Accent(Platform);
-
-    /// <summary>Nền mục đang chọn: dải màu nhấn nhạt dần sang phải.</summary>
-    public IBrush SelectedBrush => ShellBrushes.Selected(Platform);
-
-    /// <summary>Viền mục đang chọn.</summary>
-    public IBrush SelectedBorderBrush => ShellBrushes.SelectedBorder(Platform);
-
-    /// <summary>Ô biểu tượng khi được chọn: dải màu của huy hiệu hệ máy.</summary>
-    public IBrush TileBrush => ShellBrushes.Tile(Platform);
-
-    /// <summary>Màu biểu tượng trên ô đã tô.</summary>
-    public IBrush TileInkBrush => ShellBrushes.TileInk(Platform);
-
-    /// <summary>Quầng sáng của thanh bên trái.</summary>
-    public BoxShadows RailGlow => ShellBrushes.Glow(Platform);
+    public Geometry? Icon => Avalonia.Application.Current?.TryGetResource(_iconKey, null, out var value) == true ? value as Geometry : null;
 
     [ObservableProperty] private bool _isSelected;
 
-    /// <summary>Mục có hiện trên thanh bên không (Vá ZSTD chỉ hiện với giao diện tiếng Việt).</summary>
-    [ObservableProperty] private bool _isShown = true;
+    /// <summary>Trang đang chạy việc nền (tạo gói, cài, truyền tệp…).</summary>
+    [ObservableProperty]
+    private bool _isBusy;
 
-    /// <summary>Hiện trong lưới thanh bên: được phép (<see cref="IsShown"/>) và khớp ô tìm công cụ.</summary>
-    [ObservableProperty] private bool _isListed = true;
+    public bool Contains(AppPage page) => Tabs.Any(tab => tab.Page == page);
 
-    /// <summary>Khớp chuỗi tìm (tiêu đề, mô tả, gợi ý, tên nhóm; không phân biệt dấu / hoa thường).</summary>
-    public bool Matches(string filter, string groupTitle)
+    /// <summary>"Tạo PKG" hoặc "Tạo PKG: DLC" khi mục có nhiều thẻ.</summary>
+    public string TitleOf(AppPage page) => HasTabs && page != Tabs[0].Page && Tabs.FirstOrDefault(tab => tab.Page == page) is { } tab ? Title + ": " + tab.Title : Title;
+
+    public void Select(AppPage page)
     {
-        if (string.IsNullOrWhiteSpace(filter))
+        IsSelected = Contains(page);
+        if (IsSelected)
         {
-            return true;
+            LastPage = page;
+        }
+    }
+
+    /// <summary>
+    /// Trang khớp chuỗi tìm, null khi không khớp. Khớp tên một thẻ ("gộp") thì mở thẳng thẻ đó. Không phân biệt dấu và hoa thường.
+    /// </summary>
+    public AppPage? Match(string filter)
+    {
+        var needle = Fold(filter.Trim());
+        if (needle.Length == 0 || Fold(Title).Contains(needle, StringComparison.Ordinal))
+        {
+            return LastPage;
         }
 
-        var needle = Fold(filter.Trim());
-        return Fold(Title).Contains(needle, StringComparison.Ordinal) || Fold(Subtitle).Contains(needle, StringComparison.Ordinal)
-            || Fold(Tip).Contains(needle, StringComparison.Ordinal) || Fold(groupTitle).Contains(needle, StringComparison.Ordinal);
+        return VisibleTabs.FirstOrDefault(tab => Fold(tab.Title).Contains(needle, StringComparison.Ordinal))?.Page
+               ?? (Fold(Keywords).Contains(needle, StringComparison.Ordinal) ? LastPage : null);
     }
 
     /// <summary>Bỏ dấu tiếng Việt + chữ thường để "dong" khớp "Đóng".</summary>
-    private static string Fold(string text)
+    internal static string Fold(string text)
     {
         var normalized = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(System.Text.NormalizationForm.FormD);
         var builder = new System.Text.StringBuilder(normalized.Length);
@@ -127,177 +154,93 @@ public sealed partial class NavItem : ObservableObject
         return builder.ToString();
     }
 
-    /// <summary>Trang này đang chạy việc nền (tạo gói, truyền tệp…): chấm nhấp nháy bên cạnh tiêu đề.</summary>
+    public void RefreshTexts()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(VisibleTabs));
+        foreach (var tab in Tabs)
+        {
+            tab.RefreshTexts();
+        }
+    }
+}
+
+/// <summary>Năm nơi trên thanh chọn đầu cửa sổ.</summary>
+public enum ZoneKind
+{
+    Ps5,
+    Zstd,
+    Ps4,
+
+    // Hai nơi cần máy PS5 đứng cạnh nhau ở cuối, sau một vạch.
+    Install,
+    Manage,
+}
+
+/// <summary>Một mục trên thanh chọn đầu cửa sổ: các trang của nó và trang mở lần trước.</summary>
+public sealed partial class NavZone(ZoneKind kind, params NavItem[] items) : ObservableObject
+{
+    public ZoneKind Kind { get; } = kind;
+
+    public IReadOnlyList<NavItem> Items { get; } = items;
+
+    /// <summary>"PS5 Đóng gói": tên đầy đủ, cho kết quả tìm và trình đọc màn hình.</summary>
+    public string Title => Loc.T("Zone." + Kind);
+
+    /// <summary>Chữ trên mục; chữ PS5 / PS4 đứng trước nó là hình (<see cref="Word"/>).</summary>
+    public string Label => Loc.T("Zone." + Kind + ".Short");
+
+    /// <summary>Thanh hẹp dần thì chữ bớt đi: 1 = Cài game và Máy PS5 chỉ còn biểu tượng, 2 = hai vùng Đóng gói chỉ còn chữ PS5 / PS4. Mục đang chọn luôn đủ chữ.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownLabel), nameof(ItemPadding))]
+    private int _squeeze;
+
+    public string? ShownLabel => !IsSelected && (Icon != null ? Squeeze >= 1 : Kind != ZoneKind.Zstd && Squeeze >= 2) ? null : Label;
+
+    /// <summary>Chỉ còn hình thì bỏ khoảng cách vốn dành cho chữ.</summary>
+    public Avalonia.Thickness ItemPadding => ShownLabel == null ? new(14, 0, 5, 0) : new(14, 0);
+
+    public string? Platform => Kind switch { ZoneKind.Ps5 or ZoneKind.Zstd => "PS5", ZoneKind.Ps4 => "PS4", _ => null };
+
+    /// <summary>Chữ PS5 / PS4 vẽ theo logo (Styles/Logos.axaml).</summary>
+    public Geometry? Word => Platform != null && Avalonia.Application.Current?.TryGetResource("LogoP" + Platform[1..2].ToLowerInvariant() + Platform[2..] + "Word", null, out var word) == true ? word as Geometry : null;
+
+    /// <summary>Hai nơi không có chữ PS5 / PS4 thì mang biểu tượng.</summary>
+    public Geometry? Icon => Kind switch { ZoneKind.Install => Items[0].Icon, ZoneKind.Manage => Items[1].Icon, _ => null };
+
+    public string Tip => Title + "  " + (OperatingSystem.IsMacOS() ? "⌘" : "Ctrl ") + ((int)Kind + 1);
+
+    /// <summary>Các trang mở được lúc này ("Vá ZSTD" chỉ có trong giao diện tiếng Việt).</summary>
+    public IReadOnlyList<NavItem> VisibleItems => Items.Where(item => item.VisibleTabs.Count > 0).ToList();
+
+    /// <summary>Hai nơi cần máy PS5 đứng cuối, sau một vạch.</summary>
+    public bool HasDivider => Kind == ZoneKind.Install;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownLabel), nameof(ItemPadding))]
+    private bool _isSelected;
+
+    /// <summary>Có trang trong vùng đang chạy việc nền.</summary>
     [ObservableProperty] private bool _isBusy;
+
+    /// <summary>Trang mở khi bấm ô: trang dùng gần nhất của vùng.</summary>
+    public AppPage LastPage { get; set; } = items[0].LastPage;
+
+    public bool Contains(AppPage page) => Items.Any(item => item.Contains(page));
 
     public void RefreshTexts()
     {
         OnPropertyChanged(nameof(Title));
-        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(ShownLabel));
         OnPropertyChanged(nameof(Tip));
-    }
-}
-
-/// <summary>Bút vẽ theo hệ máy cho thanh bên và đầu trang (dùng chung bảng màu với <see cref="Controls.PlatformBadge"/>).</summary>
-public static class ShellBrushes
-{
-    private static readonly Dictionary<(Platform, string), object> Cache = new();
-
-    private static T Get<T>(Platform platform, string kind, Func<T> create)
-        where T : class
-    {
-        if (!Cache.TryGetValue((platform, kind), out var value))
-        {
-            value = create();
-            Cache[(platform, kind)] = value;
-        }
-
-        return (T)value;
-    }
-
-    public static IBrush Accent(Platform platform) =>
-        Get<IBrush>(platform, "accent", () => new SolidColorBrush(Controls.PlatformBadge.Palette(platform).Accent).ToImmutable());
-
-    public static IBrush Selected(Platform platform) => Get<IBrush>(platform, "selected", () =>
-    {
-        var accent = Controls.PlatformBadge.Palette(platform).Accent;
-        return new LinearGradientBrush
-        {
-            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
-            EndPoint = new Avalonia.RelativePoint(1, 0, Avalonia.RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(58, accent.R, accent.G, accent.B), 0),
-                new GradientStop(Color.FromArgb(18, accent.R, accent.G, accent.B), 0.65),
-                new GradientStop(Color.FromArgb(6, accent.R, accent.G, accent.B), 1),
-            },
-        }.ToImmutable();
-    });
-
-    /// <summary>Màu nhấn đậm hơn cho chữ trên nền sáng (theme sáng).</summary>
-    public static IBrush AccentStrong(Platform platform) => Get<IBrush>(platform, "strong", () => new SolidColorBrush(Color.Parse(platform switch
-    {
-        Platform.Ps5 => "#2563EB",
-        Platform.Ps4 => "#4F46E5",
-        Platform.Ftp => "#0F766E",
-        Platform.Save => "#B45309",
-        _ => "#475569",
-    })).ToImmutable());
-
-    public static IBrush SelectedBorder(Platform platform) => Get<IBrush>(platform, "border", () =>
-    {
-        var accent = Controls.PlatformBadge.Palette(platform).Accent;
-        return new SolidColorBrush(Color.FromArgb(56, accent.R, accent.G, accent.B)).ToImmutable();
-    });
-
-    public static IBrush Tile(Platform platform) => Get<IBrush>(platform, "tile", () =>
-    {
-        var (top, bottom, _, _) = Controls.PlatformBadge.Palette(platform);
-        return new LinearGradientBrush
-        {
-            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
-            EndPoint = new Avalonia.RelativePoint(0.4, 1, Avalonia.RelativeUnit.Relative),
-            GradientStops = { new GradientStop(top, 0), new GradientStop(bottom, 1) },
-        }.ToImmutable();
-    });
-
-    public static IBrush TileInk(Platform platform) =>
-        Get<IBrush>(platform, "ink", () => new SolidColorBrush(Controls.PlatformBadge.Palette(platform).Ink).ToImmutable());
-
-    public static BoxShadows Glow(Platform platform)
-    {
-        var accent = Controls.PlatformBadge.Palette(platform).Accent;
-        return new BoxShadows(new BoxShadow { Blur = 10, Spread = 0, Color = Color.FromArgb(220, accent.R, accent.G, accent.B) });
-    }
-}
-
-/// <summary>Một hàng của lưới hai cột trên thanh bên; mục lẻ cuối nhóm chiếm cả hàng.</summary>
-public sealed class NavRow(NavItem first, NavItem? second)
-{
-    public NavItem First { get; } = first;
-
-    public NavItem? Second { get; } = second;
-
-    public bool HasSecond => Second != null;
-
-    public int FirstSpan => Second == null ? 3 : 1;
-}
-
-/// <summary>Một nhóm trên thanh bên: huy hiệu hệ máy, tên nhóm và các mục (lưới hai cột như PSVIETHOA STUDIO).</summary>
-public sealed partial class NavGroup : ObservableObject
-{
-    public NavGroup(Platform platform, string titleKey, IReadOnlyList<NavItem> items, Platform? secondPlatform = null)
-    {
-        Platform = platform;
-        TitleKey = titleKey;
-        Items = items;
-        SecondPlatform = secondPlatform ?? platform;
-        HasSecondPlatform = secondPlatform != null;
-        RebuildRows();
-    }
-
-    public Platform Platform { get; }
-
-    /// <summary>Huy hiệu thứ hai ở đầu nhóm gộp (Kết nối PS5 · Save).</summary>
-    public Platform SecondPlatform { get; }
-
-    public bool HasSecondPlatform { get; }
-
-    /// <summary>Các hàng của lưới (chỉ mục đang hiện).</summary>
-    public IReadOnlyList<NavRow> Rows { get; private set; } = Array.Empty<NavRow>();
-
-    /// <summary>Nhóm còn mục để hiện (ô tìm công cụ có thể lọc hết).</summary>
-    [ObservableProperty] private bool _hasVisibleItems = true;
-
-    private bool _singleColumn;
-
-    /// <summary>Thanh bên kéo hẹp → mỗi mục một hàng; kéo rộng → lưới hai cột.</summary>
-    public void SetSingleColumn(bool single)
-    {
-        if (_singleColumn == single)
-        {
-            return;
-        }
-
-        _singleColumn = single;
-        RebuildRows();
-    }
-
-    public void RebuildRows()
-    {
-        var listed = Items.Where(item => item.IsListed).ToList();
-        var rows = new List<NavRow>();
-        var step = _singleColumn ? 1 : 2;
-        for (var i = 0; i < listed.Count; i += step)
-        {
-            rows.Add(new NavRow(listed[i], !_singleColumn && i + 1 < listed.Count ? listed[i + 1] : null));
-        }
-
-        Rows = rows;
-        OnPropertyChanged(nameof(Rows));
-        HasVisibleItems = listed.Count > 0;
-    }
-
-    public string TitleKey { get; }
-
-    public string Title => Loc.T(TitleKey);
-
-    public IBrush AccentBrush => ShellBrushes.Accent(Platform);
-
-    public IReadOnlyList<NavItem> Items { get; }
-
-    /// <summary>Một trang trong nhóm đang chạy việc nền: huy hiệu nhóm phát sáng nhịp chậm.</summary>
-    [ObservableProperty] private bool _isBusy;
-
-    /// <summary>Trang đang mở thuộc nhóm này.</summary>
-    [ObservableProperty] private bool _isActive;
-
-    public void RefreshTexts()
-    {
-        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(VisibleItems));
         foreach (var item in Items)
         {
             item.RefreshTexts();
         }
     }
 }
+
+/// <summary>Một kết quả của ô tìm trang (Ctrl+K).</summary>
+public sealed record PageHit(AppPage Page, string Title, NavZone Zone, Geometry? Icon);

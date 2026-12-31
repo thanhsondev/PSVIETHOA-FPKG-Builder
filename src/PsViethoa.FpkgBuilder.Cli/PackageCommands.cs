@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
+using PsViethoa.FpkgBuilder.Core.Services.Delta;
 
 namespace PsViethoa.FpkgBuilder.Cli;
 
@@ -64,7 +65,9 @@ internal static class PackageCommands
             return 1;
         }
 
-        using var reader = PackageReader.Open(path, arguments.Get("passcode") ?? DefaultPasscode, arguments.Get("temp"), CancellationToken.None, Console.Error.WriteLine);
+        using var reader = Installed(arguments, path) is { } chain
+            ? PackageReader.OpenInstalled(chain[0], chain[1..], arguments.Get("passcode") ?? DefaultPasscode, arguments.Get("temp"), CancellationToken.None)
+            : PackageReader.Open(path, arguments.Get("passcode") ?? DefaultPasscode, arguments.Get("temp"), CancellationToken.None, Console.Error.WriteLine);
         var patterns = ReadPatterns(arguments);
         var entries = Select(reader.Entries, patterns);
         var files = entries.Where(e => !e.IsDirectory).ToList();
@@ -106,7 +109,8 @@ internal static class PackageCommands
         var quiet = arguments.Has("quiet", "q");
 
         var info = PackageInspector.Inspect(path, passcode, CancellationToken.None);
-        if (!info.CanExtract)
+        var chain = Installed(arguments, path);
+        if (!info.CanExtract && chain == null)
         {
             Console.Error.WriteLine(info.ExtractBlockedReason);
             return 2;
@@ -138,7 +142,9 @@ internal static class PackageCommands
             }
         }
 
-        using var reader = PackageReader.Open(path, passcode, arguments.Get("temp"), cancellation.Token, quiet ? null : Console.Error.WriteLine);
+        using var reader = chain != null
+            ? PackageReader.OpenInstalled(chain[0], chain[1..], passcode, arguments.Get("temp"), cancellation.Token)
+            : PackageReader.Open(path, passcode, arguments.Get("temp"), cancellation.Token, quiet ? null : Console.Error.WriteLine);
         var patterns = ReadPatterns(arguments);
         var selected = Select(reader.Entries, patterns);
         var files = selected.Where(e => !e.IsDirectory).ToList();
@@ -150,7 +156,7 @@ internal static class PackageCommands
 
         Console.WriteLine(Loc.F("Cli.PkgExtracting", Formatters.Count(files.Count), Formatters.Size(files.Sum(e => e.Size)), outputRoot));
         var renderer = new ConsoleExtractRenderer(quiet);
-        var result = reader.Extract(selected, outputRoot, renderer, cancellation.Token, threads);
+        var result = reader.Extract(selected, outputRoot, renderer, cancellation.Token, threads, check: true);
         renderer.Finish();
         foreach (var warning in result.Warnings)
         {
@@ -164,8 +170,26 @@ internal static class PackageCommands
             var sceSys = PackageReader.ExportSceSys(path, outputRoot, passcode, cancellation.Token);
             Console.WriteLine(Loc.F("Cli.PkgSceSysExported", sceSys.Count, Path.Combine(outputRoot, "sce_sys")));
         }
+
+        if (result.Damaged.Count > 0)
+        {
+            foreach (var file in result.Damaged)
+            {
+                Console.Error.WriteLine(Loc.F("Extract.DamagedFile", file));
+            }
+
+            Console.Error.WriteLine(Loc.F("Extract.Damaged", result.Damaged.Count, string.Join(", ", result.Damaged.Take(3)) + (result.Damaged.Count > 3 ? "…" : string.Empty)));
+            return 2;
+        }
+
         return 0;
     }
+
+    /// <summary>--base &lt;gói gốc&gt; [--installed-update &lt;bản đã cài&gt;]… cho một bản cập nhật: gói gốc, các bản đã cài, rồi chính nó. Null khi không dùng tới.</summary>
+    internal static string[]? Installed(Arguments arguments, string updatePath) =>
+        arguments.Get("base") is { Length: > 0 } basePath && DeltaUpdateView.IsUpdateFile(updatePath)
+            ? [basePath, .. arguments.GetAll("installed-update"), updatePath]
+            : null;
 
     private static bool TryGetPackage(Arguments arguments, out string path)
     {

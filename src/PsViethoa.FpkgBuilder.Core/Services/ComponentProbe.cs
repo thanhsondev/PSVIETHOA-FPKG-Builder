@@ -17,7 +17,7 @@ public sealed record ComponentStatus(string Id, string Name, ComponentState Stat
 
 /// <summary>
 /// Kiểm tra từng thành phần có hoạt động không (không chỉ có mặt): engine LibProsperoPkg, khoá debug PS5, bộ nén Kraken,
-/// SDK Sony, bộ công cụ PS4 (orbis-pub-cmd), Oodle gốc (libScePubTools.dll), cách gắn ảnh không sao chép (hdiutil / driver Dokan đang chạy) và chống ngủ máy.
+/// engine gói PS5 và PS4 (trên Windows: SDK Sony, orbis-pub-cmd), Oodle gốc (libScePubTools.dll), cách gắn ảnh không sao chép (hdiutil / driver Dokan đang chạy) và chống ngủ máy.
 /// Dùng cho ô "Thành phần & plugin" trong ứng dụng và lệnh <c>fpkg-cli info</c>.
 /// </summary>
 public static class ComponentProbe
@@ -29,7 +29,7 @@ public static class ComponentProbe
             Engine(),
             Keys(),
             new ComponentStatus("kraken", Loc.T("Comp.Kraken"), ComponentState.Ok, Loc.T("Comp.KrakenOk")),
-            SonySdk(),
+            SonySdkToolchain.IsSupported ? SonySdk() : Ps5Engine(),
             Ps4Tools(),
             Oodle(publishingToolsPath),
             Mount(),
@@ -71,6 +71,12 @@ public static class ComponentProbe
             ? new ComponentStatus("keys", Loc.T("Comp.Keys"), ComponentState.Ok, Loc.T("Comp.KeysOk"))
             : new ComponentStatus("keys", Loc.T("Comp.Keys"), ComponentState.Missing, Loc.T("Comp.KeysMissing"));
 
+    /// <summary>macOS và Linux: gói PS5 do engine của ứng dụng tạo, nằm sẵn trong ứng dụng nên không có gì để cài.</summary>
+    private static ComponentStatus Ps5Engine() =>
+        Fast.FastNative.IsAvailable
+            ? new ComponentStatus("ps5", Loc.T("Native.ComponentName"), ComponentState.Ok, Loc.T("Native.Component"))
+            : new ComponentStatus("ps5", Loc.T("Native.ComponentName"), ComponentState.Missing, Loc.T("Native.NoLibrary"));
+
     private static ComponentStatus SonySdk()
     {
         var runtime = SonySdkToolchain.Resolve(out var problem);
@@ -79,32 +85,23 @@ public static class ComponentProbe
             return new ComponentStatus("sony-sdk", Loc.T("Comp.Sdk"), ComponentState.Missing, Loc.F("Comp.SdkUnavailable", problem ?? "?"));
         }
 
-        if (runtime.UsesWine)
-        {
-            var wine = SonySdkToolchain.WineVersion(runtime.WinePath!) ?? runtime.WinePath!;
-            return new ComponentStatus("sony-sdk", Loc.T("Comp.Sdk"), ComponentState.Ok, Loc.F("Comp.SdkWineOk", runtime.Directory, wine));
-        }
-
         return SonySdkToolchain.VcRuntimeInstalled
             ? new ComponentStatus("sony-sdk", Loc.T("Comp.Sdk"), ComponentState.Ok, Loc.F("Comp.SdkOk", runtime.Directory))
             : new ComponentStatus("sony-sdk", Loc.T("Comp.Sdk"), ComponentState.Warning, Loc.F("Comp.SdkVcMissing", runtime.Directory));
     }
 
-    /// <summary>Bộ công cụ PS4 (orbis-pub-cmd 3.87): Windows chạy thẳng (cần VC++ x86), macOS / Linux qua Wine có thư viện 32-bit.</summary>
+    /// <summary>Đóng gói PS4: Windows dùng orbis-pub-cmd 3.87 (cần VC++ x86), macOS / Linux dùng engine của ứng dụng.</summary>
     private static ComponentStatus Ps4Tools()
     {
+        if (Ps4.Native.Ps4NativeEngine.IsDefault)
+        {
+            return new ComponentStatus("ps4", Loc.T("Ps4.Native.ComponentName"), ComponentState.Ok, Loc.T("Ps4.Native.Component"));
+        }
+
         var runtime = Ps4.Ps4Engine.Resolve(out var problem);
         if (runtime == null)
         {
             return new ComponentStatus("ps4", Loc.T("Comp.Ps4"), ComponentState.Missing, Loc.F("Comp.Ps4Unavailable", problem ?? "?"));
-        }
-
-        if (runtime.UsesWine)
-        {
-            var wine = SonySdkToolchain.WineVersion(runtime.WinePath!) ?? runtime.WinePath!;
-            return Ps4.Ps4Engine.Wine32Missing(runtime.WinePath!)
-                ? new ComponentStatus("ps4", Loc.T("Comp.Ps4"), ComponentState.Warning, Loc.F("Comp.Ps4Wine32Missing", runtime.ToolDirectory, wine))
-                : new ComponentStatus("ps4", Loc.T("Comp.Ps4"), ComponentState.Ok, Loc.F("Comp.Ps4WineOk", runtime.ToolDirectory, wine));
         }
 
         var missing = Ps4.Ps4Engine.MissingVcRuntimes();

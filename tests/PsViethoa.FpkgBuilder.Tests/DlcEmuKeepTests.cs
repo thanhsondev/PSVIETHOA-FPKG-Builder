@@ -2,6 +2,7 @@ using System.Text.Json;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
@@ -22,7 +23,13 @@ public sealed class DlcEmuKeepTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-dlckeep-" + Guid.NewGuid().ToString("N"));
 
-    public DlcEmuKeepTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public DlcEmuKeepTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -189,7 +196,7 @@ public sealed class DlcEmuKeepTests : IDisposable
     [Fact]
     public async Task SdkBuild_KeepsTheDlcEmulatorAndItsEmptyMountFolder()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -245,7 +252,7 @@ public sealed class DlcEmuKeepTests : IDisposable
     [Fact]
     public async Task UpdateFromAChangedFilesFolder_KeepsTheBasesEmptyMountFolder()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }

@@ -1,12 +1,11 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Media;
+using PsViethoa.FpkgBuilder.App.Services;
 
 namespace PsViethoa.FpkgBuilder.App.Views;
 
-/// <summary>Hộp thoại thông báo/xác nhận đơn giản, đồng bộ với theme của ứng dụng.</summary>
-public partial class MessageDialog : Window
+/// <summary>Hộp thông báo / xác nhận chung. Nút bấm được bằng Enter khi đang có tiêu điểm, Esc là huỷ.</summary>
+public partial class MessageDialog : DialogCard
 {
     public enum Kind
     {
@@ -19,66 +18,57 @@ public partial class MessageDialog : Window
     public MessageDialog()
     {
         InitializeComponent();
-        Opened += (_, _) => Services.DebugLog.Write($"MessageDialog opened: {Title}");
-        Closed += (_, _) => Services.DebugLog.Write($"MessageDialog closed: {Title}");
+        Closed += () => DebugLog.Write($"MessageDialog closed: {Title}, {_result?.ToString() ?? "null"}");
     }
 
-    public static async Task<bool> ShowAsync(Window owner, string title, string message, Kind kind, string confirmLabel, string? cancelLabel)
+    public static async Task<bool> ShowAsync(Window owner, string title, string message, Kind kind, string confirmLabel, string? cancelLabel, IReadOnlyList<DialogRow>? rows = null, string? acknowledge = null)
     {
         var dialog = new MessageDialog { Title = title };
-        dialog.TitleText.Text = title;
-        dialog.MessageText.Text = message;
-        dialog.ConfirmButton.Content = confirmLabel;
-
-        if (cancelLabel == null)
+        dialog.Fill(title, message, confirmLabel, cancelLabel, kind == Kind.Danger ? "destructive" : "primary");
+        if (rows is { Count: > 0 })
         {
-            dialog.CancelButton.IsVisible = false;
-        }
-        else
-        {
-            dialog.CancelButton.Content = cancelLabel;
+            dialog.RowsList.ItemsSource = rows;
+            dialog.RowsPanel.IsVisible = true;
         }
 
-        var (icon, badge, foreground) = kind switch
+        if (acknowledge != null)
         {
-            Kind.Error => ("IconAlertCircle", "DangerSoftBrush", "DangerBrush"),
-            Kind.Danger => ("IconAlert", "DangerSoftBrush", "DangerBrush"),
-            Kind.Question => ("IconHelp", "InfoSoftBrush", "InfoBrush"),
-            _ => ("IconInfo", "AccentSoftBrush", "AccentBrush"),
-        };
-
-        if (Application.Current != null)
-        {
-            if (Application.Current.TryGetResource(icon, Application.Current.ActualThemeVariant, out var geometry) && geometry is Geometry g)
-            {
-                dialog.KindIcon.Data = g;
-            }
-
-            if (Application.Current.TryGetResource(badge, Application.Current.ActualThemeVariant, out var badgeBrush) && badgeBrush is IBrush b)
-            {
-                dialog.IconBadge.Background = b;
-            }
-
-            if (Application.Current.TryGetResource(foreground, Application.Current.ActualThemeVariant, out var fgBrush) && fgBrush is IBrush f)
-            {
-                dialog.KindIcon.Foreground = f;
-            }
+            dialog.AcknowledgeText.Text = acknowledge;
+            dialog.AcknowledgeBox.IsVisible = true;
+            dialog.ConfirmButton.IsEnabled = false;
+            dialog.AcknowledgeBox.IsCheckedChanged += (_, _) => dialog.ConfirmButton.IsEnabled = dialog.AcknowledgeBox.IsChecked == true;
         }
 
-        if (kind == Kind.Danger)
-        {
-            dialog.ConfirmButton.Classes.Add("danger");
-        }
-        else
-        {
-            dialog.ConfirmButton.Classes.Add("primary");
-            dialog.ConfirmButton.MinHeight = 36;
-            dialog.ConfirmButton.FontSize = 14;
-        }
+        await DialogLayer.ShowAsync(owner, dialog);
+        return dialog._result == ConfirmResult;
+    }
 
-        var result = await dialog.ShowDialog<int?>(owner);
-        Services.DebugLog.Write($"MessageDialog result: {result?.ToString() ?? "null"}");
-        return result == ConfirmResult;
+    private void Fill(string title, string message, string confirmLabel, string? cancelLabel, string confirmClass)
+    {
+        TitleText.Text = title;
+        MessageText.Text = message;
+        MessageText.IsVisible = message.Length > 0;
+        ConfirmButton.Content = confirmLabel;
+        ConfirmButton.Classes.Add(confirmClass);
+        CancelButton.IsVisible = cancelLabel != null;
+        CancelButton.Content = cancelLabel;
+        // Việc khó hoàn tác: phím Enter ban đầu rơi vào nút Huỷ.
+        _first = confirmClass == "destructive" && cancelLabel != null ? CancelButton : ConfirmButton;
+    }
+
+    private Button? _first;
+    private int? _result;
+
+    public override void Accept() => Finish(ConfirmResult);
+
+    public override void Cancel() => Finish(CancelResult);
+
+    public override void FocusFirst() => _first?.Focus();
+
+    private void Finish(int? result)
+    {
+        _result = result;
+        Close();
     }
 
     public const int ConfirmResult = 0;
@@ -89,58 +79,29 @@ public partial class MessageDialog : Window
     public static async Task<int> ShowChoiceAsync(Window owner, string title, string message, string confirmLabel, string altLabel, string cancelLabel)
     {
         var dialog = new MessageDialog { Title = title };
-        dialog.TitleText.Text = title;
-        dialog.MessageText.Text = message;
-        dialog.ConfirmButton.Content = confirmLabel;
-        dialog.ConfirmButton.Classes.Add("primary");
-        dialog.ConfirmButton.MinHeight = 36;
-        dialog.ConfirmButton.FontSize = 14;
+        dialog.Fill(title, message, confirmLabel, cancelLabel, "primary");
         dialog.AltButton.Content = altLabel;
         dialog.AltButton.IsVisible = true;
-        dialog.CancelButton.Content = cancelLabel;
-
-        if (Application.Current != null &&
-            Application.Current.TryGetResource("IconHelp", Application.Current.ActualThemeVariant, out var geometry) && geometry is Geometry g)
-        {
-            dialog.KindIcon.Data = g;
-        }
-
-        var result = await dialog.ShowDialog<int?>(owner);
-        return result ?? CancelResult;
+        await DialogLayer.ShowAsync(owner, dialog);
+        return dialog._result ?? CancelResult;
     }
 
     private void Confirm_Click(object? sender, RoutedEventArgs e)
     {
-        Services.DebugLog.Write("MessageDialog confirm click");
-        Close(ConfirmResult);
+        DebugLog.Write("MessageDialog confirm click");
+        Finish(ConfirmResult);
     }
 
     private void Alt_Click(object? sender, RoutedEventArgs e)
     {
-        Services.DebugLog.Write("MessageDialog alt click");
-        Close(AltResult);
+        DebugLog.Write("MessageDialog alt click");
+        Finish(AltResult);
     }
 
     private void Cancel_Click(object? sender, RoutedEventArgs e)
     {
-        Services.DebugLog.Write("MessageDialog cancel click");
-        Close(CancelResult);
+        DebugLog.Write("MessageDialog cancel click");
+        Finish(CancelResult);
     }
 
-    protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        if (e.Key == Avalonia.Input.Key.Escape)
-        {
-            Services.DebugLog.Write("MessageDialog escape key");
-            e.Handled = true;
-            Close(CancelResult);
-        }
-        else if (e.Key == Avalonia.Input.Key.Enter)
-        {
-            Services.DebugLog.Write("MessageDialog enter key");
-            e.Handled = true;
-            Close(ConfirmResult);
-        }
-    }
 }

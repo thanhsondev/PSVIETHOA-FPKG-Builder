@@ -16,7 +16,11 @@ public static class SonySdkPatchReference
     public const string RemasteredSuffix = ".remastered.pkg";
 
     /// <summary>Đọc gói gốc (chỉ header/CNT). Ném <see cref="InvalidDataException"/> (đã dịch) khi không dùng được làm tham chiếu.</summary>
-    public static SonySdkReferenceInfo Inspect(string referencePath, string passcode, CancellationToken cancellationToken)
+    /// <param name="native">
+    /// Bản cập nhật do engine của ứng dụng tạo: nhận gói gốc của mọi engine, chỉ cần lớp ngoài dạng rõ. False = Publishing Tools, chỉ đọc được metadata của
+    /// chính nó.
+    /// </param>
+    public static SonySdkReferenceInfo Inspect(string referencePath, string passcode, CancellationToken cancellationToken, bool native = false)
     {
         var full = System.IO.Path.GetFullPath(referencePath);
         if (!File.Exists(full))
@@ -48,6 +52,14 @@ public static class SonySdkPatchReference
         if (string.IsNullOrEmpty(contentId))
         {
             throw new InvalidDataException(Loc.F("Patch.ReferenceUnreadable", System.IO.Path.GetFileName(full), "Content ID"));
+        }
+
+        if (native)
+        {
+            using var stream = File.OpenRead(full);
+            return PackageVerifier.ReadFihSummary(stream).Marker == PackageVerifier.PlaintextMarker
+                ? new SonySdkReferenceInfo(full, contentId, info.Params?.ContentVersion, stream.Length)
+                : throw new InvalidDataException(Loc.F("Patch.ReferenceEncrypted", System.IO.Path.GetFileName(full)));
         }
 
         // img_create --ref_pkg_path đọc "prev_suppl/common/etc/naps_meta_18.dat" của gói gốc (chuỗi nằm trong libScePubTools) và

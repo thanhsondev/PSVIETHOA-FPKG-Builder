@@ -1,0 +1,31 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios">
+    <!-- Một dòng <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosTheme.axaml" /> là đủ để dùng mọi control của Controls/Ios. -->
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosTokens.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosIcons.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosFocus.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosControls.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosStandard.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- Thẻ; lớp hero cho thẻ tối có ảnh bìa (nâng cao hơn, góc 28). -->
+    <Style Selector="ios|Card">
+        <Setter Property="Background" Value="{DynamicResource IosCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource IosCardRadius}" />
+        <Setter Property="Shadow" Value="{DynamicResource IosCardShadow}" />
+    </Style>
+    <Style Selector="ios|Card.hero">
+        <Setter Property="Background" Value="#0D0F24" />
+        <Setter Property="CornerRadius" Value="{DynamicResource IosHeroRadius}" />
+        <Setter Property="Shadow" Value="{DynamicResource IosLiftShadow}" />
+    </Style>
+    <Style Selector="ios|Card.round">
+        <Setter Property="CornerRadius" Value="{DynamicResource IosRound}" />
+    </Style>
+</Styles>

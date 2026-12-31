@@ -1,0 +1,186 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.CheatsView"
+             x:DataType="vm:CheatsViewModel">
+    <c:PageScroll>
+        <c:PageScroll.Header>
+            <c:PageHeader>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsReady}" IsEnabled="{Binding IsIdle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsOnline}">
+                        <Button Content="{l:T CheatsPage.GetAll}" Command="{Binding GetAllCommand}" />
+                        <Button Content="{l:T CheatsPage.Back}" Command="{Binding CloseOnlineCommand}" />
+                        <Button Classes="round" Width="44" Height="44" ToolTip.Tip="{l:T Files.Refresh}" AutomationProperties.Name="{l:T Files.Refresh}" Command="{Binding RefreshLibraryCommand}"><PathIcon Data="{StaticResource IconRefresh}" /></Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLocal}">
+                    <Button Content="{l:T CheatsPage.Import}" Command="{Binding ImportCommand}" IsVisible="{Binding !IsEmpty}" />
+                    <Button IsVisible="{Binding !IsEmpty}" Content="{l:T CheatsPage.Online}" Command="{Binding OpenOnlineCommand}" />
+                    <Button Classes="round" Width="44" Height="44" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}">
+                        <PathIcon Data="{StaticResource IconMore}" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="{l:T CheatsPage.AllOff}" Command="{Binding AllOffCommand}" />
+                                <MenuItem Header="{l:T CheatsPage.Code}" ToggleType="CheckBox" IsChecked="{Binding CodeAllowed, Mode=TwoWay}" IsVisible="{Binding HasCodeOption}" />
+                                <MenuItem Header="{l:T Files.Refresh}" Command="{Binding RefreshCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    </StackPanel>
+                </StackPanel>
+            </c:PageHeader>
+        </c:PageScroll.Header>
+        <c:ConsoleGate>
+            <StackPanel>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+
+                <!-- Thư viện trên mạng: mọi game bên trái, tệp của game đang chọn bên phải -->
+                <StackPanel IsVisible="{Binding IsOnline}">
+                    <TextBlock Classes="lab wrap" Text="{Binding ResultText}" IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <ios:Card Padding="20,12" Margin="0,0,0,18" IsVisible="{Binding IsGettingAll}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                            <StackPanel Spacing="8" VerticalAlignment="Center"><TextBlock Text="{Binding BusyText}" TextTrimming="CharacterEllipsis" /><ProgressBar Classes="thin" IsIndeterminate="{Binding IsGettingAll}" /></StackPanel>
+                            <Button Grid.Column="1" Classes="small" Content="{l:T Common.Stop}" Command="{Binding StopGettingAllCommand}" VerticalAlignment="Center" />
+                        </Grid>
+                    </ios:Card>
+                    <Grid ColumnDefinitions="330,22,*">
+                        <StackPanel c:Sticky.IsOn="True" VerticalAlignment="Top">
+                            <TextBlock Classes="lab" Text="{Binding LibraryCount}" />
+                            <ios:Card>
+                                <StackPanel>
+                                    <Border Classes="field" Margin="10,10,10,4"><Grid ColumnDefinitions="Auto,*"><PathIcon Data="{StaticResource IconSearch}" /><TextBox Grid.Column="1" Name="LibraryBox" Text="{Binding LibraryFilter, Mode=TwoWay}" Watermark="{l:T CheatsPage.FindOnline}" AutomationProperties.Name="{l:T CheatsPage.FindOnline}" /></Grid></Border>
+                                    <ProgressBar Classes="thin" IsIndeterminate="{Binding IsSearching}" IsVisible="{Binding IsSearching}" Margin="16,4,16,6" />
+                                    <ListBox Name="LibraryList" Classes="quiet" Margin="6,2,6,6" MaxHeight="{Binding $parent[c:PageScroll].ListHeight}" ItemsSource="{Binding LibraryGames}" SelectedItem="{Binding Picked, Mode=TwoWay}">
+                                        <ListBox.DataTemplates>
+                                            <DataTemplate x:DataType="vm:LibraryHeading"><TextBlock Classes="s" Text="{Binding Text}" Margin="0,8,0,2" /></DataTemplate>
+                                            <DataTemplate x:DataType="vm:LibraryGameRow">
+                                                <Grid ColumnDefinitions="38,12,*,Auto" Margin="0,8">
+                                                    <ios:GameCase Width="38" Cover="{Binding Cover}" Title="{Binding Name}" IsPs4="{Binding IsPs4}" />
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Classes="t" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" /><TextBlock Classes="s" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                                                    <Panel Grid.Column="3" VerticalAlignment="Center" Margin="8,0,2,0">
+                                                        <PathIcon Width="14" Height="14" Data="{StaticResource IconCheck}" Foreground="{DynamicResource IosOk}" IsVisible="{Binding IsHere}" ToolTip.Tip="{l:T CheatsPage.Here}" />
+                                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource IosTint}" IsVisible="{Binding Fits}" ToolTip.Tip="{l:T CheatsPage.Fits}" />
+                                                    </Panel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.DataTemplates>
+                                    </ListBox>
+                                    <TextBlock Classes="ink2 wrap" Text="{l:T CheatsPage.NoResult}" IsVisible="{Binding HasNoMatch}" Margin="20,10,20,16" />
+                                </StackPanel>
+                            </ios:Card>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" IsVisible="{Binding HasPicked}">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="lab" Text="{Binding PickedName}" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Classes="lab" Text="{Binding PickedInfo}" /></Grid>
+                            <c:InfoBar Kind="Warning" Text="{Binding PickedNote}" Margin="0,0,0,12" />
+                            <ios:Card>
+                                <ItemsControl ItemsSource="{Binding PickedFiles}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:OnlineCheatRow">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="20,10,14,10">
+                                                <StackPanel Margin="0,0,16,0" Background="Transparent" ToolTip.Tip="{Binding AllNames}">
+                                                    <TextBlock Classes="t" Text="{Binding Title}" /><TextBlock Classes="s" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Classes="s" Text="{Binding Names}" TextTrimming="CharacterEllipsis" IsVisible="{Binding Names, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                </StackPanel>
+                                                <Border Grid.Column="1" Classes="tag" IsVisible="{Binding Fits}" VerticalAlignment="Center" Margin="0,0,14,0"><TextBlock Text="{l:T CheatsPage.Fits}" /></Border>
+                                                <Panel Grid.Column="2" VerticalAlignment="Center">
+                                                    <Button Classes="small" Content="{l:T CheatsPage.Get}" IsVisible="{Binding CanGet}" IsEnabled="{Binding $parent[UserControl].((vm:CheatsViewModel)DataContext).IsIdle}" Command="{Binding $parent[UserControl].((vm:CheatsViewModel)DataContext).GetCommand}" CommandParameter="{Binding}" />
+                                                    <TextBlock Classes="s" Text="{l:T CheatsPage.Taken}" IsVisible="{Binding IsTaken}" />
+                                                </Panel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ios:Card>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <Panel IsVisible="{Binding IsLocal}">
+                    <c:EmptyState Icon="{StaticResource IconCheat}" Title="{l:T CheatsPage.Empty.Title}" Text="{l:T CheatsPage.Empty.Text}" IsVisible="{Binding IsEmpty}" Margin="0,90,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="primary" Content="{l:T CheatsPage.Online}" Command="{Binding OpenOnlineCommand}" />
+                            <Button Content="{l:T CheatsPage.Import}" Command="{Binding ImportCommand}" />
+                        </StackPanel>
+                    </c:EmptyState>
+
+                    <Grid ColumnDefinitions="330,22,*" IsVisible="{Binding !IsEmpty}">
+                        <!-- Game có cheat -->
+                        <StackPanel c:Sticky.IsOn="True" VerticalAlignment="Top">
+                            <TextBlock Classes="lab" Text="{l:T CheatsPage.GamesWith}" />
+                            <ios:Card>
+                                <StackPanel>
+                                    <Border Classes="field" Margin="10,10,10,4"><Grid ColumnDefinitions="Auto,*"><PathIcon Data="{StaticResource IconSearch}" /><TextBox Grid.Column="1" Text="{Binding Filter, Mode=TwoWay}" Watermark="{l:T GamesPage.Find}" AutomationProperties.Name="{l:T GamesPage.Find}" /></Grid></Border>
+                                    <ListBox Classes="quiet" Margin="6,2,6,6" MaxHeight="{Binding $parent[c:PageScroll].ListHeight}" ItemsSource="{Binding Games}" SelectedItem="{Binding Selected, Mode=TwoWay}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CheatGameRow">
+                                                <Grid ColumnDefinitions="38,12,*" Margin="0,8">
+                                                    <ios:GameCase Width="38" Cover="{Binding Cover}" Title="{Binding Name}" IsPs4="{Binding IsPs4}" />
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Classes="t" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" /><TextBlock Classes="s" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Classes="ink2 wrap" Text="{l:T GamesPage.NoMatch}" IsVisible="{Binding HasNoGameMatch}" Margin="20,10,20,16" />
+                                </StackPanel>
+                            </ios:Card>
+                            <TextBlock Classes="s wrap" Text="{l:T CheatsPage.Partial}" Margin="6,10,6,0" IsVisible="{Binding IsPartial}" />
+                        </StackPanel>
+
+                        <!-- Cheat của game đang chọn -->
+                        <StackPanel Grid.Column="2" IsVisible="{Binding HasSelection}">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="lab" Text="{Binding TitleText}" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Classes="lab" Text="{Binding VersionText}" /></Grid>
+                            <Panel IsVisible="{Binding IsPaused}"><c:InfoBar Kind="Warning" Text="{l:T CheatsPage.Paused}" ActionText="{l:T CheatsPage.Resume}" ActionCommand="{Binding ResumeCommand}" Margin="0,0,0,12" /></Panel>
+                            <Panel IsVisible="{Binding HasOther}"><c:InfoBar Kind="Warning" Text="{Binding OtherText}" Margin="0,0,0,12" /></Panel>
+                            <ios:Card Padding="20,16" IsVisible="{Binding HasNoCheats}"><TextBlock Classes="ink2 wrap" Text="{l:T CheatsPage.NoneHere}" /></ios:Card>
+                            <ios:Card IsVisible="{Binding !HasNoCheats}">
+                                <StackPanel>
+                                <!-- Tên của hai cột bên phải: nói một lần ở đầu thay vì lặp lại ở mọi hàng -->
+                                <Grid ColumnDefinitions="*,150,48" Margin="20,12,18,2" IsVisible="{Binding HasToggles}">
+                                    <TextBlock Grid.Column="1" Classes="s wrap" Text="{l:T CheatsPage.Auto}" TextAlignment="Center" VerticalAlignment="Bottom" Margin="8,0" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Cheats}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CheatRow">
+                                            <Grid ColumnDefinitions="*,150,Auto" IsEnabled="{Binding CanUse}" Margin="20,8,18,8" MinHeight="34">
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                    <TextBlock Classes="wrap" Text="{Binding Name}" />
+                                                    <TextBlock Classes="s wrap" Text="{Binding Hint}" IsVisible="{Binding HasHint}" />
+                                                    <TextBlock Classes="s wrap" Classes.warn="{Binding IsBad}" Text="{Binding StateText}" IsVisible="{Binding HasState}" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Classes="round" Padding="0" Width="32" MinHeight="32" Margin="12,0,0,0" HorizontalAlignment="Center" IsChecked="{Binding IsAuto, Mode=TwoWay}" IsVisible="{Binding IsToggle}" ToolTip.Tip="{l:T CheatsPage.Auto}" AutomationProperties.Name="{Binding AutoName}" />
+                                                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn, Mode=TwoWay}" IsVisible="{Binding IsToggle}" AutomationProperties.Name="{Binding Name}" />
+                                                <Button Grid.Column="2" Classes="small" Content="{l:T CheatsPage.Press}" IsVisible="{Binding IsButton}" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:CheatsViewModel)DataContext).PressCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                </StackPanel>
+                            </ios:Card>
+                            <ios:Card Margin="0,22,0,0">
+                                <c:MoreRows Header="{l:T CheatsPage.Files}">
+                                    <ItemsControl ItemsSource="{Binding Files}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CheatFileRow">
+                                                <Grid ColumnDefinitions="*,Auto" Margin="20,9,14,9">
+                                                    <StackPanel><TextBlock Classes="m" Text="{Binding Name}" ToolTip.Tip="{Binding File.Path}" /><TextBlock Classes="s wrap" Classes.warn="{Binding IsBad}" Text="{Binding Detail}" /></StackPanel>
+                                                    <Button Grid.Column="1" Classes="icon" IsVisible="{Binding CanDelete}" ToolTip.Tip="{l:T Common.Delete}" AutomationProperties.Name="{l:T Common.Delete}" Command="{Binding $parent[UserControl].((vm:CheatsViewModel)DataContext).DeleteFileCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconTrash}" /></Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </c:MoreRows>
+                            </ios:Card>
+                        </StackPanel>
+                    </Grid>
+                </Panel>
+            </StackPanel>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

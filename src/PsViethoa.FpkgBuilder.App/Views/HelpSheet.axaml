@@ -1,0 +1,74 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.HelpSheet"
+             x:DataType="vm:MainViewModel" Width="720" Title="{l:T Help.Title}">
+    <StackPanel>
+        <c:Group Header="{l:T Help.Quick.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Quick.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Quick.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Quick.3}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Quick.4}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Quick.5}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Ps4.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Ps4.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Ps4.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Ps4.3}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Ps4.Tools}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Extract.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Extract.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Extract.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Extract.3}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Ftp.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Ftp.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Ftp.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Ftp.3}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Save.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Save.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Save.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Save.3}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Speed.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Speed.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Speed.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Speed.3}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Speed.4}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Notes.Title}"><StackPanel Margin="20,16" Spacing="10">
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.1}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.2}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.3}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.4}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.5}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.6}" />
+            <TextBlock Classes="wrap" Text="{l:T Help.Notes.7}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.Keys.Title}"><c:RowStack>
+            <c:Row Header="{l:T Help.Keys.Places}" Value="⌘ / Ctrl 1 … 5" />
+            <c:Row Header="{l:T Help.Keys.Search}" Value="⌘ / Ctrl K" />
+            <c:Row Header="{l:T Help.Keys.Build}" Value="⌘ / Ctrl B, F5" />
+            <c:Row Header="{l:T Help.Keys.Cancel}" Value="Esc" />
+            <c:Row Header="{l:T Help.Keys.CopyLog}" Value="⌘ / Ctrl L" />
+            <c:Row Header="{l:T Help.Keys.Help}" Value="F1" />
+        </c:RowStack></c:Group>
+        <c:Group Header="{l:T Help.Credits.Title}"><StackPanel Margin="20,16" Spacing="12">
+            <StackPanel><TextBlock Classes="t wrap" Text="{l:T Help.Credits.Team}" /><TextBlock Classes="s wrap" Text="{l:T Help.Credits.TeamRole}" /></StackPanel>
+            <StackPanel><TextBlock Classes="t wrap" Text="{l:T Help.Credits.Main}" /><TextBlock Classes="s wrap" Text="{l:T Help.Credits.MainRole}" /></StackPanel>
+            <TextBlock Classes="s wrap" Text="{l:T Help.Credits.Thanks}" />
+        </StackPanel></c:Group>
+        <c:Group Header="{l:T Help.About.Title}" Margin="0"><StackPanel Margin="20,16" Spacing="12">
+            <TextBlock Classes="wrap" Text="{l:T Help.About.Body}" />
+            <TextBlock Classes="s wrap" Text="{l:T Help.Trademark}" />
+            <TextBlock Classes="s wrap" Text="{Binding AppVersionText}" />
+            <Button Classes="link" HorizontalAlignment="Left" Click="OpenAuthor_Click" Content="{l:T Help.About.Author}" />
+        </StackPanel></c:Group>
+    </StackPanel>
+</c:SheetBody>

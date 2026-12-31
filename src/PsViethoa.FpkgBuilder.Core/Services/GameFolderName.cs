@@ -24,6 +24,31 @@ public static class GameFolderName
         return id.Length == 0 || name.Contains(id, StringComparison.OrdinalIgnoreCase) ? name : name + " " + id;
     }
 
+    /// <summary>Ghi vào thư mục này không lẫn với gì: chưa có, hoặc có mà trống.</summary>
+    public static bool IsFree(string folder)
+    {
+        try
+        {
+            return !File.Exists(folder) && (!Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Chính thư mục này nếu còn trống, không thì thêm " (2)", " (3)"…: kết quả mới không bao giờ trộn vào kết quả cũ.</summary>
+    public static string Free(string folder)
+    {
+        var candidate = folder;
+        for (var i = 2; !IsFree(candidate); i++)
+        {
+            candidate = $"{folder} ({i})";
+        }
+
+        return candidate;
+    }
+
     /// <summary>"EP0082-PPSA08668_00-..." → "PPSA08668" (ký tự 7..16 của Content ID); trống nếu không đúng dạng.</summary>
     public static string TitleIdOf(string? contentId)
     {

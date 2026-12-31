@@ -37,6 +37,8 @@ download_status=NO_EXTRA_DATA
         }
     }
 
+    private DlcBuildOptions Options(string output, string temporary) => new() { OutputFolder = Path.Combine(_root, output), TemporaryFolder = Path.Combine(_root, temporary), GameTitle = "Game" };
+
     private string MakeSource(bool withEmu)
     {
         var folder = Path.Combine(_root, "src-" + Guid.NewGuid().ToString("N")[..8]);
@@ -116,7 +118,7 @@ download_status=NO_EXTRA_DATA
         }
 
         var entries = DlcEmuIni.Parse(RealIni);
-        var built = DlcPackageBuilder.BuildAll(entries.Take(1).ToList(), Path.Combine(_root, "tpl-dlc"), Path.Combine(_root, "tpl-tmp"), "Stellar Blade", null, CancellationToken.None);
+        var built = DlcPackageBuilder.BuildAll(entries.Take(1).ToList(), Options("tpl-dlc", "tpl-tmp"), null, CancellationToken.None);
         var package = Assert.Single(built).OutputPath!;
         var passcode = new string('0', 32);
         Assert.True(PackageInspector.Inspect(package, passcode, CancellationToken.None).IsDlcWithData);
@@ -195,8 +197,7 @@ download_status=NO_EXTRA_DATA
         }
 
         var entries = DlcEmuIni.Parse(RealIni + "\n[PSAC]\ncontent_id=EP9000-PPSA13197_00-WITHDATA00000000\ndownload_status=DOWNLOADED\n");
-        var output = Path.Combine(_root, "dlc-out");
-        var results = DlcPackageBuilder.BuildAll(entries, output, Path.Combine(_root, "dlc-tmp"), "Stellar Blade", null, CancellationToken.None);
+        var results = DlcPackageBuilder.BuildAll(entries, Options("dlc-out", "dlc-tmp"), null, CancellationToken.None);
 
         // Mọi mục [PSAC] đều ra gói (như PS5_DLC_Converter): mục có dữ liệu mà không tìm thấy thư mục thì vẫn ra gói mở khoá quyền.
         Assert.Equal(4, results.Count);
@@ -214,6 +215,77 @@ download_status=NO_EXTRA_DATA
     }
 
     [Fact]
+    public void BuildAll_Stopped_KeepsFinishedPackagesAndNothingHalfWritten()
+    {
+        if (!BuildEngine.KeysAvailable)
+        {
+            return;
+        }
+
+        var entries = DlcEmuIni.Parse(RealIni).Where(entry => entry.IsAdditionalContent).ToList();
+        Assert.True(entries.Count >= 2);
+        var output = Path.Combine(_root, "dlc-stop");
+        var temporary = Path.Combine(_root, "dlc-stop-tmp");
+        // Gói cũ của mục thứ hai: dừng trước khi gói mới của nó xong thì nó phải còn nguyên.
+        var whole = DlcPackageBuilder.BuildOne(entries[1], Options("dlc-stop", "dlc-stop-tmp"), null, CancellationToken.None);
+        File.WriteAllText(whole.OutputPath!, "gói cũ");
+
+        using var stop = new CancellationTokenSource();
+        var built = new List<string>();
+        Assert.ThrowsAny<OperationCanceledException>(() => DlcPackageBuilder.BuildAll(entries, Options("dlc-stop", "dlc-stop-tmp"), entry =>
+        {
+            if (entry.Level == LogLevel.Success)
+            {
+                built.Add(entry.Message);
+                stop.Cancel();
+            }
+        }, stop.Token));
+
+        Assert.Single(built);
+        var packages = Directory.EnumerateFiles(output).ToList();
+        Assert.Equal(2, packages.Count);
+        Assert.Equal("gói cũ", File.ReadAllText(whole.OutputPath!));
+        Assert.Equal(entries[0].ContentId, PackageInspector.Inspect(packages.Single(path => path != whole.OutputPath), new string('0', 32), CancellationToken.None).ContentId);
+        Assert.Empty(Directory.EnumerateDirectories(output));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(60)]
+    [InlineData(200)]
+    public void BuildOne_StoppedInTheMiddle_LeavesNoPackageUnderItsName(int milliseconds)
+    {
+        if (!BuildEngine.KeysAvailable)
+        {
+            return;
+        }
+
+        var entry = DlcEmuIni.Parse("[PSAC]\ncontent_id=EP9000-PPSA13197_00-WITHDATA00000000\nmount_point=/app0/dlc01\ndownload_status=INSTALLED\n").Single();
+        var data = Directory.CreateDirectory(Path.Combine(_root, "dlc-big")).FullName;
+        var noise = new byte[48 << 20];
+        new Random(5).NextBytes(noise);
+        File.WriteAllBytes(Path.Combine(data, "big.bin"), noise);
+        var output = Directory.CreateDirectory(Path.Combine(_root, "dlc-mid")).FullName;
+        var temporary = Directory.CreateDirectory(Path.Combine(_root, "dlc-mid-tmp")).FullName;
+        using var stop = new CancellationTokenSource(milliseconds);
+        try
+        {
+            DlcPackageBuilder.BuildOne(entry, Options("dlc-mid", "dlc-mid-tmp"), null, stop.Token, data);
+            // Máy nhanh: xong trước khi kịp dừng, gói phải trọn vẹn.
+            Assert.Single(Directory.EnumerateFiles(output));
+        }
+        catch (OperationCanceledException)
+        {
+            Assert.Empty(Directory.EnumerateFileSystemEntries(output));
+        }
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+        Assert.Equal(noise.Length, new FileInfo(Path.Combine(data, "big.bin")).Length);
+        Assert.Single(Directory.EnumerateFileSystemEntries(data));
+    }
+
+    [Fact]
     public void Parse_ReadsMountPointAndSectionName()
     {
         var entries = DlcEmuIni.Parse("[PSAC]\ncontent_id=EP9000-PPSA13197_00-WITHDATA00000000\nmount_point=/app0/dlc01\ndownload_status=INSTALLED\n\n[PSAL]\ncontent_id=EP9000-PPSA13197_00-LICENSE000000000\ndownload_status=NO_EXTRA_DATA\n");
@@ -222,17 +294,18 @@ download_status=NO_EXTRA_DATA
         Assert.Equal("/app0/dlc01", entries[0].MountPoint);
         Assert.True(entries[0].IsAdditionalContent);
         Assert.Equal("PSAL", entries[1].Section);
-        Assert.False(entries[1].IsAdditionalContent);
+        Assert.True(entries[1].IsAdditionalContent);
+        Assert.True(entries[1].IsLicenseOnly);
 
         var source = Path.Combine(_root, "mount-source");
         Directory.CreateDirectory(Path.Combine(source, "dlc01"));
-        Assert.Null(entries[0].DataFolderIn(source));
+        Assert.Equal([null, null], DlcEmuInspector.MatchData(entries, source));
         File.WriteAllBytes(Path.Combine(source, "dlc01", "pack.bin"), new byte[16]);
-        Assert.Equal(Path.Combine(source, "dlc01"), entries[0].DataFolderIn(source));
-        Assert.Null(entries[0].DataFolderIn(null));
+        Assert.Equal([Path.Combine(source, "dlc01"), null], DlcEmuInspector.MatchData(entries, source));
+        Assert.Equal([null, null], DlcEmuInspector.MatchData(entries, (string?)null));
     }
 
-    /// <summary>Mục có mount_point trỏ vào thư mục dữ liệu trong game: gói DLC mang theo dữ liệu đó; nguồn không bị đụng tới; mục [PSAL] bỏ qua.</summary>
+    /// <summary>Mục có mount_point trỏ vào thư mục dữ liệu trong game: gói DLC mang theo dữ liệu đó, nguồn không bị đụng tới. [PSAL] cũng ra gói, [PSCONS] thì không.</summary>
     [Fact]
     public void BuildAll_PacksTheMountPointDataAndSkipsOtherSections()
     {
@@ -247,14 +320,18 @@ download_status=NO_EXTRA_DATA
         File.WriteAllBytes(Path.Combine(source, "dlc01", "sub", "More.bin"), new byte[1234]);
         var before = Directory.EnumerateFileSystemEntries(source, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(source, p)).OrderBy(p => p, StringComparer.Ordinal).ToList();
 
-        var entries = DlcEmuIni.Parse("[PSAC]\ncontent_id=EP9000-PPSA13197_00-WITHDATA00000000\nmount_point=/app0/dlc01\ndownload_status=INSTALLED\n\n[PSAL]\ncontent_id=EP9000-PPSA13197_00-LICENSE000000000\ndownload_status=NO_EXTRA_DATA\n");
-        var log = new List<LogEntry>();
-        var results = DlcPackageBuilder.BuildAll(entries, Path.Combine(_root, "dlc-data-out"), Path.Combine(_root, "dlc-data-tmp"), "Game", log.Add, CancellationToken.None, null, source);
+        var entries = DlcEmuIni.Parse("[PSAC]\ncontent_id=EP9000-PPSA13197_00-WITHDATA00000000\nmount_point=/app0/dlc01\ndownload_status=INSTALLED\n\n[PSAL]\ncontent_id=EP9000-PPSA13197_00-LICENSE000000000\ndownload_status=NO_EXTRA_DATA\n\n[PSCONS]\ncontent_id=EP9000-PPSA13197_00-CONSUMABLE000000\n");
+        var progress = new List<DlcProgress>();
+        var results = DlcPackageBuilder.BuildAll(entries, Options("dlc-data-out", "dlc-data-tmp") with { SourcePath = source, Progress = progress.Add }, null, CancellationToken.None);
 
-        var built = Assert.Single(results.Where(r => r.Success));
+        Assert.Equal(["PSAC", "PSAL"], results.Where(r => r.Success).Select(r => r.Entry.Section));
+        var built = results[0];
         Assert.Equal("EP9000-PPSA13197_00-WITHDATA00000000", built.Entry.ContentId);
         var skipped = Assert.Single(results.Where(r => !r.Success));
-        Assert.Equal("PSAL", skipped.Entry.Section);
+        Assert.True(skipped.IsSkipped);
+        Assert.Equal("PSCONS", skipped.Entry.Section);
+        Assert.True(progress.Zip(progress.Skip(1)).All(pair => pair.First.ReadBytes <= pair.Second.ReadBytes));
+        Assert.Equal(progress[^1].TotalBytes, progress[^1].ReadBytes);
 
         using (var reader = PackageReader.Open(built.OutputPath!, new string('0', 32), Path.Combine(_root, "dlc-data-tmp"), CancellationToken.None))
         {

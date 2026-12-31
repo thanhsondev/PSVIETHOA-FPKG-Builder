@@ -2,14 +2,15 @@ using System.Text.Json.Nodes;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
 /// <summary>
 /// Bản vá của bộ công cụ fix8 (<c>img_create --ref_pkg_path</c>): kiểm tra gói gốc trước khi chạy SDK, tạo bản vá thật qua
-/// Publishing Tools (khi có bộ công cụ/Wine) và các lỗi người dùng hay gặp (quên tăng contentVersion, chọn nhầm game).
+/// Publishing Tools (nơi khác: engine của ứng dụng) và các lỗi người dùng hay gặp (quên tăng contentVersion, chọn nhầm game).
 /// </summary>
-public sealed class SonySdkPatchTests : IDisposable
+public sealed class SonySdkPatchTests(ITestOutputHelper output) : IDisposable
 {
     private const string Passcode = "00000000000000000000000000000000";
     private const string ContentId = "EP9999-PPSA99996_00-PSVIETHOAPATCH00";
@@ -101,7 +102,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_BuildsADeltaAndItsRemasteredCompanion()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -129,23 +130,28 @@ public sealed class SonySdkPatchTests : IDisposable
         Assert.True(new FileInfo(outcome.OutputPath).Length < new FileInfo(companion).Length, "the delta must be smaller than the full companion");
         Assert.Equal(new FileInfo(outcome.OutputPath).Length, outcome.Verification.Length);
         Assert.Empty(Directory.EnumerateFiles(request.OutputFolder, "*.partial.pkg*"));
-        Assert.Contains(log, e => e.Message.Contains("--ref_pkg_path", StringComparison.Ordinal));
         Assert.Equal("01.001.000", PackageInspector.Inspect(companion, Passcode, CancellationToken.None).Params!.ContentVersion);
+        Assert.Empty(Directory.Exists(request.TemporaryFolder) ? Directory.EnumerateDirectories(request.TemporaryFolder, "patch-base-*") : []);
+
+        // Gói gốc không bị đụng tới.
+        Assert.True(PackageVerifier.VerifyContents(baseOutcome.OutputPath, Passcode, false, CancellationToken.None, null).IsValid);
+        if (!SonySdkToolchain.IsSupported)
+        {
+            return;
+        }
+
+        Assert.Contains(log, e => e.Message.Contains("--ref_pkg_path", StringComparison.Ordinal));
         var imageLog = File.ReadAllText(Directory.EnumerateFiles(Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs").Single(), "02-img-create.log").Single());
         Assert.Contains("--ref_pkg_path", imageLog);
         // Nguồn đầy đủ (không thiếu tệp nào của gói gốc): không ghép, không giải nén gì — đúng như bộ công cụ gốc.
         var projectLog = File.ReadAllText(Directory.EnumerateFiles(Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs").Single(), "01-create-gp5.log").Single());
         Assert.DoesNotContain("Update folder", projectLog);
-        Assert.Empty(Directory.Exists(request.TemporaryFolder) ? Directory.EnumerateDirectories(request.TemporaryFolder, "patch-base-*") : []);
-
-        // Gói gốc không bị đụng tới.
-        Assert.True(PackageVerifier.VerifyContents(baseOutcome.OutputPath, Passcode, false, CancellationToken.None, null).IsValid);
     }
 
     [Fact]
     public async Task Patch_StopsBeforePublishingToolsWhenTheVersionWasNotRaised()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -170,7 +176,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_RejectsABasePackageBuiltByTheBuiltInEngine()
     {
-        if (SonySdkToolchain.Resolve(out _) == null || !BuildEngine.KeysAvailable)
+        if (SonyTool.Missing(output) || SonyTool.EngineMissing(output))
         {
             return;
         }
@@ -219,7 +225,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_RejectsABasePackageOfAnotherGame()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -337,7 +343,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_FromAnUpdateFolderExtractsTheBaseAndBuildsADelta()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -368,10 +374,13 @@ public sealed class SonySdkPatchTests : IDisposable
         Assert.Equal("01.001.000", info.Params!.ContentVersion);
         Assert.Equal(ContentId, info.ContentId);
 
-        var projectLog = File.ReadAllText(Directory.EnumerateFiles(Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs").Single(), "01-create-gp5.log").Single());
-        Assert.Contains("Update folder: 1 file(s) replaced, 1 file(s) added", projectLog);
-        Assert.Contains("* eboot.bin", projectLog);
-        Assert.Contains("+ data/vi/lang.bin", projectLog);
+        if (SonySdkToolchain.IsSupported)
+        {
+            var projectLog = File.ReadAllText(Directory.EnumerateFiles(Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs").Single(), "01-create-gp5.log").Single());
+            Assert.Contains("Update folder: 1 file(s) replaced, 1 file(s) added", projectLog);
+            Assert.Contains("* eboot.bin", projectLog);
+            Assert.Contains("+ data/vi/lang.bin", projectLog);
+        }
 
         Assert.Equal(before, Snapshot(update));
         Assert.Empty(Directory.Exists(request.TemporaryFolder) ? Directory.EnumerateDirectories(request.TemporaryFolder, "patch-base-*") : []);
@@ -382,7 +391,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_OutputSelectionKeepsOnlyTheChosenFile()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -416,7 +425,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_ExactSourceTreatsMissingFilesAsDeleted()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }
@@ -445,7 +454,7 @@ public sealed class SonySdkPatchTests : IDisposable
     [Fact]
     public async Task Patch_FromAnUpdateFolderCanUseTheBaseGameFolder()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(output))
         {
             return;
         }

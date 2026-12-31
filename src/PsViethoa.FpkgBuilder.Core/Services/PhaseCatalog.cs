@@ -33,7 +33,7 @@ public static partial class PhaseCatalog
     /// <summary>Kiểm tra đầy đủ: giải mã + giải nén thử mọi tệp (engine VerifyPackageFull) — lâu ngang một lượt đọc hết gói.</summary>
     public static readonly BuildPhase VerifyFull = new("verify-full", 8, 10);
 
-    /// <summary>SDK Sony: chuẩn bị môi trường chạy (Wine / Visual C++) — lần đầu tạo WINEPREFIX mất vài chục giây.</summary>
+    /// <summary>SDK Sony: chuẩn bị môi trường chạy (Visual C++).</summary>
     public static readonly BuildPhase SdkRuntime = new("sdk-runtime", 1.5, 0);
 
     /// <summary>SDK Sony [1/3]: tạo dự án GP5 từ thư mục.</summary>
@@ -53,8 +53,12 @@ public static partial class PhaseCatalog
     public static IReadOnlyList<BuildPhase> LibraryPhases { get; } =
         [Prepare, InnerRead, InnerData, Layout, Naps, Outer, Keys, Cnt, Finalize];
 
+    /// <summary>Engine của ứng dụng ghi mọi thứ trong một lượt: sau phần nén chỉ còn một hai giây, nên thanh tiến độ gần như là số GB đã đóng.</summary>
+    public static IReadOnlyList<BuildPhase> NativePhases { get; } =
+        [Prepare, InnerRead with { Weight = 0.2 }, InnerData with { Weight = 97 }, Layout with { Weight = 0.2 }, Naps with { Weight = 0.2 }, Outer with { Weight = 0.3 }, Keys with { Weight = 0.1 }, Cnt with { Weight = 0.2 }, Finalize with { Weight = 0.3 }];
+
     /// <summary>Chuỗi giai đoạn đầy đủ cho một lần tạo gói (kèm bước chuẩn bị ảnh exFAT và kiểm tra của ứng dụng).</summary>
-    public static IReadOnlyList<BuildPhase> Sequence(bool computeSha256, BuildPhase? exFatPhase = null, bool fullVerify = false, bool sonySdk = false)
+    public static IReadOnlyList<BuildPhase> Sequence(bool computeSha256, BuildPhase? exFatPhase = null, bool fullVerify = false, bool sonySdk = false, bool native = false)
     {
         var list = new List<BuildPhase>(LibraryPhases.Count + 3);
         if (exFatPhase != null)
@@ -62,7 +66,7 @@ public static partial class PhaseCatalog
             list.Add(exFatPhase);
         }
 
-        list.AddRange(sonySdk ? SonySdkPhases : LibraryPhases);
+        list.AddRange(sonySdk ? SonySdkPhases : native ? NativePhases : LibraryPhases);
         if (computeSha256)
         {
             list.Add(Sha256);

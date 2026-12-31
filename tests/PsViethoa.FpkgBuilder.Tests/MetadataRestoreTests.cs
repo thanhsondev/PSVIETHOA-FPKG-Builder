@@ -8,6 +8,7 @@ using ImageMagick;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
@@ -26,7 +27,13 @@ public sealed class MetadataRestoreTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-meta-" + Guid.NewGuid().ToString("N"));
 
-    public MetadataRestoreTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public MetadataRestoreTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -248,7 +255,7 @@ public sealed class MetadataRestoreTests : IDisposable
     [Fact]
     public async Task SdkBuild_PacksTheRestoredMetadata()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }

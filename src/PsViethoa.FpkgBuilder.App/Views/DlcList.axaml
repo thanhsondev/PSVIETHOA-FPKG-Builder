@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:conv="using:PsViethoa.FpkgBuilder.App.Converters"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.DlcList"
+             x:DataType="vm:DlcChoice">
+    <StackPanel>
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0,20,0" MinHeight="54">
+            <CheckBox Classes="round" IsThreeState="False" IsChecked="{Binding IsAllSelected, Mode=TwoWay}" AutomationProperties.Name="{l:T Dlc.All}" />
+            <TextBlock Grid.Column="1" Classes="t" Text="{l:T Dlc.All}" Margin="4,0,12,0" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Classes="s num" Text="{Binding CountText}" TextAlignment="{DynamicResource UiEnd}" />
+                <TextBlock Classes="s num" Text="{Binding DataText}" TextAlignment="{DynamicResource UiEnd}" IsVisible="{Binding DataText, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+            </StackPanel>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DlcRow">
+                    <Border BorderBrush="{DynamicResource IosLine}" BorderThickness="0,0.5,0,0" Margin="50,0,0,0" Padding="0,8,16,9">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <CheckBox Classes="round" IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Label}" />
+                            <StackPanel Grid.Column="1" Margin="4,0,14,0" VerticalAlignment="Center" Spacing="1">
+                                <TextBox Classes="name" Text="{Binding Name, Mode=TwoWay}" Watermark="{Binding Original}" MaxLength="120" AutomationProperties.Name="{Binding Label}" />
+                                <TextBlock Classes="s num" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="small" VerticalAlignment="Center" Content="{l:T Dlc.BuildOne}" ToolTip.Tip="{l:T Dlc.BuildOneTip}" Command="{Binding BuildCommand}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

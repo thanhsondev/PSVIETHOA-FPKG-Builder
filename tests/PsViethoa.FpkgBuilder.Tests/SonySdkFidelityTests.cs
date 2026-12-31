@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
@@ -24,7 +25,13 @@ public sealed class SonySdkFidelityTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-sdkfid-" + Guid.NewGuid().ToString("N"));
 
-    public SonySdkFidelityTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public SonySdkFidelityTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -56,7 +63,7 @@ public sealed class SonySdkFidelityTests : IDisposable
         File.WriteAllBytes(Path.Combine(source, "sce_sys", "keystone"), new byte[96]);
         File.WriteAllBytes(Path.Combine(source, "sce_sys", "playgo-chunk.dat"), new byte[4]);
         File.WriteAllBytes(Path.Combine(source, "sce_sys", "icon0.dds"), new byte[4]);
-        File.WriteAllBytes(Path.Combine(source, "sce_sys", "icon0.png"), PngHeader(2));
+        File.WriteAllBytes(Path.Combine(source, "sce_sys", "icon0.png"), SmallPng(2));
         File.WriteAllBytes(Path.Combine(source, "sce_sys", "about", "right.sprx"), new byte[4]);
         File.WriteAllBytes(Path.Combine(source, "sce_sys", "trophy2", "trophy00.ucp"), new byte[4]);
         File.WriteAllBytes(Path.Combine(source, "eboot.bin"), new byte[16]);
@@ -219,7 +226,7 @@ public sealed class SonySdkFidelityTests : IDisposable
         Assert.Null(SonySdkProject.RequiredPngColorType("pic2_123.png"));
         Assert.Null(SonySdkProject.RequiredPngColorType("picture.png"));
         Assert.Null(SonySdkProject.PngColorType(Path.Combine(source, "pic1.png")));
-        File.WriteAllBytes(Path.Combine(source, "pic1.png"), PngHeader(2));
+        File.WriteAllBytes(Path.Combine(source, "pic1.png"), SmallPng(2));
         Assert.Equal(2, SonySdkProject.PngColorType(Path.Combine(source, "pic1.png")));
     }
 
@@ -238,7 +245,7 @@ public sealed class SonySdkFidelityTests : IDisposable
                 calls.Add((Path.GetFileName(dds), png, alpha));
             }
 
-            File.WriteAllBytes(png, PngHeader(alpha ? (byte)6 : (byte)2));
+            File.WriteAllBytes(png, SmallPng(alpha ? (byte)6 : (byte)2));
         }
 
         var work = SonySdkProject.RealPath(Path.Combine(_root, "rec"));
@@ -257,9 +264,8 @@ public sealed class SonySdkFidelityTests : IDisposable
     }
 
     /// <summary>Chạy chính script Python của bộ công cụ (kèm trong libs/sony-sdk) trên cùng cây tệp và so từng byte.</summary>
-    /// <summary>Phần đầu một PNG 8 bit (chữ ký + IHDR 1×1) với kiểu màu <paramref name="colorType"/> — đủ cho png_color_type của script.</summary>
-    internal static byte[] PngHeader(byte colorType) =>
-        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, colorType, 0, 0, 0, 0, 0, 0, 0];
+    /// <summary>PNG 8 bit 1×1 lành lặn với kiểu màu <paramref name="colorType"/>.</summary>
+    internal static byte[] SmallPng(byte colorType) => SonySdkTests.MinimalPng(colorType);
 
     /// <summary>
     /// Tệp SELF tổng hợp: magic PS4 (<paramref name="legacy"/>) hoặc Prospero, header ghi ranh giới .sceversion ở 0x40 nhưng bản ghi thật
@@ -326,7 +332,7 @@ public sealed class SonySdkFidelityTests : IDisposable
         File.WriteAllBytes(Path.Combine(source, "sce_module", "libB.prx"), SelfFile(legacy: false, misalignment: 0));
         File.WriteAllBytes(Path.Combine(source, "sce_module", "libC.prx"), SelfFile(legacy: false, misalignment: 5));
 
-        // Khôi phục PNG: cùng prospero-dds2png.exe cho cả hai bên (script nhận bộ chuyển đổi .py → bọc Wine trên macOS).
+        // Khôi phục PNG: cùng prospero-dds2png.exe cho cả hai bên (chỉ trên Windows).
         var runtime = SonySdkToolchain.Resolve(out _);
         var converterExe = runtime == null ? null : Path.Combine(runtime.ToolkitRoot, SonySdkBuilder.DdsConverterFileName);
         Action<string, string, bool>? converter = null;
@@ -342,25 +348,9 @@ public sealed class SonySdkFidelityTests : IDisposable
             File.Copy(Path.Combine(source, "sce_sys", "pic0.dds"), Path.Combine(source, "sce_sys", "pic2.dds"));
             // pic1.png sai chế độ màu (RGBA thay vì RGB) có pic1.dds: script thay bằng bản chuyển từ DDS; PNG hợp lệ không có DDS giữ nguyên.
             File.Copy(Path.Combine(source, "sce_sys", "pic0.dds"), Path.Combine(source, "sce_sys", "pic1.dds"));
-            File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic1.png"), PngHeader(6));
-            File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic2_01.png"), PngHeader(6));
-            string converterForScript;
-            if (runtime!.UsesWine)
-            {
-                converterForScript = Path.Combine(_root, "dds2png-wine.py");
-                File.WriteAllText(converterForScript,
-                    "import os, subprocess, sys\n" +
-                    "def z(p): return 'Z:' + os.path.abspath(p).replace('/', '\\\\')\n" +
-                    "a = sys.argv[1:]\n" +
-                    "env = dict(os.environ, WINEPREFIX=" + Quote(runtime.WinePrefix!) + ", WINEDEBUG='-all', WINEDLLOVERRIDES='mscoree,mshtml=')\n" +
-                    "sys.exit(subprocess.call([" + Quote(runtime.WinePath!) + ", " + Quote(runtime.ToolPath(converterExe)) + ", z(a[0]), z(a[1])] + a[2:], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))\n");
-            }
-            else
-            {
-                converterForScript = converterExe;
-            }
-
-            extra.AddRange(["--dds-converter", converterForScript]);
+            File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic1.png"), SmallPng(6));
+            File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic2_01.png"), SmallPng(6));
+            extra.AddRange(["--dds-converter", converterExe]);
             converter = (dds, png, alpha) =>
             {
                 var arguments = new List<string> { runtime.ToolPath(dds), runtime.ToolPath(png) };
@@ -530,7 +520,7 @@ public sealed class SonySdkFidelityTests : IDisposable
         Assert.Equal(Path.Combine(nested, "toolchain"), SonySdkToolchain.ToolchainIn(nested));
         Assert.Equal(Path.Combine(nested, "toolchain"), SonySdkToolchain.ToolchainIn(Path.Combine(nested, "toolchain")));
         Assert.Null(SonySdkToolchain.ToolchainIn(_root));
-        Assert.Equal(nested, new SonySdkRuntime(Path.Combine(nested, "toolchain"), null, null).ToolkitRoot);
+        Assert.Equal(nested, new SonySdkRuntime(Path.Combine(nested, "toolchain")).ToolkitRoot);
     }
 
     private static string Quote(string value) => "'" + value.Replace("\\", "\\\\").Replace("'", "\\'") + "'";

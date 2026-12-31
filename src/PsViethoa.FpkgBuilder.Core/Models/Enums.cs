@@ -39,6 +39,25 @@ public enum KrakenBackendKind
     Uncompressed,
 }
 
+/// <summary>Khi nào gói ứng dụng PS5 được tạo thẳng bằng engine của ứng dụng, với cùng dự án GP5 mà SDK Sony nhận.</summary>
+public enum NativeEngineMode
+{
+    /// <summary>
+    /// Windows (mặc định ở đó): SDK Sony, không có thì engine tích hợp kiểu fpkg-gui. macOS và Linux: như <see cref="Automatic"/> khi
+    /// <see cref="BuildRequest.UseSonySdk"/> bật, engine cũ khi tắt.
+    /// </summary>
+    Off,
+
+    /// <summary>
+    /// Tự động (mặc định trên macOS và Linux): dùng khi engine làm được lượt này (<see cref="Services.NativePackageBuilder.Supports"/>); không thì engine cũ, trên Windows
+    /// là SDK Sony.
+    /// </summary>
+    Automatic,
+
+    /// <summary>Bắt buộc: không dùng được thì báo lỗi thay vì chuyển sang engine khác.</summary>
+    Required,
+}
+
 /// <summary>Cách đưa nội dung ảnh exFAT vào quá trình tạo gói.</summary>
 public enum ExFatStrategy
 {

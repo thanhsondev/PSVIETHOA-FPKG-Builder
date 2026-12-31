@@ -1,0 +1,45 @@
+<views:DialogCard xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+                  xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+                  xmlns:browser="using:PsViethoa.FpkgBuilder.Core.Browser"
+                  xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+                  x:Class="PsViethoa.FpkgBuilder.App.Views.BrowserDialog"
+                  x:DataType="vm:BrowserViewModel">
+    <DockPanel Margin="24,22,24,20">
+        <Button DockPanel.Dock="Bottom" Name="CloseButton" HorizontalAlignment="Right" MinWidth="92" Margin="0,20,0,0" Click="Close_Click" Content="{l:T Common.Close}" />
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Classes="h2" Text="{l:T BrowserPage.Title}" />
+                        <TextBlock Classes="s" Text="{Binding StateText}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" AutomationProperties.Name="{l:T BrowserPage.Title}" />
+                </Grid>
+                <StackPanel Spacing="10" IsVisible="{Binding IsEnabled}">
+                    <ComboBox ItemsSource="{Binding Installed}" SelectedItem="{Binding Selected, Mode=TwoWay}" HorizontalAlignment="Stretch" PlaceholderText="{l:T BrowserPage.NoBrowser}" AutomationProperties.Name="{l:T BrowserPage.Browser}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="browser:InstalledBrowser"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <SelectableTextBlock Text="{Binding Selected?.Steps}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" />
+                    <Button HorizontalAlignment="Left" Content="{l:T BrowserPage.Folder}" Command="{Binding OpenFolderCommand}" IsVisible="{Binding Selected?.Supported, FallbackValue=False, TargetNullValue=False}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Browsers}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="browser:PairedBrowser">
+                            <Border BorderBrush="{DynamicResource IosLine}" BorderThickness="0,1,0,0" Padding="0,8">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="s" Text="{Binding Version}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Classes="plain" Content="{l:T BrowserPage.Forget}" Command="{Binding $parent[ItemsControl].((vm:BrowserViewModel)DataContext).ForgetCommand}" CommandParameter="{Binding}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</views:DialogCard>

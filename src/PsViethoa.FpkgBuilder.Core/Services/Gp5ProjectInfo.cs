@@ -4,8 +4,8 @@ using PsViethoa.FpkgBuilder.Core.Localization;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
-/// <summary>Một tệp mà dự án GP5 sẽ đóng vào gói: đường dẫn trên đĩa, đường dẫn đích trong gói (dùng '/') và kích thước.</summary>
-public sealed record Gp5Entry(string SourcePath, string DestinationPath, long Length);
+/// <summary>Một tệp mà dự án GP5 sẽ đóng vào gói: đường dẫn trên đĩa, đường dẫn đích trong gói (dùng '/'), kích thước và chunk PlayGo.</summary>
+public sealed record Gp5Entry(string SourcePath, string DestinationPath, long Length, int Chunk = 0);
 
 /// <summary>
 /// Đọc tệp dự án GP5 (*.gp5) qua LibProsperoPkg và phân giải các đường dẫn quan trọng (thư mục gốc, param.json, icon,
@@ -187,9 +187,64 @@ public sealed class Gp5ProjectInfo
         }
     }
 
+    /// <summary>Thư mục dự án khai báo mà không có tệp nào: thư mục ảo, hoặc thư mục nguồn rỗng (kể cả thư mục con của nó).</summary>
+    public IEnumerable<string> EnumerateEmptyFolders()
+    {
+        var declared = (IsFlat ? _project.Folders : _project.RootDir?.Directories) ?? [];
+        var result = new List<string>();
+        foreach (var directory in declared)
+        {
+            Visit(directory, string.Empty);
+        }
+
+        if (!IsFlat && RootFolder != null)
+        {
+            AddTree(RootFolder, string.Empty, new MaskSet(_project.RootDir?.DirExclude));
+        }
+
+        return result;
+
+        void Visit(Gp5Dir directory, string parent)
+        {
+            var prefix = JoinDestination(parent, directory.DestinationPath);
+            if (prefix.Length > 0)
+            {
+                result.Add(prefix);
+            }
+
+            foreach (var child in directory.Directories ?? [])
+            {
+                Visit(child, prefix);
+            }
+
+            if (!directory.Virtual && !string.IsNullOrWhiteSpace(directory.SourcePath))
+            {
+                AddTree(ResolvePath(directory.SourcePath), prefix, new MaskSet(directory.DirExclude));
+            }
+        }
+
+        void AddTree(string source, string prefix, MaskSet exclude)
+        {
+            if (!Directory.Exists(source))
+            {
+                return;
+            }
+
+            foreach (var child in new DirectoryInfo(source).EnumerateDirectories("*", ShallowOptions))
+            {
+                if (!exclude.Matches(child.Name) && !_globalExclude.Matches(child.Name))
+                {
+                    var destination = JoinDestination(prefix, child.Name);
+                    result.Add(destination);
+                    AddTree(child.FullName, destination, exclude);
+                }
+            }
+        }
+    }
+
     // ===================== Liệt kê =====================
 
-    private IEnumerable<Gp5Entry> EnumerateExplicitFiles(IEnumerable<Gp5File>? files, string prefix, HashSet<string> seen)
+    private IEnumerable<Gp5Entry> EnumerateExplicitFiles(IEnumerable<Gp5File>? files, string prefix, HashSet<string> seen, int chunk = 0)
     {
         foreach (var file in files ?? [])
         {
@@ -218,22 +273,23 @@ public sealed class Gp5ProjectInfo
 
             if (seen.Add(destination))
             {
-                yield return new Gp5Entry(source, destination, length);
+                yield return new Gp5Entry(source, destination, length, file.ChunkSpecified ? file.Chunk : chunk);
             }
         }
     }
 
-    private IEnumerable<Gp5Entry> EnumerateDirectory(Gp5Dir directory, string parentPrefix, HashSet<string> seen)
+    private IEnumerable<Gp5Entry> EnumerateDirectory(Gp5Dir directory, string parentPrefix, HashSet<string> seen, int parentChunk = 0)
     {
+        var chunk = directory.ChunkSpecified ? directory.Chunk : parentChunk;
         var prefix = JoinDestination(parentPrefix, directory.DestinationPath);
-        foreach (var entry in EnumerateExplicitFiles(directory.Files, prefix, seen))
+        foreach (var entry in EnumerateExplicitFiles(directory.Files, prefix, seen, chunk))
         {
             yield return entry;
         }
 
         foreach (var child in directory.Directories ?? [])
         {
-            foreach (var entry in EnumerateDirectory(child, prefix, seen))
+            foreach (var entry in EnumerateDirectory(child, prefix, seen, chunk))
             {
                 yield return entry;
             }
@@ -252,7 +308,7 @@ public sealed class Gp5ProjectInfo
 
         foreach (var entry in Walk(source, prefix, new MaskSet(directory.DirExclude), new MaskSet(directory.FileExclude), new MaskSet(directory.FileInclude), seen))
         {
-            yield return entry;
+            yield return chunk == 0 ? entry : entry with { Chunk = chunk };
         }
     }
 
@@ -450,6 +506,12 @@ public sealed class Gp5ProjectInfo
     private string ResolvePath(string path)
     {
         var normalized = path.Trim().Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        if (!OperatingSystem.IsWindows() && normalized.StartsWith("Z:/", StringComparison.OrdinalIgnoreCase))
+        {
+            // Dự án các bản trước để lại cạnh gói (giữ tệp trung gian) ghi đường dẫn kiểu Windows theo ổ Z:, tức là gốc "/".
+            normalized = normalized[2..];
+        }
+
         try
         {
             return Path.IsPathRooted(normalized)

@@ -59,7 +59,7 @@ public sealed partial class ExtractionViewModel
             var where = IsNextToPackage ? Loc.T("Extract.FolderPlan.NextTo") : Loc.F("Extract.FolderPlan.In", BaseFolder);
             return _info == null
                 ? Loc.F("Extract.FolderPlan.Pending", where)
-                : Loc.F("Extract.FolderPlan.Ready", GameFolderName, where);
+                : Loc.F("Extract.FolderPlan.Ready", Path.GetFileName(OutputFolder.Trim()), where);
         }
     }
 
@@ -102,7 +102,14 @@ public sealed partial class ExtractionViewModel
         NotifyFolderTexts();
     }
 
-    /// <summary>Thư mục xuất tự đặt: &lt;gốc&gt;/&lt;Tên game&gt; &lt;ID&gt;; gốc trống = cạnh tệp gói.</summary>
+    /// <summary>Lượt giải nén đã dừng hay hỏng giữa chừng. Chạy lại đúng các tệp đó thì ghi tiếp vào chỗ cũ, không tạo thêm thư mục đánh số.</summary>
+    /// <param name="Chosen">Thư mục ghi trong ô lúc bấm chạy.</param>
+    /// <param name="Folder">Thư mục đã ghi vào.</param>
+    private sealed record UnfinishedRun(string Package, string Chosen, int Files, long Bytes, string Folder);
+
+    private UnfinishedRun? _unfinished;
+
+    /// <summary>Thư mục xuất tự đặt: &lt;gốc&gt;/&lt;Tên game&gt; &lt;ID&gt;, trùng thư mục đã có tệp thì thêm số; gốc trống = cạnh tệp gói.</summary>
     private string AutoOutputFor(string packagePath)
     {
         try
@@ -113,21 +120,21 @@ public sealed partial class ExtractionViewModel
                 return string.Empty;
             }
 
-            var name = _info != null && string.Equals(_info.Path, packagePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-                ? GameFolderFor(_info)
-                : string.Empty;
-            if (name.Length == 0)
-            {
-                // Chưa đọc được thông tin gói: giữ cách đặt cũ, đổi sang tên game ngay khi gói mở xong.
-                name = Path.GetFileNameWithoutExtension(packagePath) + "-extract";
-            }
-
-            return Path.Combine(root, name);
+            return Core.Services.GameFolderName.Free(Path.Combine(root, OwnFolderName(packagePath)));
         }
         catch (Exception)
         {
             return string.Empty;
         }
+    }
+
+    /// <summary>Tên thư mục riêng của gói. Chưa đọc được thông tin gói thì theo tên tệp, đổi sang tên game ngay khi gói mở xong.</summary>
+    private string OwnFolderName(string packagePath)
+    {
+        var name = _info != null && string.Equals(_info.Path, packagePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            ? GameFolderFor(_info)
+            : string.Empty;
+        return name.Length > 0 ? name : Path.GetFileNameWithoutExtension(packagePath) + "-extract";
     }
 
     /// <summary>"&lt;Tên game&gt; &lt;PPSAxxxxx&gt;" — tên từ param.json, ID là ký tự 7..16 của Content ID.</summary>

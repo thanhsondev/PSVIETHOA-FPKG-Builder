@@ -24,8 +24,8 @@ public sealed partial class FtpView : UserControl
     private readonly ListBox _localList;
     private readonly ListBox _remoteList;
     private readonly ListBox _logList;
-    private readonly Border _localPane;
-    private readonly Border _remotePane;
+    private readonly Control _localPane;
+    private readonly Control _remotePane;
     private Point? _dragStart;
     private ListBox? _dragSource;
     private PointerPressedEventArgs? _dragPress;
@@ -37,8 +37,8 @@ public sealed partial class FtpView : UserControl
         _localList = this.FindControl<ListBox>("LocalList")!;
         _remoteList = this.FindControl<ListBox>("RemoteList")!;
         _logList = this.FindControl<ListBox>("FtpLogList")!;
-        _localPane = this.FindControl<Border>("LocalPane")!;
-        _remotePane = this.FindControl<Border>("RemotePane")!;
+        _localPane = this.FindControl<Control>("LocalPane")!;
+        _remotePane = this.FindControl<Control>("RemotePane")!;
 
         _localList.SelectionChanged += (_, _) => Sync(_localList, ViewModel?.SelectedLocal);
         _remoteList.SelectionChanged += (_, _) => Sync(_remoteList, ViewModel?.SelectedRemote);
@@ -79,6 +79,7 @@ public sealed partial class FtpView : UserControl
             }
         };
         DataContextChanged += (_, _) => HookLog();
+        SizeChanged += (_, e) => Classes.Set("narrow", e.NewSize.Width < 960);
     }
 
     /// <summary>Chiều cao tối thiểu của trang: thêm chỗ cho khung nhật ký lệnh FTP khi mở.</summary>
@@ -87,7 +88,7 @@ public sealed partial class FtpView : UserControl
         var scroll = this.FindControl<ScrollViewer>("PageScroll");
         if (scroll != null)
         {
-            Controls.ViewportFill.SetMinContentHeight(scroll, ViewModel?.ShowLog == true ? 840 : 680);
+            Controls.ViewportFill.SetMinContentHeight(scroll, 420 + (ViewModel is { ShowQueue: true, HasTransfers: true } ? 170 : 0) + (ViewModel?.ShowLog == true ? 164 : 0));
         }
     }
 

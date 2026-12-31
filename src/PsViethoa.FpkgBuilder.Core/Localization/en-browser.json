@@ -1,0 +1,13 @@
+{
+  "BrowserBridge.ExtractFailed": "Could not write the browser extension. Check access to the app data folder.",
+  "BrowserBridge.Chromium": "Open {0}, enable Developer mode, choose Load unpacked and select {1}. Open the extension and choose Connect.",
+  "BrowserBridge.Firefox": "Open about:debugging#/runtime/this-firefox, choose Load Temporary Add-on and select manifest.json in {0}. Open the extension and choose Connect. Load it again after restarting Firefox.",
+  "BrowserBridge.Safari": "Safari cannot load this extension. Paste a link on the Install page instead.",
+  "BrowserBridge.Title": "Your browser found a package",
+  "BrowserBridge.ChooseAction": "Install it on the PS5 now?",
+  "BrowserBridge.Install": "Install on PS5",
+  "BrowserBridge.Keep": "Add to list",
+  "BrowserBridge.Download": "Download in browser",
+  "BrowserBridge.NotPkg": "This file is not a PS4 or PS5 package.",
+  "BrowserBridge.GivenBack": "The browser downloads it as usual."
+}

@@ -1,0 +1,20 @@
+{
+  "Intake.Error.PathMissing": "File or folder not found: {0}",
+  "Intake.Error.Unreadable": "Could not read item ({0}): {1}",
+  "Intake.Error.UnsupportedAction": "This action is not available for {0}.",
+  "Intake.Space.Ok": "{0}: needs {1}, {2} free.",
+  "Intake.Space.Low": "{0}: needs {1}, only {2} free ({3} short).",
+  "Intake.Space.Unknown": "{0}: needs {1}, free space could not be checked.",
+  "Intake.Space.TempOk": "Temporary folder ({0}): needs {1}, {2} free.",
+  "Intake.Space.TempLow": "Not enough free space in the temporary folder ({0}): needs {1}, only {2} free ({3} short).",
+  "Archive.Error.NotArchive": "Unsupported or unrecognized archive format: {0}",
+  "Archive.Error.PasswordRequired": "This archive requires a password.",
+  "Archive.Error.PasswordWrong": "Incorrect archive password.",
+  "Archive.Error.MissingPart": "Missing archive volume part: {0}",
+  "Archive.Error.UnsafePath": "Archive entry points outside the target folder: {0}",
+  "Archive.Error.Corrupt": "The archive is damaged or incomplete: {0}",
+  "Archive.Error.Truncated": "The archive ended unexpectedly before all data was read ({0}).",
+  "Archive.Error.SizeMismatch": "Entry {0} did not match its announced size (expected {1}, got {2}).",
+  "Archive.Error.EntryNotFound": "Entry {0} was not found in the archive.",
+  "Archive.Error.NoPackages": "This archive does not contain any PS4 or PS5 packages."
+}

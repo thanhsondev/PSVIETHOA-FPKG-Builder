@@ -127,6 +127,25 @@ public sealed class BuildRequest
     public bool KeepDlcEmu { get; set; } = true;
 
     /// <summary>
+    /// DLC là nội dung thêm của PS5: gói game không mang bộ giả lập DLC và dữ liệu DLC, và sau gói game mỗi DLC trong dlc_emu.ini thành một gói riêng. Có bộ giả lập trong gói
+    /// thì game hỏi nó chứ không hỏi PS5, nên hai cách không đi cùng nhau. App và dòng lệnh bật sẵn (chủ dự án quyết định ngày 2026-12-31). Bản update đi theo gói gốc: gói gốc còn
+    /// bộ giả lập thì giữ nguyên, không còn thì không đưa trở lại; không bao giờ tạo lại gói DLC.
+    /// </summary>
+    public bool DlcAsPackages { get; set; }
+
+    /// <summary>Chỉ những DLC này thành gói, theo Content ID ghi trong ini hoặc theo nhãn; null = mọi DLC. Dữ liệu của DLC không chọn không nằm trong gói nào.</summary>
+    public IReadOnlyCollection<string>? DlcOnly { get; set; }
+
+    /// <summary>Những DLC đã có gói từ lượt trước, theo Content ID ghi trong ini: không làm lại.</summary>
+    public IReadOnlyCollection<string>? DlcReady { get; set; }
+
+    /// <summary>Tên người dùng đặt cho từng DLC, theo Content ID ghi trong ini hoặc theo nhãn 16 ký tự.</summary>
+    public IReadOnlyDictionary<string, string>? DlcNames { get; set; }
+
+    /// <summary>Bộ giả lập DLC có ở lại trong gói game không.</summary>
+    public bool HoldsDlcEmu => KeepDlcEmu && !DlcAsPackages;
+
+    /// <summary>
     /// Đặt <c>versionFileUri</c> trong param.json thành chuỗi rỗng lúc tạo gói: gói tự tạo không cập nhật qua URL phiên bản của
     /// gói gốc. Mặc định bật; tệp nguồn được khôi phục nguyên vẹn sau khi tạo gói.
     /// </summary>
@@ -179,11 +198,26 @@ public sealed class BuildRequest
     public bool SdkApplyPackageDetails { get; set; }
 
     /// <summary>
-    /// Tạo gói bằng SDK Sony (Publishing Tools 2.79 đã vá, bộ công cụ sdk-fpkg729-fix) thay vì engine tích hợp. Mặc định bật.
-    /// Chạy trực tiếp trên Windows, qua Wine kèm theo trên macOS. Chỉ áp dụng cho gói ứng dụng dạng lớp ngoài không mã hoá; nguồn
-    /// phải có sce_sys/keystone 96 byte. Không dùng được (thiếu bộ công cụ / Wine) thì tạo bằng engine tích hợp.
+    /// Tạo gói theo chuẩn SDK Sony thay vì engine tích hợp kiểu fpkg-gui. Mặc định bật. Windows: bằng chính Publishing Tools 2.79 đã vá (bộ công cụ
+    /// sdk-fpkg729-fix); macOS và Linux: bằng engine của ứng dụng, cho ra gói như vậy. Chỉ áp dụng cho gói ứng dụng dạng lớp ngoài không mã hoá; nguồn
+    /// phải có sce_sys/keystone 96 byte. Không dùng được thì tạo bằng engine tích hợp.
     /// </summary>
     public bool UseSonySdk { get; set; } = true;
+
+    /// <summary>
+    /// Tạo gói ứng dụng và bản cập nhật bằng engine của ứng dụng từ đúng dự án GP5 của SDK Sony (chunk PlayGo, tệp giữ chỗ, UCP, SELF, param.json như nhau).
+    /// Khi dùng được thì đứng trước <see cref="UseSonySdk"/>. Ứng dụng và CLI đặt <see cref="DefaultNativeEngine"/>; ở đây để Off cho nơi gọi nào không nói gì.
+    /// </summary>
+    public NativeEngineMode NativeEngine { get; set; }
+
+    /// <summary>Mặc định của ứng dụng và CLI: macOS và Linux dùng engine của ứng dụng; Windows chạy thẳng công cụ của Sony như trước.</summary>
+    public static NativeEngineMode DefaultNativeEngine => OperatingSystem.IsWindows() ? NativeEngineMode.Off : NativeEngineMode.Automatic;
+
+    /// <summary>Mức nén riêng cho engine của ứng dụng (CLI: --level, --preset); null = theo <see cref="SdkCompressionLevel"/>, rồi mức 7 như SDK Sony.</summary>
+    public int? NativeCompressionLevel { get; set; }
+
+    /// <summary>Mức Publishing Tools dùng khi không truyền --compression_level.</summary>
+    public const int SonyDefaultCompressionLevel = 7;
 
     /// <summary>
     /// SDK Sony trên Windows: mở trước song song mọi tệp nguồn (chỉ đọc) để Windows Defender quét song song trước khi Publishing
@@ -209,6 +243,15 @@ public sealed class BuildRequest
     /// contentVersion của nguồn phải cao hơn gói gốc. Null = gói đầy đủ.
     /// </summary>
     public string? SdkReferencePackage { get; set; }
+
+    /// <summary>
+    /// Các bản cập nhật (UPDATE_….pkg) đang cài trên gói gốc <see cref="SdkReferencePackage"/>, thứ tự nào cũng được. PS5 chỉ nhận bản cập nhật được
+    /// tạo từ đúng trạng thái đang có trên máy; rỗng = máy chỉ có gói gốc.
+    /// </summary>
+    public IReadOnlyList<string> InstalledUpdates { get; set; } = [];
+
+    /// <summary>Tệp đang được đọc trong thư mục xuất: không bao giờ đổi tên hay ghi đè.</summary>
+    internal IReadOnlyList<string> KeepFiles { get; set; } = [];
 
     /// <summary>
     /// Bản vá (có <see cref="SdkReferencePackage"/>) từ nguồn là thư mục: công cụ so đường dẫn tệp của nguồn với gói gốc; tệp gói gốc

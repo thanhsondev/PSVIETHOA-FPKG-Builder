@@ -349,6 +349,7 @@ public static class Ps4ProjectBuilder
         File.WriteAllBytes(stagedSfo, patchedSfo);
         var paths = overlay ?? CollectPaths(image, request.Kind, job.Token);
         paths["sce_sys/param.sfo"] = stagedSfo;
+        Ps4Pictures.Repair(paths, stage, request.Kind != Ps4JobKind.Patch, (text, level) => job.Log(text, level));
         var credit = Path.Combine(stage, "PSVIETHOA.COM.txt");
         File.WriteAllText(credit, "Bản quyền Việt hóa: Ngô Phi Phương x PSVIETHOA.COM\r\nhttps://psviethoa.com/\r\n", new UTF8Encoding(false));
         paths["PSVIETHOA.COM.txt"] = credit;
@@ -411,7 +412,8 @@ public static class Ps4ProjectBuilder
         var total = records.Sum(f => f.Bytes);
         if (!request.ProjectOnly)
         {
-            Ps4Files.CheckSpace(request.Output, checked((long)(total * 2.1) + 512L * 1024 * 1024));
+            // orbis-pub-cmd ghi ảnh hai lần (tệp tạm rồi PKG); engine tự viết ghi thẳng vào PKG.
+            Ps4Files.CheckSpace(request.Output, checked((long)(total * (Native.Ps4NativeEngine.IsSelected(request) ? 1.01 : 2.1)) + 512L * 1024 * 1024));
         }
 
         var (chunks, fileOptions) = request.Kind == Ps4JobKind.Dlc
@@ -432,7 +434,7 @@ public static class Ps4ProjectBuilder
 
         if (request.Kind == Ps4JobKind.Patch)
         {
-            package.Add(new XAttribute("app_path", job.ToolPath(request.BasePackage)));
+            package.Add(new XAttribute("app_path", Path.GetFullPath(request.BasePackage)));
         }
 
         var fileNodes = new XElement("files", new XAttribute("img_no", "0"));
@@ -442,7 +444,7 @@ public static class Ps4ProjectBuilder
         {
             var parts = entry.Target.Split('/');
             AddDirectories(directories, dirMap, parts);
-            var node = new XElement("file", new XAttribute("targ_path", string.Join('/', parts)), new XAttribute("orig_path", job.ToolPath(entry.Source)));
+            var node = new XElement("file", new XAttribute("targ_path", string.Join('/', parts)), new XAttribute("orig_path", Path.GetFullPath(entry.Source)));
             if (fileOptions.TryGetValue(entry.Target, out var attributes))
             {
                 foreach (var attribute in attributes)

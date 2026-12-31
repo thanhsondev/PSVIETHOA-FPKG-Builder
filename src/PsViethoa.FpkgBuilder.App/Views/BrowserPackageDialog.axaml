@@ -1,0 +1,30 @@
+<views:DialogCard xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+                  xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+                  xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+                  xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+                  x:Class="PsViethoa.FpkgBuilder.App.Views.BrowserPackageDialog"
+                  x:DataType="vm:InstallItem">
+    <!-- Trình duyệt vừa bắt được một gói: hiện ngay với tên tệp và cỡ, đọc được phần đầu của gói thì ảnh bìa và tên game điền vào. -->
+    <DockPanel Margin="24,22,24,20">
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,22,0,0">
+            <Button Classes="plain" Click="Download_Click" Content="{l:T BrowserBridge.Download}" IsVisible="{Binding Caught.Automatic}" />
+            <Button Grid.Column="2" Name="KeepButton" MinWidth="92" Click="Keep_Click" Content="{l:T BrowserBridge.Keep}" />
+            <Button Grid.Column="3" Classes="primary" MinWidth="120" Click="Install_Click" Content="{l:T BrowserBridge.Install}" />
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
+                <ios:GameCase Width="112" Title="{Binding Title}" Cover="{Binding Icon}" IsPs4="{Binding IsPs4}" VerticalAlignment="Top" Margin="2,2,0,6" />
+                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Classes="s" Text="{l:T BrowserBridge.Title}" />
+                    <TextBlock Classes="h2" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="s wrap" Text="{Binding Meta}" />
+                    <TextBlock Classes="s" Text="{Binding ContentId}" IsVisible="{Binding ContentId, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="s" Text="{Binding StatusText}" IsVisible="{Binding IsReading}" />
+                    <TextBlock Text="{l:T BrowserBridge.ChooseAction}" TextWrapping="Wrap" FontWeight="Medium" Margin="0,8,0,0" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</views:DialogCard>

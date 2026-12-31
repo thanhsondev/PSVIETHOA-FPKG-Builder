@@ -42,7 +42,7 @@ public sealed partial class ZstdViewModel : ObservableObject
     {
         _settings = settings;
         _dialogs = dialogs;
-        _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) => Tick());
+        _tick = Timers.Idle(150, Tick);
         _sourcePath = settings.ZstdSourcePath ?? string.Empty;
         _outputFolder = settings.ZstdOutputFolder ?? string.Empty;
         _level = settings.ZstdLevel is >= 1 and <= 22 ? settings.ZstdLevel : AmprZstd.DefaultLevel;
@@ -53,6 +53,8 @@ public sealed partial class ZstdViewModel : ObservableObject
             _mode = savedMode;
         }
         Loc.Current.LanguageChanged += (_, _) => RefreshTexts();
+        // Chuỗi rỗng = mọi thuộc tính: các câu ghép lúc đọc (tên nút, chú thích, trạng thái) đều theo ngôn ngữ mới.
+        Loc.Current.LanguageChanged += (_, _) => OnPropertyChanged(string.Empty);
         RefreshInfoTexts();
         if (_sourcePath.Length > 0)
         {
@@ -81,26 +83,17 @@ public sealed partial class ZstdViewModel : ObservableObject
 
     public string SourceLabel => Loc.T(IsPack ? "Zstd.Ui.Source.Game" : "Zstd.Ui.Source.Packed");
 
-    [RelayCommand]
-    private void SetMode(ZstdMode mode)
+    partial void OnModeChanging(ZstdMode oldValue, ZstdMode newValue)
     {
-        if (!IsBusy && (mode != ZstdMode.Patch || ShowPatchTab))
+        if (!IsBusy)
         {
-            Mode = mode;
+            _outputs[oldValue] = (SourcePath, OutputFolder);
         }
     }
 
     partial void OnModeChanged(ZstdMode value)
     {
         _settings.ZstdMode = value.ToString();
-        if (!IsBusy)
-        {
-            Succeeded = Failed = false;
-            Percent = 0;
-            PhaseText = DetailText = string.Empty;
-            SpeedText = RemainingText = ProcessedText = RatioText = "—";
-        }
-
         OnPropertyChanged(nameof(IsPack));
         OnPropertyChanged(nameof(IsUnpack));
         OnPropertyChanged(nameof(IsPatch));
@@ -108,19 +101,53 @@ public sealed partial class ZstdViewModel : ObservableObject
         OnPropertyChanged(nameof(ModeHint));
         OnPropertyChanged(nameof(StartText));
         OnPropertyChanged(nameof(SourceLabel));
-        OnPropertyChanged(nameof(HeaderChip));
-        OnPropertyChanged(nameof(DropTitle));
-        OnPropertyChanged(nameof(DropSubtitle));
-        OnPropertyChanged(nameof(PreviewHeading));
         OnPropertyChanged(nameof(RatioLabel));
-        OnPropertyChanged(nameof(AdvancedHeader));
-        OnPropertyChanged(nameof(OutputLabel));
-        OnPropertyChanged(nameof(StatusLine));
+        if (IsBusy)
+        {
+            // Việc đang chạy vẫn hiện nguyên ở thẻ này; chạy xong mới xếp lại nguồn và chỗ lưu cho thẻ đang mở.
+            return;
+        }
+
+        // Kết quả của thẻ khác không theo sang đây; quay về đúng thẻ vừa chạy thì vẫn còn.
+        if (value != JobMode)
+        {
+            DismissResult();
+        }
+
         _plan = null;
         PlanText = string.Empty;
-        SuggestOutput();
-        RefreshInfoTexts();
+        EnterOutput();
+        // Đóng cần game thường, Giải và Vá cần game đã đóng: thư mục hợp ở trang này chưa chắc hợp ở trang kia.
+        _ = InspectAsync();
         StartCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Thẻ của lượt đang chạy, hoặc vừa chạy.</summary>
+    public ZstdMode JobMode { get; private set; }
+
+    /// <summary>Chỗ lưu đã chọn ở từng thẻ, kèm nguồn lúc đó: sang thẻ khác rồi quay lại thì không mất.</summary>
+    private readonly Dictionary<ZstdMode, (string Source, string Output)> _outputs = [];
+
+    private void EnterOutput()
+    {
+        if (_outputs.TryGetValue(Mode, out var kept) && kept.Source == SourcePath && Clean(kept.Output).Length > 0)
+        {
+            OutputFolder = kept.Output;
+        }
+        else
+        {
+            SuggestOutput();
+        }
+    }
+
+    private void DismissResult()
+    {
+        Succeeded = Failed = _wasStopped = false;
+        Percent = 0;
+        PhaseText = DetailText = StatusText = LastFolder = string.Empty;
+        SpeedText = RemainingText = ProcessedText = RatioText = "—";
+        PackedText = string.Empty;
+        Job.IsShown = false;
     }
 
     // ───────────────────────────── thiết lập ─────────────────────────────
@@ -147,18 +174,35 @@ public sealed partial class ZstdViewModel : ObservableObject
     partial void OnSourcePathChanged(string value)
     {
         _settings.ZstdSourcePath = value;
+        if (!IsBusy)
+        {
+            // Nguồn khác thì "đã đóng xong 44,6 MB" của game trước không còn đúng.
+            DismissResult();
+        }
+
         _plan = null;
         PlanText = string.Empty;
+        if (Clean(OutputFolder).Length == 0)
+        {
+            SuggestOutput();
+        }
+
         _ = InspectAsync();
     }
 
-    partial void OnOutputFolderChanged(string value) => _settings.ZstdOutputFolder = value;
+    partial void OnOutputFolderChanged(string value)
+    {
+        _settings.ZstdOutputFolder = value;
+        StartCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnPatchFolderChanged(string value)
     {
         _plan = null;
         PlanText = string.Empty;
+        BuildPreview();
         StartCommand.NotifyCanExecuteChanged();
+        PlanCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnLevelChanged(int value)
@@ -167,20 +211,13 @@ public sealed partial class ZstdViewModel : ObservableObject
         RaisePresets();
         _plan = null;
         PlanText = string.Empty;
+        BuildPreview();
     }
 
     // ───────────────────────────── mức nén dựng sẵn ─────────────────────────────
 
     /// <summary>Bốn mức như Studio: Nhanh 1 · Cân bằng 5 (mặc định ps5-dump-forge) · Nhỏ 12 · Nhỏ nhất 19.</summary>
     public static readonly int[] PresetLevels = [1, AmprZstd.DefaultLevel, 12, 19];
-
-    public bool IsPresetFast => Level == PresetLevels[0];
-
-    public bool IsPresetBalanced => Level == PresetLevels[1];
-
-    public bool IsPresetSmall => Level == PresetLevels[2];
-
-    public bool IsPresetSmallest => Level == PresetLevels[3];
 
     public string PresetHint => Loc.F(Level switch
     {
@@ -191,36 +228,12 @@ public sealed partial class ZstdViewModel : ObservableObject
         _ => "Zstd.Ui.PresetHint.Custom",
     }, Level);
 
-    [RelayCommand]
-    private void SetPreset(string level)
-    {
-        if (!IsBusy && int.TryParse(level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-        {
-            Level = value;
-        }
-    }
-
     private void RaisePresets()
     {
-        OnPropertyChanged(nameof(IsPresetFast));
-        OnPropertyChanged(nameof(IsPresetBalanced));
-        OnPropertyChanged(nameof(IsPresetSmall));
-        OnPropertyChanged(nameof(IsPresetSmallest));
         OnPropertyChanged(nameof(PresetHint));
     }
 
     // ───────────────────────────── đầu trang, khung game, kế hoạch ─────────────────────────────
-
-    public string HeaderChip => Loc.T("Zstd.Ui.Chip." + Mode);
-
-    public string AdvancedHeader => Loc.T(IsUnpack ? "Zstd.Ui.Advanced.Unpack" : "Zstd.Ui.Advanced");
-
-    public string OutputLabel => Loc.T(IsPack ? "Zstd.Ui.Output.Pack" : "Zstd.Ui.Output.Unpack");
-
-    /// <summary>Dòng trạng thái trên thanh tiến độ: việc đang chạy, kết quả, hoặc gợi ý bước tiếp theo.</summary>
-    public string StatusLine => IsBusy || Succeeded || Failed
-        ? (DetailText.Length > 0 ? PhaseText + "  ·  " + DetailText : PhaseText)
-        : Loc.T("Zstd.Ui.Idle." + Mode);
 
     [ObservableProperty] private Bitmap? _heroIcon;
 
@@ -249,13 +262,6 @@ public sealed partial class ZstdViewModel : ObservableObject
         }
     }
 
-    public string DropTitle => Loc.T("Zstd.Ui.Drop.Title." + Mode);
-
-    public string DropSubtitle => Loc.T("Zstd.Ui.Drop.Sub." + Mode);
-
-    public string PreviewHeading => Loc.T("Zstd.Ui.Preview." + Mode);
-
-    [ObservableProperty] private string _heroSubtitle = string.Empty;
     [ObservableProperty] private string _previewText = string.Empty;
 
     private void BuildPreview()
@@ -265,12 +271,10 @@ public sealed partial class ZstdViewModel : ObservableObject
         var text = new StringBuilder();
         if (info == null)
         {
-            HeroSubtitle = Loc.T("Zstd.Ui.Hero.Empty." + Mode);
             PreviewText = Loc.T("Zstd.Ui.PreviewIntro." + Mode);
             return;
         }
 
-        HeroSubtitle = string.Join("  ·  ", new[] { info.TitleId, info.ContentVersion.Length > 0 ? "v" + info.ContentVersion : string.Empty, info.Packed ? Loc.T("Zstd.Cli.Packed") : Loc.T("Zstd.Cli.NotPacked") }.Where(x => x.Length > 0));
         if (IsPatch && PlanText.Length > 0)
         {
             PreviewText = PlanText;
@@ -346,8 +350,24 @@ public sealed partial class ZstdViewModel : ObservableObject
         }
 
         var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(source)) ?? source;
-        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(source));
-        OutputFolder = Path.Combine(parent, name + (IsPack ? "_zstd" : "_unpacked"));
+        OutputFolder = GameFolderName.Free(Path.Combine(parent, OwnFolderName));
+    }
+
+    private string OwnFolderName => Path.GetFileName(Path.TrimEndingDirectorySeparator(Clean(SourcePath))) + (IsPack ? "_zstd" : "_unpacked");
+
+    /// <summary>
+    /// Kết quả phải nằm trong một thư mục trống. Thư mục đã chọn đang có tệp thì tạo thư mục mang tên game bên trong; đó là kết quả của lần trước thì thêm số bên cạnh.
+    /// </summary>
+    private string EmptyFolderFor(string chosen)
+    {
+        if (chosen.Length == 0 || GameFolderName.IsFree(chosen))
+        {
+            return chosen;
+        }
+
+        var folder = Path.TrimEndingDirectorySeparator(chosen);
+        var parent = Path.GetDirectoryName(folder);
+        return GameFolderName.Free(Path.Combine(parent != null && Path.GetFileName(folder).StartsWith(OwnFolderName, StringComparison.OrdinalIgnoreCase) ? parent : folder, OwnFolderName));
     }
 
     [RelayCommand]
@@ -364,10 +384,10 @@ public sealed partial class ZstdViewModel : ObservableObject
     [RelayCommand]
     private async Task BrowseOutputAsync()
     {
-        var path = await _dialogs.PickFolderAsync(Loc.T("Zstd.Ui.Output"), null);
+        var path = await _dialogs.PickFolderAsync(Loc.T("Common.SaveTo"), Clean(OutputFolder));
         if (path != null)
         {
-            OutputFolder = path;
+            OutputFolder = EmptyFolderFor(path);
         }
     }
 
@@ -384,12 +404,12 @@ public sealed partial class ZstdViewModel : ObservableObject
     /// <summary>Kéo thả: thư mục đã đóng ZSTD → ô nguồn; ở thẻ Vá, thư mục chưa đóng → ô thư mục vá.</summary>
     public void DropPath(string path)
     {
-        if (IsBusy || !Directory.Exists(path))
+        if (IsBusy)
         {
             return;
         }
 
-        if (IsPatch && !File.Exists(Path.Combine(path, AmprZstd.IndexName)) && Info != null)
+        if (IsPatch && Directory.Exists(path) && !File.Exists(Path.Combine(path, AmprZstd.IndexName)) && Info != null)
         {
             PatchFolder = path;
             return;
@@ -404,11 +424,7 @@ public sealed partial class ZstdViewModel : ObservableObject
     [ObservableProperty] private AmprZstd.Info? _info;
     [ObservableProperty] private bool _isInspecting;
     [ObservableProperty] private string _infoTitle = string.Empty;
-    [ObservableProperty] private string _infoTitleId = "—";
-    [ObservableProperty] private string _infoVersion = "—";
-    [ObservableProperty] private string _infoState = string.Empty;
     [ObservableProperty] private string _infoRuntime = string.Empty;
-    [ObservableProperty] private string _infoDetails = string.Empty;
     [ObservableProperty] private string _infoBadge = string.Empty;
     [ObservableProperty] private bool _infoOk;
     [ObservableProperty] private bool _infoWarn;
@@ -422,10 +438,24 @@ public sealed partial class ZstdViewModel : ObservableObject
     {
         var id = Interlocked.Increment(ref _inspection);
         var source = Clean(SourcePath);
-        if (source.Length == 0 || !Directory.Exists(source))
+        // Lượt đọc trước (nếu còn) đã bị bỏ và sẽ không tự tắt vạch chạy nữa.
+        IsInspecting = false;
+        ClearSourceCard();
+        if (source.Length == 0)
         {
             Info = null;
-            RefreshInfoTexts(source.Length == 0 ? null : Loc.T("Zstd.Ui.Badge.NoFolder"));
+            RefreshInfoTexts();
+            return;
+        }
+
+        if (!await LookAtSourceAsync(source, id))
+        {
+            if (id == _inspection)
+            {
+                Info = null;
+                RefreshInfoTexts();
+            }
+
             return;
         }
 
@@ -446,7 +476,7 @@ public sealed partial class ZstdViewModel : ObservableObject
             if (id == _inspection)
             {
                 Info = null;
-                RefreshInfoTexts(ex.Message);
+                RefreshInfoTexts(SourceFormats.ReadError(source, ex));
             }
         }
         finally
@@ -462,9 +492,6 @@ public sealed partial class ZstdViewModel : ObservableObject
     {
         var info = Info;
         InfoTitle = info?.Title is { Length: > 0 } title ? title : info != null ? Path.GetFileName(info.Folder) : Loc.T("Zstd.Ui.NoSource");
-        InfoTitleId = info?.TitleId is { Length: > 0 } tid ? tid : "—";
-        InfoVersion = info?.ContentVersion is { Length: > 0 } v ? v : "—";
-        InfoState = info == null ? string.Empty : Loc.T(info.Packed ? "Zstd.Cli.Packed" : "Zstd.Cli.NotPacked");
         InfoRuntime = info == null ? string.Empty : Loc.F("Zstd.Ui.Runtime", info.RuntimeNote);
         CanReindex = info is { Packed: true, EmuIssues.Count: > 0 } && !IsBusy;
         var details = new StringBuilder();
@@ -488,7 +515,6 @@ public sealed partial class ZstdViewModel : ObservableObject
             }
         }
 
-        InfoDetails = details.ToString().TrimEnd();
         string badge;
         bool ok = false, warn = false;
         if (error != null)
@@ -502,7 +528,7 @@ public sealed partial class ZstdViewModel : ObservableObject
         }
         else if (info.Problem.Length > 0)
         {
-            badge = info.Problem;
+            badge = SourceFormats.CopyAgain(info.Folder, info.Problem);
             warn = true;
         }
         else if (IsPack && info.Packed)
@@ -538,19 +564,12 @@ public sealed partial class ZstdViewModel : ObservableObject
     private void RefreshTexts()
     {
         OnPropertyChanged(nameof(ShowPatchTab));
-        OnPropertyChanged(nameof(AdvancedHeader));
-        OnPropertyChanged(nameof(OutputLabel));
-        OnPropertyChanged(nameof(StatusLine));
 
         ThreadChoices = BuildThreadChoices();
         OnPropertyChanged(nameof(ThreadChoices));
         OnPropertyChanged(nameof(ModeHint));
         OnPropertyChanged(nameof(StartText));
         OnPropertyChanged(nameof(SourceLabel));
-        OnPropertyChanged(nameof(HeaderChip));
-        OnPropertyChanged(nameof(DropTitle));
-        OnPropertyChanged(nameof(DropSubtitle));
-        OnPropertyChanged(nameof(PreviewHeading));
         OnPropertyChanged(nameof(RatioLabel));
         RaisePresets();
         RefreshInfoTexts();
@@ -567,30 +586,27 @@ public sealed partial class ZstdViewModel : ObservableObject
     [ObservableProperty] private string _speedText = "—";
     [ObservableProperty] private string _remainingText = "—";
     [ObservableProperty] private string _processedText = "—";
+
+    /// <summary>"Đã xong 18,4 / 80 GB", dòng riêng dưới mặt số.</summary>
+    [ObservableProperty] private string _packedText = string.Empty;
     [ObservableProperty] private string _ratioText = "—";
 
-    public string RatioLabel => Loc.T(IsPack ? "Zstd.Ui.Metric.Ratio" : "Zstd.Ui.Metric.Written");
+    public string RatioLabel => Loc.T((IsBusy || Succeeded || Failed ? JobMode : Mode) == ZstdMode.Pack ? "Zstd.Ui.Metric.Ratio" : "Zstd.Ui.Metric.Written");
     [ObservableProperty] private string _elapsedText = "00:00";
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private string _lastFolder = string.Empty;
 
-    partial void OnPhaseTextChanged(string value) => OnPropertyChanged(nameof(StatusLine));
-
-    partial void OnDetailTextChanged(string value) => OnPropertyChanged(nameof(StatusLine));
-
-    partial void OnSucceededChanged(bool value) => OnPropertyChanged(nameof(StatusLine));
-
-    partial void OnFailedChanged(bool value) => OnPropertyChanged(nameof(StatusLine));
-
     partial void OnIsBusyChanged(bool value)
     {
-        OnPropertyChanged(nameof(StatusLine));
         StartCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
         PlanCommand.NotifyCanExecuteChanged();
         UndoCommand.NotifyCanExecuteChanged();
         CanReindex = Info is { Packed: true, EmuIssues.Count: > 0 } && !value;
     }
+
+    /// <summary>Lượt vừa rồi bị dừng theo ý người dùng: không phải lỗi, cũng không phải xong.</summary>
+    private bool _wasStopped;
 
     private bool CanStart() => !IsBusy && Info is { } info && info.Problem.Length == 0 && Mode switch
     {
@@ -611,44 +627,63 @@ public sealed partial class ZstdViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanPlan))]
     private async Task PlanAsync() => await MakePlanAsync();
 
+    /// <summary>Đang nén thử các tệp vá để lập kế hoạch: thẻ bên phải chạy và dừng được như mọi việc, còn trang vẫn để tuỳ chọn và kế hoạch cũ trước mắt.</summary>
+    [ObservableProperty] private bool _isPlanning;
+
     private async Task<AmprZstd.PatchPlan?> MakePlanAsync()
     {
-        if (Info is not { } info)
+        if (Info is not { } info || IsBusy)
         {
             return null;
         }
 
+        AmprZstd.PatchPlan? plan = null;
+        IsPlanning = true;
         try
         {
             var patchDir = Clean(PatchFolder);
             var level = Level;
-            var plan = await Task.Run(() => AmprZstd.PlanPatch(info, patchDir, level, CancellationToken.None));
-            _plan = plan;
-            var text = new StringBuilder();
-            text.AppendLine(Loc.F("Zstd.Cli.PlanSummary",
-                plan.Count(AmprZstd.PatchKind.LooseReplace) + plan.Count(AmprZstd.PatchKind.LooseNew),
-                plan.Count(AmprZstd.PatchKind.InPlace), plan.Count(AmprZstd.PatchKind.Rewrite), Formatters.Size(plan.RewriteCopyBytes)));
-            foreach (var item in plan.Items.Take(200))
+            var progress = new Progress<AmprZstd.Progress>(p => _pendingProgress = p);
+            if (await WorkAsync("Zstd.Ui.Plan", stop => plan = AmprZstd.PlanPatch(info, patchDir, level, stop, progress), inspect: false) is { } problem)
             {
-                text.AppendLine($"{Loc.T("Zstd.Ui.Kind." + item.Kind),-14} {Formatters.Size(item.Size),10}  {item.Path}" + (item.Note.Length > 0 ? "  · " + item.Note : string.Empty));
-            }
+                // Bấm dừng thì kế hoạch cũ, nếu có, vẫn đúng với những gì đang chọn.
+                if (problem is not OperationCanceledException)
+                {
+                    _plan = null;
+                    PlanText = problem.Message;
+                }
 
-            foreach (var skipped in plan.Skipped.Take(50))
-            {
-                text.AppendLine(Loc.F("Zstd.Ui.Skipped", skipped));
+                return null;
             }
-
-            PlanText = text.ToString().TrimEnd();
-            BuildPreview();
-            return plan;
         }
-        catch (Exception ex)
+        finally
         {
-            _plan = null;
-            PlanText = ex.Message;
-            AddLog(new LogEntry(LogLevel.Error, ex.Message));
+            IsPlanning = false;
+        }
+
+        if (plan == null)
+        {
             return null;
         }
+
+        _plan = plan;
+        var text = new StringBuilder();
+        text.AppendLine(Loc.F("Zstd.Cli.PlanSummary",
+            plan.Count(AmprZstd.PatchKind.LooseReplace) + plan.Count(AmprZstd.PatchKind.LooseNew),
+            plan.Count(AmprZstd.PatchKind.InPlace), plan.Count(AmprZstd.PatchKind.Rewrite), Formatters.Size(plan.RewriteCopyBytes)));
+        foreach (var item in plan.Items.Take(200))
+        {
+            text.AppendLine($"{Loc.T("Zstd.Ui.Kind." + item.Kind),-14} {Formatters.Size(item.Size),10}  {item.Path}" + (item.Note.Length > 0 ? "  · " + item.Note : string.Empty));
+        }
+
+        foreach (var skipped in plan.Skipped.Take(50))
+        {
+            text.AppendLine(Loc.F("Zstd.Ui.Skipped", skipped));
+        }
+
+        PlanText = text.ToString().TrimEnd();
+        BuildPreview();
+        return plan;
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -659,13 +694,29 @@ public sealed partial class ZstdViewModel : ObservableObject
             return;
         }
 
+        if (!IsPatch)
+        {
+            OutputFolder = EmptyFolderFor(Clean(OutputFolder));
+        }
+
         var output = Clean(OutputFolder);
         AmprZstd.PatchPlan? plan = null;
         if (IsPatch)
         {
             plan = _plan is { } p && p.Info.Folder == info.Folder && p.PatchDir == Clean(PatchFolder) && p.Level == Level ? p : await MakePlanAsync();
-            if (plan == null)
+            // Lập kế hoạch xong mà đã sang thẻ khác thì thôi: hộp hỏi vá không được hiện lên giữa một việc khác.
+            if (plan == null || !IsPatch)
             {
+                return;
+            }
+
+            if (plan.Items.Count == 0)
+            {
+                // Thư mục rỗng, hoặc chỉ có tệp mà gói không nhận: không có gì để hỏi "vá 0 tệp?".
+                PhaseText = Loc.T("Zstd.Ui.Failed");
+                StatusText = DetailText = Loc.F("Zstd.Ui.NothingToPatch", SourceFormats.NameOf(plan.PatchDir));
+                Failed = true;
+                AddLog(new LogEntry(LogLevel.Warning, DetailText));
                 return;
             }
 
@@ -677,12 +728,17 @@ public sealed partial class ZstdViewModel : ObservableObject
 
         _cancellation = new CancellationTokenSource();
         var token = _cancellation.Token;
+        ChangesGame = IsPatch;
+        JobMode = Mode;
+        _wasStopped = false;
+        LastFolder = string.Empty;
         IsBusy = true;
         Succeeded = Failed = false;
         Percent = 0;
         PhaseText = Loc.T("Zstd.Ui.Phase." + Mode);
         DetailText = string.Empty;
         SpeedText = RemainingText = ProcessedText = RatioText = "—";
+        PackedText = string.Empty;
         StatusText = PhaseText;
         _elapsed.Restart();
         _tick.Start();
@@ -696,12 +752,14 @@ public sealed partial class ZstdViewModel : ObservableObject
         try
         {
             string result;
-            switch (Mode)
+            switch (JobMode)
             {
                 case ZstdMode.Pack:
                 {
                     var r = await Task.Run(() => AmprZstd.Pack(info.Folder, output, new AmprZstd.PackOptions(level, threads, verify), progress, token, Log), token);
                     LastFolder = r.Folder;
+                    _doneAmount = Formatters.Size(r.Stored);
+                    _doneNote = Loc.F("Zstd.Ui.Result.Pack", Formatters.Size(r.Logical), Formatters.Size(r.Stored), r.PackedFiles, r.LooseFiles);
                     result = Loc.F("Zstd.Cli.PackResult", r.Folder, r.PackedFiles, r.LooseFiles, r.Volumes, r.Chunks, r.ZstdChunks,
                         Formatters.Size(r.Logical), Formatters.Size(r.Stored), r.Elapsed.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture));
                     break;
@@ -711,6 +769,8 @@ public sealed partial class ZstdViewModel : ObservableObject
                 {
                     var r = await Task.Run(() => AmprZstd.Unpack(info, output, null, new AmprZstd.UnpackOptions(!keepRuntime, threads), progress, token, Log), token);
                     LastFolder = r.Folder;
+                    _doneAmount = Formatters.Size(r.Bytes);
+                    _doneNote = Loc.Count("Files.Count", r.Files);
                     result = Loc.F("Zstd.Cli.UnpackResult", r.Folder, r.Files, Formatters.Size(r.Bytes), r.Elapsed.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture));
                     break;
                 }
@@ -719,6 +779,8 @@ public sealed partial class ZstdViewModel : ObservableObject
                 {
                     var r = await Task.Run(() => AmprZstd.Patch(plan!, progress, token, Log, threads), token);
                     LastFolder = r.Folder;
+                    _doneAmount = string.Empty;
+                    _doneNote = Loc.F("Zstd.Ui.Result.Patch", r.Files);
                     result = Loc.F("Zstd.Cli.PatchResult", r.Folder, r.Files, r.InPlace, r.Rewritten, r.Loose, Formatters.Size(r.CopiedBytes),
                         r.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture), r.UndoDir);
                     _plan = null;
@@ -737,11 +799,14 @@ public sealed partial class ZstdViewModel : ObservableObject
         catch (Exception ex)
         {
             Tick();
-            var stopped = ex is OperationCanceledException || token.IsCancellationRequested;
+            // Vá: dừng mà không trả được game về như cũ thì là hỏng, phải nói rõ thư mục hoàn tác ở đâu.
+            var stopped = ex is OperationCanceledException || (token.IsCancellationRequested && JobMode != ZstdMode.Patch);
+            _wasStopped = stopped;
             Failed = !stopped;
             PhaseText = Loc.T(stopped ? "Zstd.Ui.Stopped" : "Zstd.Ui.Failed");
-            DetailText = stopped ? Loc.T("Zstd.Ui.StoppedDetail") : ex.Message;
-            StatusText = PhaseText + " · " + DetailText;
+            // Vá thì game đã được trả về như cũ; đóng và giải thì thư mục xuất còn dở được để lại.
+            DetailText = stopped ? Loc.T(JobMode == ZstdMode.Patch ? "Zstd.Core.Restored" : "Zstd.Ui.StoppedDetail") : ex.Message;
+            StatusText = PhaseText + ", " + DetailText;
             AddLog(new LogEntry(stopped ? LogLevel.Warning : LogLevel.Error, DetailText));
         }
         finally
@@ -752,11 +817,19 @@ public sealed partial class ZstdViewModel : ObservableObject
             _cancellation.Dispose();
             _cancellation = null;
             IsBusy = false;
+            ChangesGame = false;
+            if (Mode != JobMode)
+            {
+                EnterOutput();
+            }
+
             await InspectCoreAsync();
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsBusy))]
+    private bool CanStop => IsBusy && !IsFinishing;
+
+    [RelayCommand(CanExecute = nameof(CanStop))]
     private void Stop() => _cancellation?.Cancel();
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
@@ -772,7 +845,15 @@ public sealed partial class ZstdViewModel : ObservableObject
             return;
         }
 
-        await RunSimpleAsync(() => AmprZstd.Undo(dir, line => _pendingLog.Enqueue(new LogEntry(LogLevel.Info, line))));
+        ChangesGame = true;
+        try
+        {
+            await WorkAsync("Zstd.Ui.Undo", stop => AmprZstd.Undo(dir, Enqueue, stop, () => Dispatcher.UIThread.Post(() => IsFinishing = IsBusy)));
+        }
+        finally
+        {
+            ChangesGame = false;
+        }
     }
 
     [RelayCommand]
@@ -783,41 +864,93 @@ public sealed partial class ZstdViewModel : ObservableObject
             return;
         }
 
-        await RunSimpleAsync(() => AmprZstd.RepairEmuIndex(info.Folder, line => _pendingLog.Enqueue(new LogEntry(LogLevel.Info, line))));
-    }
-
-    private async Task RunSimpleAsync(Action work)
-    {
-        IsBusy = true;
-        _tick.Start();
+        ChangesGame = true;
         try
         {
-            await Task.Run(work);
+            await WorkAsync("Zstd.Ui.Reindex", stop => AmprZstd.RepairEmuIndex(info.Folder, Enqueue, stop));
+        }
+        finally
+        {
+            ChangesGame = false;
+        }
+    }
+
+    private void Enqueue(string line) => _pendingLog.Enqueue(new LogEntry(LogLevel.Info, line));
+
+    /// <summary>Đã qua mốc không quay lại (gói đang được trả về như cũ): nút Dừng khoá lại, việc chạy nốt trong ít giây.</summary>
+    [ObservableProperty] private bool _isFinishing;
+
+    /// <summary>Việc đang chạy sửa thẳng vào thư mục game. Đóng ứng dụng thì phải đợi nó dừng hẳn (vá: trả game về như cũ), không được cắt ngang.</summary>
+    public bool ChangesGame { get; private set; }
+
+    partial void OnIsFinishingChanged(bool value) => StopCommand.NotifyCanExecuteChanged();
+
+    /// <summary>Chạy một việc ngắn (lập kế hoạch, hoàn tác, ghi lại index) với nút Dừng thật. Trả về lỗi, null khi xong.</summary>
+    /// <param name="step">Khoá tên bước.</param>
+    /// <param name="inspect">Đọc lại nguồn sau khi xong.</param>
+    private async Task<Exception?> WorkAsync(string step, Action<CancellationToken> work, bool inspect = true)
+    {
+        if (IsBusy)
+        {
+            return new InvalidOperationException(Loc.T(step));
+        }
+
+        var stop = _cancellation = new CancellationTokenSource();
+        JobMode = Mode;
+        _wasStopped = false;
+        IsBusy = true;
+        Succeeded = Failed = false;
+        Percent = 0;
+        PhaseText = StatusText = Loc.T(step);
+        DetailText = string.Empty;
+        SpeedText = RemainingText = ProcessedText = RatioText = "—";
+        PackedText = string.Empty;
+        _elapsed.Restart();
+        _tick.Start();
+        Exception? problem = null;
+        try
+        {
+            await Task.Run(() => work(stop.Token));
             Tick();
+            PhaseText = StatusText = Loc.T("Zstd.Core.Done");
+            DetailText = string.Empty;
             AddLog(new LogEntry(LogLevel.Success, Loc.T("Zstd.Core.Done")));
         }
         catch (Exception ex)
         {
+            problem = ex;
             Tick();
-            AddLog(new LogEntry(LogLevel.Error, ex.Message));
+            var stopped = ex is OperationCanceledException;
+            _wasStopped = stopped;
+            Failed = !stopped;
+            PhaseText = StatusText = Loc.T(stopped ? "Zstd.Ui.Stopped" : "Zstd.Ui.Failed");
+            DetailText = stopped ? string.Empty : ex.Message;
+            AddLog(new LogEntry(stopped ? LogLevel.Warning : LogLevel.Error, stopped ? PhaseText : ex.Message));
         }
         finally
         {
+            _elapsed.Stop();
             _tick.Stop();
+            _cancellation = null;
+            stop.Dispose();
             IsBusy = false;
-            await InspectCoreAsync();
+            IsFinishing = false;
+            if (inspect)
+            {
+                await InspectCoreAsync();
+            }
         }
+
+        return problem;
     }
 
-    [RelayCommand]
-    private async Task OpenResultAsync()
-    {
-        var target = LastFolder.Length > 0 ? LastFolder : Clean(IsPatch ? SourcePath : OutputFolder);
-        if (target.Length > 0 && Directory.Exists(target))
-        {
-            await _dialogs.OpenFolderAsync(target);
-        }
-    }
+    private string ResultTarget => LastFolder.Length > 0 ? LastFolder : Clean(IsPatch ? SourcePath : OutputFolder);
+
+    /// <summary>Thư mục kết quả chỉ có sau khi chạy: trước đó nút mờ.</summary>
+    private bool CanOpenResult => ResultTarget.Length > 0 && Directory.Exists(ResultTarget);
+
+    [RelayCommand(CanExecute = nameof(CanOpenResult))]
+    private Task OpenResultAsync() => _dialogs.OpenFolderAsync(ResultTarget);
 
     private void Tick()
     {
@@ -832,9 +965,10 @@ public sealed partial class ZstdViewModel : ObservableObject
             DetailText = p.Detail;
             SpeedText = p.BytesPerSecond > 0 ? Formatters.Rate(p.BytesPerSecond) : "—";
             RemainingText = p.BytesPerSecond > 0 && p.Total > p.Done ? Duration((p.Total - p.Done) / p.BytesPerSecond) : "—";
-            ProcessedText = p.Total > 0 ? $"{Formatters.Size(p.Done)} / {Formatters.Size(p.Total)}" : "—";
-            RatioText = IsPack ? (p.PackedIn > 0 ? (100.0 * p.PackedOut / p.PackedIn).ToString("F1", CultureInfo.InvariantCulture) + "%" : "—") : Formatters.Size(p.Done);
-            StatusText = $"{PhaseText} · {Percent:0}%";
+            ProcessedText = p.Total > 0 ? Formatters.Pair(p.Done, p.Total) : "—";
+            PackedText = p.Total > 0 ? Loc.F("Job.DoneOf", ProcessedText) : string.Empty;
+            RatioText = JobMode == ZstdMode.Pack ? (p.PackedIn > 0 ? (100.0 * p.PackedOut / p.PackedIn).ToString("F1", CultureInfo.InvariantCulture) + "%" : "—") : Formatters.Size(p.Done);
+            StatusText = $"{PhaseText}, {Percent:0}%";
         }
 
         ElapsedText = Duration(_elapsed.Elapsed.TotalSeconds);
@@ -851,14 +985,9 @@ public sealed partial class ZstdViewModel : ObservableObject
 
     [ObservableProperty] private string _logFilter = string.Empty;
 
-    public string LogCountText => Log.Count.ToString("N0", CultureInfo.InvariantCulture);
-
-    partial void OnLogFilterChanged(string value) => RebuildVisibleLog();
-
     private void AddLog(LogEntry entry)
     {
         Log.AddBatch([entry]);
-        OnPropertyChanged(nameof(LogCountText));
         if (MatchesFilter(entry))
         {
             VisibleLog.Add(entry);
@@ -886,7 +1015,6 @@ public sealed partial class ZstdViewModel : ObservableObject
     {
         Log.Clear();
         VisibleLog.Clear();
-        OnPropertyChanged(nameof(LogCountText));
     }
 
     [RelayCommand]

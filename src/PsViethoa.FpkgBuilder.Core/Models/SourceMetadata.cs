@@ -11,6 +11,12 @@ public sealed class SourceMetadata
     /// <summary>Nguồn là ảnh UFS2 (.ffpkg).</summary>
     public bool IsUfs { get; set; }
 
+    /// <summary>Tệp hỏng tìm thấy lúc đọc nguồn, mỗi câu một tệp (<see cref="Services.SourceHealth"/>).</summary>
+    public IReadOnlyList<string> Damaged { get; set; } = [];
+
+    /// <summary>Ảnh đĩa bị cụt: không đóng gói được. Câu báo là phần tử duy nhất của <see cref="Damaged"/>.</summary>
+    public bool IsCut { get; set; }
+
     /// <summary>Nguồn là một tệp ảnh (exFAT, container .ffpfsc hoặc UFS2).</summary>
     public bool IsImage => IsExFat || IsUfs;
 

@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.StorageView"
+             x:DataType="vm:StorageViewModel">
+    <c:PageScroll>
+        <c:PageScroll.Header><c:PageHeader /></c:PageScroll.Header>
+        <c:ConsoleGate>
+            <StackPanel>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+                <ItemsControl ItemsSource="{Binding Volumes}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:VolumeRow">
+                            <ios:Card Padding="24,20">
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Classes="s mono" Text="{Binding Detail}" />
+                                    </Grid>
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,10,0,10">
+                                        <TextBlock Classes="big" Text="{Binding FreeNumber}" FontSize="46" LetterSpacing="{DynamicResource IosTrackBig40}" />
+                                        <TextBlock Classes="s" Text="{Binding FreeUnit}" VerticalAlignment="Bottom" Margin="0,0,0,9" />
+                                    </StackPanel>
+                                    <ios:StackBar Grid.Row="2" Height="12" Parts="{Binding Parts}" TrackBrush="{DynamicResource IosFill}" />
+                                    <TextBlock Grid.Row="3" Classes="s" Text="{Binding UsedText}" Margin="0,10,0,0" />
+                                </Grid>
+                            </ios:Card>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <c:Group Margin="0,22,0,0">
+                    <c:Row Header="{l:T Storage.CleanUp}" Command="{Binding OpenCleanupPageCommand}" />
+                </c:Group>
+            </StackPanel>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

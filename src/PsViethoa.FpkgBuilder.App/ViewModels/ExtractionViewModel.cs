@@ -56,7 +56,7 @@ public sealed partial class PackageEntryItem : ObservableObject
 
     public string DetailText => Entry.IsDirectory
         ? Loc.T("Extract.Folder")
-        : Entry.IsPfsCompressed ? $"PFSC · {Formatters.Size(Entry.CompressedSize)}" : Entry.CompressionLabel;
+        : Entry.IsPfsCompressed ? $"PFSC, {Formatters.Size(Entry.CompressedSize)}" : Entry.CompressionLabel;
 
     [ObservableProperty] private bool _isSelected;
 }
@@ -123,6 +123,8 @@ public sealed partial class ExtractionViewModel : ObservableObject
         _baseFolder = settings.ExtractBaseFolder is { Length: > 0 } savedBase && Directory.Exists(savedBase) ? savedBase : string.Empty;
         _ = LoadDrivesAsync();
         Loc.Current.LanguageChanged += (_, _) => OnLanguageChanged();
+        // Chuỗi rỗng = mọi thuộc tính: các câu ghép lúc đọc (tên nút, chú thích, trạng thái) đều theo ngôn ngữ mới.
+        Loc.Current.LanguageChanged += (_, _) => OnPropertyChanged(string.Empty);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Shutdown();
         ShowEmpty();
         RefreshFreeSpace();
@@ -139,16 +141,12 @@ public sealed partial class ExtractionViewModel : ObservableObject
     // ===================== Bước 1: gói nguồn & thư mục xuất =====================
 
     [ObservableProperty] private string _packagePath = string.Empty;
-    [ObservableProperty] private string _containerSummary = string.Empty;
     [ObservableProperty] private string _outputFolder = string.Empty;
-    [ObservableProperty] private string _freeSpaceText = string.Empty;
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string _loadingText = string.Empty;
     [ObservableProperty] private string? _loadError;
 
     public bool HasLoadError => !string.IsNullOrEmpty(LoadError);
-    public bool HasContainerSummary => !string.IsNullOrEmpty(ContainerSummary);
-
     partial void OnPackagePathChanged(string value)
     {
         _pathDebounce.Stop();
@@ -161,11 +159,11 @@ public sealed partial class ExtractionViewModel : ObservableObject
     partial void OnOutputFolderChanged(string value)
     {
         _settings.ExtractOutputFolder = value.Trim();
+        OnPropertyChanged(nameof(FolderPlanText));
         RefreshFreeSpace();
     }
 
     partial void OnLoadErrorChanged(string? value) => OnPropertyChanged(nameof(HasLoadError));
-    partial void OnContainerSummaryChanged(string value) => OnPropertyChanged(nameof(HasContainerSummary));
 
     // ===================== Bước 2: nội dung cần trích =====================
 
@@ -189,15 +187,11 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private bool _canExtract;
     [ObservableProperty] private bool _canExport;
     [ObservableProperty] private string? _blockedReason;
-    [ObservableProperty] private bool _metadataWarning;
     [ObservableProperty] private string _metaTitle = string.Empty;
     [ObservableProperty] private string _metaSubtitle = string.Empty;
     [ObservableProperty] private string _kindChip = string.Empty;
     [ObservableProperty] private string _modeChip = string.Empty;
-    [ObservableProperty] private string _versionChip = string.Empty;
-    [ObservableProperty] private string _sdkChip = string.Empty;
     [ObservableProperty] private string _categoryChip = string.Empty;
-    [ObservableProperty] private string _filesChip = string.Empty;
     [ObservableProperty] private Bitmap? _iconImage;
     [ObservableProperty] private IReadOnlyList<KeyValueRow> _generalRows = Array.Empty<KeyValueRow>();
     [ObservableProperty] private IReadOnlyList<KeyValueRow> _paramRows = Array.Empty<KeyValueRow>();
@@ -218,7 +212,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private ContentVerification? _verifyResult;
 
     public bool HasIcon => IconImage != null;
-    public bool HasBlockedReason => !string.IsNullOrEmpty(BlockedReason);
     public bool HasParams => ParamRows.Count > 0;
     public bool HasParamError => !string.IsNullOrEmpty(ParamError);
     public bool HasSha => !string.IsNullOrEmpty(Sha256);
@@ -243,13 +236,9 @@ public sealed partial class ExtractionViewModel : ObservableObject
     public bool CanEdit => !IsBusy;
     public string HashingText => Loc.F("Extract.Hashing", HashPercent.ToString("0"));
 
-    partial void OnIconImageChanged(Bitmap? oldValue, Bitmap? newValue)
-    {
-        oldValue?.Dispose();
-        OnPropertyChanged(nameof(HasIcon));
-    }
+    // Không tự Dispose ảnh cũ: luồng vẽ có thể còn dùng nó cho khung hình trước (macOS sập, #20, #27) và thanh việc đang chạy giữ chung ảnh này. Ảnh nhỏ, bộ dọn rác lo.
+    partial void OnIconImageChanged(Bitmap? value) => OnPropertyChanged(nameof(HasIcon));
 
-    partial void OnBlockedReasonChanged(string? value) => OnPropertyChanged(nameof(HasBlockedReason));
     partial void OnParamRowsChanged(IReadOnlyList<KeyValueRow> value) => OnPropertyChanged(nameof(HasParams));
     partial void OnParamErrorChanged(string? value) => OnPropertyChanged(nameof(HasParamError));
     partial void OnHashPercentChanged(double value) => OnPropertyChanged(nameof(HashingText));
@@ -311,7 +300,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private StatusKind _statusKind = StatusKind.Ready;
     [ObservableProperty] private bool _isExtracting;
     [ObservableProperty] private bool _isCanceling;
-    [ObservableProperty] private bool _isIndeterminate;
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string _percentText = "0%";
     [ObservableProperty] private string _progressText = string.Empty;
@@ -323,29 +311,15 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private string? _errorBanner;
     [ObservableProperty] private string? _noticeBanner;
 
-    public bool IsStatusWorking => StatusKind == StatusKind.Working;
-    public bool IsStatusSuccess => StatusKind == StatusKind.Success;
-    public bool IsStatusError => StatusKind == StatusKind.Error;
-    public bool IsStatusCanceled => StatusKind == StatusKind.Canceled;
-    public bool HasErrorBanner => !string.IsNullOrEmpty(ErrorBanner);
-    public bool HasNoticeBanner => !string.IsNullOrEmpty(NoticeBanner);
     public bool CanCancel => IsExtracting && !IsCanceling;
     public bool CanOpenOutput => (Directory.Exists(OutputFolder.Trim()) || Directory.Exists(ResultFolder)) && !IsExtracting;
 
     partial void OnStatusKindChanged(StatusKind value)
     {
-        OnPropertyChanged(nameof(IsStatusWorking));
-        OnPropertyChanged(nameof(IsStatusSuccess));
-        OnPropertyChanged(nameof(IsStatusError));
-        OnPropertyChanged(nameof(IsStatusCanceled));
     }
-
-    partial void OnErrorBannerChanged(string? value) => OnPropertyChanged(nameof(HasErrorBanner));
-    partial void OnNoticeBannerChanged(string? value) => OnPropertyChanged(nameof(HasNoticeBanner));
 
     partial void OnIsExtractingChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CanOpenOutput));
         CancelWorkCommand.NotifyCanExecuteChanged();
         OpenOutputFolderCommand.NotifyCanExecuteChanged();
@@ -354,7 +328,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
 
     partial void OnIsCancelingChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanCancel));
         CancelWorkCommand.NotifyCanExecuteChanged();
     }
 
@@ -366,7 +339,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private string _selectionSummary = string.Empty;
     [ObservableProperty] private int _selectedCount;
     [ObservableProperty] private long _selectedBytes;
-    [ObservableProperty] private int _selectedTab;
     [ObservableProperty] private PackageEntryItem? _previewItem;
     [ObservableProperty] private string _previewTitle = string.Empty;
     [ObservableProperty] private string _previewInfo = string.Empty;
@@ -376,7 +348,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
     [ObservableProperty] private bool _isPreviewLoading;
 
     public bool HasEntries => _allItems.Count > 0;
-    public bool HasSelection => SelectedCount > 0;
     public bool HasPreviewItem => PreviewItem is { IsFile: true };
     public bool IsPreviewText => PreviewKind == PreviewKind.Text;
     public bool IsPreviewImage => PreviewKind == PreviewKind.Image;
@@ -388,8 +359,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
 
     public LogCollection LogEntries { get; } = new();
 
-    [ObservableProperty] private int _logCount;
-
     partial void OnFilterChanged(string value)
     {
         _filterDebounce.Stop();
@@ -398,7 +367,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
 
     partial void OnSelectedCountChanged(int value)
     {
-        OnPropertyChanged(nameof(HasSelection));
         ExtractCommand.NotifyCanExecuteChanged();
     }
 
@@ -413,8 +381,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
 
     partial void OnPreviewKindChanged(PreviewKind value) => NotifyPreview();
     partial void OnIsPreviewLoadingChanged(bool value) => NotifyPreview();
-
-    partial void OnPreviewImageChanged(Bitmap? oldValue, Bitmap? newValue) => oldValue?.Dispose();
 
     private void NotifyPreview()
     {
@@ -496,18 +462,22 @@ public sealed partial class ExtractionViewModel : ObservableObject
         LoadingText = string.Empty;
 
         var path = PackagePath.Trim();
-        if (path.Length == 0)
+        ClearPackageCard();
+        if (path != _loadedPath)
         {
-            ResetPackage();
-            ShowEmpty();
-            return;
+            UpdateBase = [];
+            _baseProblem = null;
         }
 
         if (!File.Exists(path))
         {
             ResetPackage();
             ShowEmpty();
-            LoadError = Loc.T("Extract.FileMissing");
+            if (path.Length > 0)
+            {
+                ExplainPackage(path);
+            }
+
             return;
         }
 
@@ -541,15 +511,18 @@ public sealed partial class ExtractionViewModel : ObservableObject
             SuggestOutputFolder(path);
             NotifyFolderTexts();
             RenderInfo();
-            IconImage = await Task.Run(() => LoadBitmap(info.IconBytes), cancellationToken);
+            var icon = await Task.Run(() => LoadBitmap(info.IconBytes), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            IconImage = icon;
             Log(LogLevel.Info, Loc.F("Extract.Inspected", path));
 
-            if (info.CanExtract)
+            var chain = info.Kind == PackageContainerKind.Update ? UpdateBase : [];
+            if (info.CanList || chain.Count > 0)
             {
                 LoadingText = Loc.T(info.ImageMode == PackageImageMode.Native ? "Extract.OpeningNative" : "Extract.Opening");
                 SublineText = Loc.T(info.ImageMode == PackageImageMode.Native ? "Extract.SubNativeWorking" : "Extract.SubPlain");
                 var temporary = string.IsNullOrWhiteSpace(_settings.TemporaryFolder) ? null : _settings.TemporaryFolder;
-                var reader = await Task.Run(() => PackageReader.Open(path, passcode, temporary, cancellationToken, message =>
+                var reader = await Task.Run(() => chain.Count > 0 ? PackageReader.OpenInstalled(chain[0], [.. chain.Skip(1), path], passcode, temporary, cancellationToken) : PackageReader.Open(path, passcode, temporary, cancellationToken, message =>
                 {
                     Log(LogLevel.Info, message);
                     if (info.ImageMode == PackageImageMode.Native)
@@ -585,9 +558,10 @@ public sealed partial class ExtractionViewModel : ObservableObject
                 }
 
                 Recount();
-                FilesChip = Loc.F("Meta.Files", Formatters.Count(reader.FileCount), Formatters.Size(reader.TotalBytes));
+                OnPropertyChanged(nameof(PackageFacts));
                 Log(LogLevel.Success, Loc.F("Extract.Opened", path, Formatters.Count(reader.FileCount), Formatters.Size(reader.TotalBytes)));
-                CanExtract = true;
+                CanExtract = info.CanExtract || chain.Count > 0;
+                BlockedReason = CanExtract ? null : info.ExtractBlockedReason;
 
                 // Dev hook cho ảnh chụp tài liệu: PSVIETHOA_EXTRACT_PREVIEW=<đường dẫn trong gói> → tích chọn + xem trước tệp đó.
                 var previewHook = Environment.GetEnvironmentVariable("PSVIETHOA_EXTRACT_PREVIEW");
@@ -624,14 +598,21 @@ public sealed partial class ExtractionViewModel : ObservableObject
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && UpdateBase.Count > 0 && _info?.Kind == PackageContainerKind.Update)
         {
-            LoadError = ex.Message;
+            // Bản update thì đọc được, chỉ gói gốc vừa chọn là không hợp: quay lại lúc chưa chọn và nói vì sao.
+            Log(LogLevel.Error, Loc.F("Extract.Failed", ex.Message));
+            RejectBase(Path.GetFileName(path));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LoadError = Faults.SayPackage(ex, path);
+            // Tệp không mang đuôi .pkg mà đọc không được thì nói nó là gì, câu của bộ đọc để ở nhật ký.
+            Mismatch = Path.GetExtension(path).ToLowerInvariant() is ".pkg" or ".fpkg" ? null : new SourceMismatch(Loc.T("Extract.Look.NotPkg"), Loc.T("Extract.Look.PickFile"));
             MetaTitle = Loc.T("Extract.ReadFailedTitle");
-            MetaSubtitle = ex.Message;
-            MetadataWarning = true;
+            MetaSubtitle = LoadError;
             HeadlineText = Loc.T("Extract.ReadFailedTitle");
-            SublineText = ex.Message;
+            SublineText = LoadError;
             Log(LogLevel.Error, Loc.F("Extract.Failed", ex.Message));
         }
         finally
@@ -652,7 +633,9 @@ public sealed partial class ExtractionViewModel : ObservableObject
     private string DefaultOutputFor(string packagePath) => AutoOutputFor(packagePath);
 
     /// <summary>Tự tạo thư mục "&lt;Tên game&gt; &lt;PPSAxxxxx&gt;" trong ổ / thư mục gốc đã chọn; mặc định bật.</summary>
-    [ObservableProperty] private bool _autoOutputFolder = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditOutput))]
+    private bool _autoOutputFolder = true;
 
     /// <summary>Ô thư mục xuất chỉ sửa tay được khi tắt "Tự đặt theo gói" (và không bận).</summary>
     public bool CanEditOutput => CanEdit && !AutoOutputFolder;
@@ -660,7 +643,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
     partial void OnAutoOutputFolderChanged(bool value)
     {
         _settings.ExtractOutputAuto = value;
-        OnPropertyChanged(nameof(CanEditOutput));
         NotifyFolderTexts();
         if (value)
         {
@@ -688,7 +670,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
         var folder = OutputFolder.Trim();
         if (folder.Length == 0)
         {
-            FreeSpaceText = string.Empty;
             OnPropertyChanged(nameof(CanOpenOutput));
             OpenOutputFolderCommand.NotifyCanExecuteChanged();
             return;
@@ -707,9 +688,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
         }).ContinueWith(task =>
         {
             var info = task.IsCompletedSuccessfully ? task.Result : null;
-            FreeSpaceText = info == null
-                ? Loc.T("Extract.FreeSpaceUnknown")
-                : Loc.F("Extract.FreeSpace", Formatters.Size(info.FreeBytes), info.MountPoint);
             OnPropertyChanged(nameof(CanOpenOutput));
             OpenOutputFolderCommand.NotifyCanExecuteChanged();
         }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -745,6 +723,11 @@ public sealed partial class ExtractionViewModel : ObservableObject
         ErrorBanner = null;
         NoticeBanner = null;
         StatusKind = StatusKind.Ready;
+        if (!IsExtracting)
+        {
+            // Thả gói khác vào lúc các bước của lượt trước còn trên màn: phải thấy gói mới.
+            Job.IsShown = false;
+        }
     }
 
     private void ShowEmpty()
@@ -756,18 +739,16 @@ public sealed partial class ExtractionViewModel : ObservableObject
         HasSupplement = false;
         BlockedReason = null;
         LoadError = null;
-        MetadataWarning = false;
-        ContainerSummary = string.Empty;
         MetaTitle = Loc.T("Extract.NoPackage");
         MetaSubtitle = Loc.T("Extract.NoPackageHint");
-        KindChip = ModeChip = VersionChip = SdkChip = CategoryChip = FilesChip = string.Empty;
+        KindChip = ModeChip = CategoryChip = string.Empty;
         IconImage = null;
         GeneralRows = Array.Empty<KeyValueRow>();
         ParamRows = Array.Empty<KeyValueRow>();
         ParamError = null;
         SelectionSummary = string.Empty;
         HeadlineText = Loc.T("Extract.HeadEmpty");
-        SublineText = Loc.T("Extract.SubEmpty");
+        SublineText = string.Empty;
         ProgressPercent = 0;
         PercentText = "0%";
         ProgressText = string.Empty;
@@ -783,7 +764,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
         }
 
         HasPackage = true;
-        MetadataWarning = !info.CanExtract;
         MetaTitle = string.IsNullOrWhiteSpace(info.Title) ? (info.ContentId ?? Path.GetFileName(info.Path)) : info.Title!;
         MetaSubtitle = string.IsNullOrWhiteSpace(info.ContentId) ? info.Path : info.ContentId!;
         KindChip = info.Kind switch
@@ -791,6 +771,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
             PackageContainerKind.FullDebug => "FIH debug",
             PackageContainerKind.FullRetail => "FIH retail",
             PackageContainerKind.Meta => "CNT",
+            PackageContainerKind.Update => "UPDATE",
             _ => "?",
         };
         ModeChip = info.ImageMode switch
@@ -799,23 +780,12 @@ public sealed partial class ExtractionViewModel : ObservableObject
             PackageImageMode.Native => "AES-XTS",
             _ => string.Empty,
         };
-        VersionChip = info.Params?.ContentVersion is { } version ? Loc.F("Meta.Version", version) : string.Empty;
-        SdkChip = info.Params?.SdkMajor is { } sdk ? Loc.F("Meta.Sdk", sdk) : string.Empty;
         CategoryChip = info.Params?.CategoryLabel ?? string.Empty;
         BlockedReason = info.ExtractBlockedReason;
-        ContainerSummary = Loc.F(
-            "Extract.ContainerLine",
-            info.Kind,
-            info.Map != null ? Formatters.Size(info.Map.OuterPfsSize) : "—",
-            info.Map != null ? Formatters.Size(info.Map.CntSize) : Formatters.Size(info.FileSize),
-            info.Map is { SupplementSize: > 0 } ? Formatters.Size(info.Map.SupplementSize) : "—");
         GeneralRows = PackageInspector.GeneralRows(info, Sha256).Select(r => new KeyValueRow(r.Key, r.Value)).ToArray();
         ParamRows = info.Params?.Fields.Select(f => new KeyValueRow(f.Key, f.Value)).ToArray() ?? Array.Empty<KeyValueRow>();
         ParamError = info.ParamJsonError;
-        if (_reader is { } reader)
-        {
-            FilesChip = Loc.F("Meta.Files", Formatters.Count(reader.FileCount), Formatters.Size(reader.TotalBytes));
-        }
+        OnPropertyChanged(nameof(PackageFacts));
     }
 
     private void RefreshHeadline()
@@ -823,7 +793,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
         if (_info is not { } info)
         {
             HeadlineText = Loc.T("Extract.HeadEmpty");
-            SublineText = Loc.T("Extract.SubEmpty");
+            SublineText = string.Empty;
             return;
         }
 
@@ -838,7 +808,12 @@ public sealed partial class ExtractionViewModel : ObservableObject
                 HeadlineText = Loc.T("Extract.HeadOpened");
                 SublineText = _reader.ImageMode == PackageImageMode.Native
                     ? Loc.F("Extract.SubNative", _decryptedTempHint ?? Path.GetTempPath())
-                    : Loc.T("Extract.SubPlain");
+                    : string.Empty;
+                break;
+            case PackageContainerKind.Update:
+                HeadlineText = Loc.T("Extract.HeadOpened");
+                // Thiếu gói gốc thì thẻ gói đã nói và có nút chọn.
+                SublineText = string.Empty;
                 break;
             case PackageContainerKind.FullRetail:
                 HeadlineText = Loc.T("Extract.HeadRetail");
@@ -1105,17 +1080,17 @@ public sealed partial class ExtractionViewModel : ObservableObject
                         }
                         catch (Exception)
                         {
-                            return new PreviewResult(PreviewKind.Hex, PackagePreview.HexDump(span), null, Formatters.Size(entry.Size) + " · " + Loc.T("Extract.PreviewHex"));
+                            return new PreviewResult(PreviewKind.Hex, PackagePreview.HexDump(span), null, Formatters.Size(entry.Size) + ", " + Loc.T("Extract.PreviewHex"));
                         }
 
-                        return new PreviewResult(PreviewKind.Image, string.Empty, bitmap, Formatters.Size(entry.Size) + " · " + Loc.F("Extract.PreviewImage", bitmap.PixelSize.Width, bitmap.PixelSize.Height));
+                        return new PreviewResult(PreviewKind.Image, string.Empty, bitmap, Formatters.Size(entry.Size) + ", " + Loc.F("Extract.PreviewImage", bitmap.PixelSize.Width, bitmap.PixelSize.Height));
                     }
 
                     case PreviewKind.Text:
                     {
                         var text = PackagePreview.DecodeText(span);
                         var truncated = entry.Size > read ? Loc.F("Extract.PreviewTruncated", Formatters.Size(read)) : string.Empty;
-                        return new PreviewResult(PreviewKind.Text, text, null, Formatters.Size(entry.Size) + " · " + Loc.T("Extract.PreviewText") + truncated);
+                        return new PreviewResult(PreviewKind.Text, text, null, Formatters.Size(entry.Size) + ", " + Loc.T("Extract.PreviewText") + truncated);
                     }
 
                     case PreviewKind.Empty:
@@ -1124,7 +1099,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
                     {
                         var hex = PackagePreview.HexDump(span[..Math.Min(span.Length, PackagePreview.MaxHexBytes)]);
                         var truncated = entry.Size > PackagePreview.MaxHexBytes ? Loc.F("Extract.PreviewTruncated", Formatters.Size(Math.Min(entry.Size, PackagePreview.MaxHexBytes))) : string.Empty;
-                        return new PreviewResult(PreviewKind.Hex, hex, null, Formatters.Size(entry.Size) + " · " + Loc.T("Extract.PreviewHex") + truncated);
+                        return new PreviewResult(PreviewKind.Hex, hex, null, Formatters.Size(entry.Size) + ", " + Loc.T("Extract.PreviewHex") + truncated);
                     }
                 }
             }, token);
@@ -1260,7 +1235,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
             new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
         if (file != null)
         {
-            LoadPackage(file);
+            await AcceptAsync(file);
         }
     }
 
@@ -1333,28 +1308,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
             return;
         }
 
-        try
-        {
-            Directory.CreateDirectory(folder);
-            if (Directory.EnumerateFileSystemEntries(folder).Any())
-            {
-                var proceed = await _dialogs.ConfirmAsync(
-                    Loc.T("Extract.OverwriteTitle"),
-                    Loc.F("Extract.OverwriteBody", folder),
-                    Loc.T("Extract.OverwriteYes"),
-                    Loc.T("Common.Cancel"));
-                if (!proceed)
-                {
-                    return;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            ErrorBanner = ex.Message;
-            return;
-        }
-
         var reader = _reader;
         var selection = doApp ? _allItems.Where(i => i.IsSelected).Select(i => i.Entry).ToList() : new List<PackageEntry>();
         var entries = doApp ? (selection.Count > 0 ? selection : reader!.Entries) : Array.Empty<PackageEntry>();
@@ -1364,12 +1317,55 @@ public sealed partial class ExtractionViewModel : ObservableObject
         var decompress = DecompressPfsc;
         var packagePath = info.Path;
 
+        try
+        {
+            if (_unfinished is { } last && last == new UnfinishedRun(packagePath, folder, appFiles, appBytes, last.Folder))
+            {
+                folder = last.Folder;
+                Directory.CreateDirectory(folder);
+            }
+            else
+            {
+                if (AutoOutputFolder)
+                {
+                    // Thư mục gợi ý lúc mở gói có thể đã có tệp từ lượt vừa rồi: lượt này sang thư mục đánh số.
+                    SuggestOutputFolder(packagePath);
+                    folder = OutputFolder.Trim();
+                }
+
+                var chosen = folder;
+                Directory.CreateDirectory(folder);
+                if (!Core.Services.GameFolderName.IsFree(folder))
+                {
+                    // Chỉ còn khi tắt tự tạo thư mục: người dùng chọn thẳng một thư mục đang có tệp.
+                    var own = Core.Services.GameFolderName.Free(Path.Combine(folder, OwnFolderName(packagePath)));
+                    var choice = await _dialogs.AskFolderConflictAsync(folder, Path.GetFileName(own));
+                    if (choice == OutputConflictChoice.Cancel)
+                    {
+                        return;
+                    }
+
+                    if (choice == OutputConflictChoice.KeepExisting)
+                    {
+                        folder = own;
+                        Directory.CreateDirectory(folder);
+                    }
+                }
+
+                _unfinished = new UnfinishedRun(packagePath, chosen, appFiles, appBytes, folder);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorBanner = Faults.Say(ex);
+            return;
+        }
+
         ErrorBanner = null;
         NoticeBanner = null;
         HasResult = false;
         IsExtracting = true;
         IsCanceling = false;
-        IsIndeterminate = false;
         ProgressPercent = 0;
         PercentText = "0%";
         ProgressText = doApp ? Loc.F("Extract.Progress", 0, Formatters.Count(appFiles), Formatters.Size(0), Formatters.Size(appBytes)) : string.Empty;
@@ -1382,7 +1378,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
         _tickTimer.Start();
         _workCancellation = new CancellationTokenSource();
         var token = _workCancellation.Token;
-        SelectedTab = 1;
         Log(LogLevel.Success, Loc.F("Extract.LogStart", Formatters.Count(appFiles), Formatters.Size(appBytes), folder));
 
         var progress = new Progress<ExtractProgress>(p =>
@@ -1395,15 +1390,22 @@ public sealed partial class ExtractionViewModel : ObservableObject
         });
 
         var parts = new List<string>();
+        IReadOnlyList<string> damaged = [];
         try
         {
             if (doApp)
             {
                 CurrentFile = Loc.T("Extract.StepApp");
-                var result = await Task.Run(() => reader!.Extract(entries, folder, progress, token, 0, decompress), token);
+                var result = await Task.Run(() => reader!.Extract(entries, folder, progress, token, 0, decompress, check: true), token);
+                damaged = result.Damaged;
                 foreach (var warning in result.Warnings)
                 {
                     Log(LogLevel.Warning, warning);
+                }
+
+                foreach (var file in damaged)
+                {
+                    Log(LogLevel.Error, Loc.F("Extract.DamagedFile", file));
                 }
 
                 parts.Add(Loc.F("Extract.PartApp", Formatters.Count(result.FileCount), Formatters.Size(result.TotalBytes)));
@@ -1453,17 +1455,22 @@ public sealed partial class ExtractionViewModel : ObservableObject
             }
 
             _stopwatch.Stop();
-            IsIndeterminate = false;
             ProgressPercent = 100;
             PercentText = "100%";
             CurrentFile = string.Empty;
-            ResultTitle = Loc.F("Extract.ResultSummary", string.Join(" · ", parts), Formatters.Duration(_stopwatch.Elapsed));
+            ResultTitle = Loc.F("Extract.ResultSummary", string.Join(", ", parts), Formatters.Duration(_stopwatch.Elapsed));
             ResultFolder = folder;
             HasResult = true;
-            StatusKind = StatusKind.Success;
-            HeadlineText = Loc.T("Extract.HeadDone");
+            _unfinished = null;
+            if (damaged.Count > 0)
+            {
+                ErrorBanner = Loc.F("Extract.Damaged", damaged.Count, string.Join(", ", damaged.Take(3)) + (damaged.Count > 3 ? "…" : string.Empty));
+            }
+
+            StatusKind = damaged.Count > 0 ? StatusKind.Error : StatusKind.Success;
+            HeadlineText = Loc.T(damaged.Count > 0 ? "Extract.HeadDamaged" : "Extract.HeadDone");
             SublineText = folder;
-            Log(LogLevel.Success, Loc.F("Extract.LogDone", Formatters.Duration(_stopwatch.Elapsed), folder));
+            Log(damaged.Count > 0 ? LogLevel.Error : LogLevel.Success, damaged.Count > 0 ? ErrorBanner! : Loc.F("Extract.LogDone", Formatters.Duration(_stopwatch.Elapsed), folder));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -1475,10 +1482,10 @@ public sealed partial class ExtractionViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorBanner = ex.Message;
+            ErrorBanner = Faults.Say(ex, packagePath);
             StatusKind = StatusKind.Error;
             HeadlineText = Loc.T("Extract.HeadFailed");
-            SublineText = ex.Message;
+            SublineText = ErrorBanner;
             Log(LogLevel.Error, Loc.F("Extract.Failed", ex.Message));
         }
         finally
@@ -1486,7 +1493,6 @@ public sealed partial class ExtractionViewModel : ObservableObject
             _stopwatch.Stop();
             _tickTimer.Stop();
             ElapsedText = Formatters.Clock(_stopwatch.Elapsed);
-            IsIndeterminate = false;
             _workCancellation?.Dispose();
             _workCancellation = null;
             IsExtracting = false;
@@ -1498,11 +1504,9 @@ public sealed partial class ExtractionViewModel : ObservableObject
     private async Task RunStepAsync(string name, Action work, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        IsIndeterminate = true;
         CurrentFile = name;
         Log(LogLevel.Info, Loc.F("Extract.LogStep", name));
         await Task.Run(work, token);
-        IsIndeterminate = false;
     }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
@@ -1717,13 +1721,9 @@ public sealed partial class ExtractionViewModel : ObservableObject
     private void DismissNotice() => NoticeBanner = null;
 
     [RelayCommand]
-    private void DismissResult() => HasResult = false;
-
-    [RelayCommand]
     private void ClearLog()
     {
         LogEntries.Clear();
-        LogCount = 0;
     }
 
     // ===================== Nhật ký =====================
@@ -1738,7 +1738,8 @@ public sealed partial class ExtractionViewModel : ObservableObject
         }
         else
         {
-            Dispatcher.UIThread.Post(() => Append(entry));
+            // Ưu tiên cao nhất: phần chạy tiếp sau bước này cũng ghi nhật ký, dòng ghi trước phải nằm trước.
+            Dispatcher.UIThread.Post(() => Append(entry), DispatcherPriority.Send);
         }
 
         _mainLog(level, message);
@@ -1747,6 +1748,5 @@ public sealed partial class ExtractionViewModel : ObservableObject
     private void Append(LogEntry entry)
     {
         LogEntries.AddBatch([entry]);
-        LogCount = LogEntries.Count;
     }
 }

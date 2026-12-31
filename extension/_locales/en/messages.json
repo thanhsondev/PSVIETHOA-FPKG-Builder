@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · Install on PS5"
+  },
+  "description": {
+    "message": "Send package links to the Install list in PSVIETHOA on this computer."
+  },
+  "menu": {
+    "message": "Install on PS5 with PSVIETHOA"
+  },
+  "connected": {
+    "message": "Connected"
+  },
+  "offline": {
+    "message": "Disconnected"
+  },
+  "connect": {
+    "message": "Connect"
+  },
+  "pairing": {
+    "message": "Approve the connection in the app…"
+  },
+  "denied": {
+    "message": "The app declined the connection."
+  },
+  "failed": {
+    "message": "Open PSVIETHOA and enable browser links."
+  },
+  "enabled": {
+    "message": "Catch package downloads"
+  },
+  "site": {
+    "message": "Catch on this site"
+  },
+  "login": {
+    "message": "Use this site’s sign-in"
+  },
+  "loginHelp": {
+    "message": "Allow the app on this computer to use cookies for the download link when sign-in is required."
+  },
+  "permissionDenied": {
+    "message": "No access granted. You can still send public links."
+  },
+  "links": {
+    "message": "Links on this page"
+  },
+  "empty": {
+    "message": "No package links found."
+  },
+  "restricted": {
+    "message": "Links on this page are unavailable."
+  },
+  "send": {
+    "message": "Send"
+  },
+  "sending": {
+    "message": "Sending…"
+  },
+  "sent": {
+    "message": "Added"
+  },
+  "opened": {
+    "message": "Asked to open the app"
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "review": {
+    "message": "Review the list in the app before installing."
+  },
+  "pasteLabel": {
+    "message": "Paste a PKG link"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "This is not a web link."
+  },
+  "pageLink": {
+    "message": "This is a download page. Open it and press its download button; the extension catches the file."
+  },
+  "openPage": {
+    "message": "Open page"
+  },
+  "handed": {
+    "message": "Sent to the app."
+  }
+}

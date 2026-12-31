@@ -24,9 +24,8 @@ public enum RemoteStatusKind
 }
 
 /// <summary>
-/// Kết nối PS5 · FPKG trên PS5 (port từ PSVIETHOA STUDIO 2.1.0): quét các FPKG PS5 đã cài (bộ nhớ trong, ổ mở rộng, USB) qua FTP,
-/// hiện tên game + icon + phiên bản; mở gói ngay trên máy (chỉ tải phần cần đọc), chọn tệp và trích về PC vào
-/// "&lt;Tên game&gt; &lt;PPSAxxxxx&gt;". Chỉ đọc — không ghi gì lên PS5.
+/// Tệp bên trong gói của một game đã cài: đọc bảng tệp thẳng trên PS5 qua FTP của helper (chỉ tải phần cần đọc), chọn tệp và trích về máy tính vào
+/// "&lt;Tên game&gt; &lt;PPSAxxxxx&gt;". Chỉ đọc, không ghi gì lên PS5. Trang Game mở gói và đóng gói.
 /// </summary>
 public sealed partial class RemotePkgViewModel : ObservableObject
 {
@@ -38,7 +37,6 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly DialogService _dialogs;
     private readonly DispatcherTimer _filterDebounce;
-    private List<RemoteGameRow> _games = new();
     private List<RemoteFileRow> _rows = new();
     private PackageReader? _reader;
     private RemoteGameRow? _readerGame;
@@ -46,16 +44,10 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     private CancellationTokenSource? _session;
     private string _lastOutput = string.Empty;
     private bool _summaryQueued;
-    private bool _selfTestStarted;
-    private (int Count, long Bytes, string Seconds, string Host)? _lastScan;
-
     public RemotePkgViewModel(AppSettings settings, DialogService dialogs)
     {
         _settings = settings;
         _dialogs = dialogs;
-        var last = settings.FtpHosts.OrderByDescending(h => h.LastUsed).FirstOrDefault();
-        _host = last?.Host ?? string.Empty;
-        _port = (last?.Port ?? Ps5Ftp.DefaultPort).ToString(CultureInfo.InvariantCulture);
         _autoFolder = settings.RemotePkgAutoFolder;
         // Ổ gốc đã lưu mà giờ không còn (rút ổ USB / SSD rời) → quay về Màn hình nền thay vì giữ đường dẫn chết.
         _baseFolder = settings.RemotePkgBaseFolder is { Length: > 0 } savedBase && Directory.Exists(savedBase) ? savedBase : string.Empty;
@@ -67,236 +59,31 @@ public sealed partial class RemotePkgViewModel : ObservableObject
             ApplyFileFilter();
         };
         Loc.Current.LanguageChanged += (_, _) => RefreshTexts();
-        _statusText = Loc.T("Remote.Status.Idle");
-        _scanInfo = Loc.T("Remote.Scan.Hint");
+        _statusText = string.Empty;
         RefreshOutput();
         _ = LoadDrivesAsync();
     }
 
-    // ═══════════════════════════════ Kết nối + quét ═══════════════════════════════
+    // ═══════════════════════════════ Chi tiết + mở gói ═══════════════════════════════
 
-    [ObservableProperty] private string _host;
-    [ObservableProperty] private string _port;
-    [ObservableProperty] private string _searchText = string.Empty;
-    [ObservableProperty] private string _scanInfo;
+    [ObservableProperty] private RemoteGameRow? _selectedGame;
 
-    public ObservableCollection<RemoteGameRow> VisibleGames { get; } = new();
+    private FtpConnectionInfo? _connection;
 
-    public bool HasGames => VisibleGames.Count > 0;
-
-    partial void OnSearchTextChanged(string value) => RefreshGames();
-
-    private FtpConnectionInfo? Connection()
+    /// <summary>Mở gói của một game: đọc bảng tệp ngay trên PS5.</summary>
+    public async Task OpenAsync(FtpConnectionInfo connection, RemoteGame game)
     {
-        var host = Host.Trim();
-        if (host.Length == 0 || !int.TryParse(Port.Trim(), out var port) || port is <= 0 or > 65535)
-        {
-            SetStatus(Loc.T("Remote.Error.Host"), RemoteStatusKind.Danger);
-            return null;
-        }
-
-        // Dùng tài khoản đã nhớ ở trang FTP PS5 cho đúng máy đó; ftpsrv mặc định nhận anonymous.
-        var saved = _settings.FtpHosts.FirstOrDefault(h => h.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && h.Port == port);
-        var user = saved?.User is { Length: > 0 } u ? u : "anonymous";
-        return new FtpConnectionInfo(host, port, user, string.Empty);
-    }
-
-    [RelayCommand(CanExecute = nameof(CanScan))]
-    private async Task ScanAsync()
-    {
-        if (IsBusy || Connection() is not { } info)
+        if (IsBusy || (_reader != null && _readerGame?.Game.PkgPath == game.PkgPath))
         {
             return;
         }
 
-        CloseReader();
-        _work = new CancellationTokenSource();
-        var ct = _work.Token;
-        SetBusy(true);
-        ScanInfo = Loc.F("Remote.Scan.Running", info.Host, info.Port);
-        SetStatus(Loc.T("Remote.Status.Scanning"), RemoteStatusKind.Info);
-        var clock = Stopwatch.StartNew();
-        try
-        {
-            var report = new Progress<string>(m => ScanInfo = m);
-            var found = await RemotePkgScanner.ScanAsync(info, report, ct, Channels);
-            _games = found.Select(g => new RemoteGameRow(g)).ToList();
-            var total = found.Sum(g => g.PkgSize);
-            var seconds = clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.CurrentCulture);
-            _lastScan = (found.Count, total, seconds, info.Host);
-            ScanInfo = ScanSummary();
-            Log(LogLevel.Success, Loc.F("Remote.Log.Scanned", info.Host, found.Count, seconds));
-            SetStatus(found.Count == 0 ? Loc.T("Remote.Status.NoGames") : Loc.T("Remote.Status.PickGame"), found.Count == 0 ? RemoteStatusKind.Warn : RemoteStatusKind.Ok);
-            RememberHost(info);
-            RefreshGames();
-            _ = LoadIconsAsync(info, _games.ToList());
-        }
-        catch (OperationCanceledException)
-        {
-            ScanInfo = Loc.T("Remote.Scan.Stopped");
-            SetStatus(Loc.T("Remote.Status.Stopped"), RemoteStatusKind.Idle);
-        }
-        catch (Exception ex)
-        {
-            ScanInfo = Loc.F("Remote.Scan.Failed", ex.Message);
-            SetStatus(Loc.F("Remote.Status.ScanFailed", ex.Message), RemoteStatusKind.Danger);
-            Log(LogLevel.Error, Loc.F("Remote.Log.ScanFailed", ex.Message));
-        }
-        finally
-        {
-            _work?.Dispose();
-            _work = null;
-            SetBusy(false);
-        }
+        _connection = connection;
+        SelectedGame = new RemoteGameRow(game);
+        await OpenCommand.ExecuteAsync(null);
     }
 
-    private bool CanScan => !IsBusy;
-
-    private string ScanSummary() => _lastScan is { } s ? Loc.F("Remote.Scan.Done", s.Count, Formatters.Size(s.Bytes), s.Seconds, s.Host) : Loc.T("Remote.Scan.Hint");
-
-    /// <summary>Quét được thì nhớ máy này vào danh sách "Kết nối gần đây" chung với trang FTP PS5.</summary>
-    private void RememberHost(FtpConnectionInfo info)
-    {
-        var existing = _settings.FtpHosts.FirstOrDefault(h => h.Host.Equals(info.Host, StringComparison.OrdinalIgnoreCase) && h.Port == info.Port);
-        if (existing == null)
-        {
-            existing = new FtpHostSetting { Host = info.Host, Port = info.Port, User = info.User == "anonymous" ? string.Empty : info.User };
-            _settings.FtpHosts.Add(existing);
-        }
-
-        existing.LastUsed = DateTime.Now;
-        SettingsService.Save(_settings);
-    }
-
-    private static string IconCachePath(string titleId) => Path.Combine(SettingsService.Directory, "ps5icons", titleId + ".png");
-
-    /// <summary>Icon tải dần sau khi đã có danh sách (một kết nối, đệm ở &lt;thư mục dữ liệu&gt;/ps5icons, giữ 30 ngày).</summary>
-    private async Task LoadIconsAsync(FtpConnectionInfo info, List<RemoteGameRow> list)
-    {
-        Ps5Ftp? ftp = null;
-        try
-        {
-            foreach (var row in list)
-            {
-                if (row.Game.IconPath.Length == 0 || row.Icon != null)
-                {
-                    continue;
-                }
-
-                var cache = IconCachePath(row.TitleId);
-                byte[]? bytes = null;
-                try
-                {
-                    if (File.Exists(cache) && (DateTime.Now - File.GetLastWriteTime(cache)).TotalDays < 30)
-                    {
-                        bytes = await File.ReadAllBytesAsync(cache);
-                    }
-                }
-                catch (Exception)
-                {
-                }
-
-                if (bytes == null)
-                {
-                    try
-                    {
-                        if (ftp == null)
-                        {
-                            ftp = new Ps5Ftp();
-                            await ftp.ConnectAsync(info.Host, info.Port, info.User, info.Pass);
-                        }
-
-                        bytes = await ftp.ReadAllBytesAsync(row.Game.IconPath);
-                        Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-                        await File.WriteAllBytesAsync(cache, bytes);
-                    }
-                    catch (Exception)
-                    {
-                        ftp?.Dispose();
-                        ftp = null;
-                        continue;
-                    }
-                }
-
-                var data = bytes;
-                var bitmap = await Task.Run(() => Decode(data, 152));
-                if (bitmap != null)
-                {
-                    row.Icon = bitmap;
-                }
-            }
-        }
-        finally
-        {
-            ftp?.Dispose();
-        }
-    }
-
-    private static Bitmap? Decode(byte[] bytes, int width)
-    {
-        try
-        {
-            using var memory = new MemoryStream(bytes);
-            return Bitmap.DecodeToWidth(memory, width);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    private void RefreshGames()
-    {
-        var q = SearchText.Trim();
-        var keep = SelectedGame;
-        VisibleGames.Clear();
-        foreach (var row in _games)
-        {
-            var g = row.Game;
-            if (q.Length == 0 || g.DisplayTitle.Contains(q, StringComparison.CurrentCultureIgnoreCase) || g.TitleId.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || g.OriginalName.Contains(q, StringComparison.OrdinalIgnoreCase) || g.ContentId.Contains(q, StringComparison.OrdinalIgnoreCase))
-            {
-                VisibleGames.Add(row);
-            }
-        }
-
-        OnPropertyChanged(nameof(HasGames));
-        if (keep != null && VisibleGames.Contains(keep))
-        {
-            SelectedGame = keep;
-        }
-    }
-
-    // ═══════════════════════════════ Chi tiết + mở gói ═══════════════════════════════
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HeroTitle), nameof(HeroSub), nameof(HeroTip), nameof(HeroVersion), nameof(HasHeroVersion),
-        nameof(HeroSize), nameof(HeroLocation), nameof(HeroKind), nameof(HeroIsRetail))]
-    private RemoteGameRow? _selectedGame;
-
-    public bool HasSelection => SelectedGame != null;
-
-    public string HeroTitle => SelectedGame?.Title ?? Loc.T("Remote.Hero.None");
-
-    public string HeroSub => SelectedGame is { } row
-        ? (row.Game.ContentId.Length > 0 ? row.Game.ContentId : row.TitleId) + "   ·   " + row.Game.PkgPath
-        : Loc.T("Remote.Hero.NoneHint");
-
-    public string HeroTip => SelectedGame is { } row
-        ? row.Game.ContentId + "\n" + row.Game.PkgPath + (row.Game.OriginalName.Length > 0 ? "\n" + Loc.F("Remote.OriginalName", row.Game.OriginalName) : string.Empty)
-        : string.Empty;
-
-    public string HeroVersion => SelectedGame is { Game.Version.Length: > 0 } row ? "v" + row.Game.Version : string.Empty;
-
-    public bool HasHeroVersion => HeroVersion.Length > 0;
-
-    public string HeroSize => SelectedGame is { } row ? Formatters.Size(row.Game.PkgSize) : string.Empty;
-
-    public string HeroLocation => SelectedGame?.LocationText ?? string.Empty;
-
-    public string HeroKind => SelectedGame is { IsRetail: true } ? "Retail" : "FPKG";
-
-    public bool HeroIsRetail => SelectedGame?.IsRetail == true;
+    public void Close() => CloseReader();
 
     partial void OnSelectedGameChanging(RemoteGameRow? oldValue, RemoteGameRow? newValue)
     {
@@ -318,7 +105,7 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanOpen))]
     private async Task OpenAsync()
     {
-        if (!CanOpen || SelectedGame is not { } row || Connection() is not { } info)
+        if (!CanOpen || SelectedGame is not { } row || _connection is not { } info)
         {
             return;
         }
@@ -367,8 +154,8 @@ public sealed partial class RemotePkgViewModel : ObservableObject
         catch (Exception ex)
         {
             CloseReader();
-            SetStatus(Loc.F("Remote.Status.OpenFailed", ex.Message), RemoteStatusKind.Danger);
-            Log(LogLevel.Error, Loc.F("Remote.Log.OpenFailed", ex.Message));
+            SetStatus(Loc.F("Remote.Status.OpenFailed", Describe(ex)), RemoteStatusKind.Danger);
+            Log(LogLevel.Error, Loc.F("Remote.Log.OpenFailed", Describe(ex)));
         }
         finally
         {
@@ -410,19 +197,6 @@ public sealed partial class RemotePkgViewModel : ObservableObject
         _work?.Cancel();
         CloseReader();
     }
-
-    // ── Mở rộng (ẩn cột game) ──
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ExpandText))]
-    private bool _isExpanded;
-
-    public string ExpandText => Loc.T(IsExpanded ? "Remote.Collapse" : "Remote.Expand");
-
-    [RelayCommand]
-    private void ToggleExpand() => IsExpanded = !IsExpanded;
-
-    // ═══════════════════════════════ Danh sách tệp ═══════════════════════════════
 
     [ObservableProperty] private IReadOnlyList<RemoteFileRow> _visibleFiles = Array.Empty<RemoteFileRow>();
     [ObservableProperty] private string _fileFilter = string.Empty;
@@ -584,18 +358,20 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     public ObservableCollection<DriveChoice> Drives { get; } = new();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditOutput))]
     private bool _autoFolder;
 
     [ObservableProperty] private string _outputFolder;
     [ObservableProperty] private string _outputPlanText = string.Empty;
 
-    public bool CanEditOutput => !AutoFolder && !IsBusy;
-
     /// <summary>Ổ / thư mục gốc; chưa chọn thì Màn hình nền.</summary>
     public string BaseFolder => _baseFolder.Length > 0 && Directory.Exists(_baseFolder) ? _baseFolder : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
     private string GameFolder(RemoteGameRow row) => GameFolderName.For(row.Game.Title.Length > 0 ? row.Game.Title : row.Title, row.TitleId);
+
+    /// <summary>Lượt trích đã dừng hay hỏng giữa chừng: chạy lại đúng các tệp đó thì ghi tiếp vào chỗ cũ.</summary>
+    private sealed record UnfinishedRun(string Chosen, int Files, long Bytes, string Folder);
+
+    private UnfinishedRun? _unfinished;
 
     partial void OnAutoFolderChanged(bool value)
     {
@@ -619,9 +395,6 @@ public sealed partial class RemotePkgViewModel : ObservableObject
             UseBase(drive.Root);
         }
     }
-
-    [RelayCommand]
-    private Task RefreshDrivesAsync() => LoadDrivesAsync();
 
     private async Task LoadDrivesAsync()
     {
@@ -732,29 +505,20 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     // ═══════════════════════════════ Trích ═══════════════════════════════
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ListOpacity), nameof(CanEditOutput), nameof(IsIdle))]
+    [NotifyPropertyChangedFor(nameof(ListOpacity), nameof(IsIdle))]
     private bool _isBusy;
 
     [ObservableProperty] private bool _isIndeterminate;
     [ObservableProperty] private double _progress;
     [ObservableProperty] private string _statusText;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStatusOk), nameof(IsStatusInfo), nameof(IsStatusWarn), nameof(IsStatusDanger))]
-    private RemoteStatusKind _statusKind = RemoteStatusKind.Idle;
-
     public bool IsIdle => !IsBusy;
+
+    /// <summary>Bìa của game đang xem, trang Game đưa sang.</summary>
+    [ObservableProperty] private Avalonia.Media.IImage? _cover;
 
     /// <summary>Đang bận: danh sách mờ đi (không dùng IsEnabled để nền danh sách không đổi màu).</summary>
     public double ListOpacity => IsBusy ? 0.6 : 1;
-
-    public bool IsStatusOk => StatusKind == RemoteStatusKind.Ok;
-
-    public bool IsStatusInfo => StatusKind == RemoteStatusKind.Info;
-
-    public bool IsStatusWarn => StatusKind == RemoteStatusKind.Warn;
-
-    public bool IsStatusDanger => StatusKind == RemoteStatusKind.Danger;
 
     public LogCollection LogEntries { get; } = new();
 
@@ -783,6 +547,32 @@ public sealed partial class RemotePkgViewModel : ObservableObject
         }
 
         var bytes = picked.Sum(e => e.Size);
+        var chosen = folder;
+        if (_unfinished is { } last && last == new UnfinishedRun(chosen, picked.Count, bytes, last.Folder))
+        {
+            folder = last.Folder;
+        }
+        else if (await Task.Run(() => PackageReader.AnyExists(picked, chosen)))
+        {
+            // Trích thêm tệp khác của cùng game thì vào chung một thư mục; trùng tệp đã có thì để yên bản cũ.
+            if (AutoFolder)
+            {
+                folder = GameFolderName.Free(folder);
+            }
+            else
+            {
+                var own = GameFolderName.Free(Path.Combine(folder, GameFolder(row)));
+                var choice = await _dialogs.AskFolderConflictAsync(folder, Path.GetFileName(own));
+                if (choice == OutputConflictChoice.Cancel)
+                {
+                    return;
+                }
+
+                folder = choice == OutputConflictChoice.KeepExisting ? own : folder;
+            }
+        }
+
+        _unfinished = new UnfinishedRun(chosen, picked.Count, bytes, folder);
         try
         {
             Directory.CreateDirectory(folder);
@@ -824,6 +614,7 @@ public sealed partial class RemotePkgViewModel : ObservableObject
             }
 
             _lastOutput = folder;
+            _unfinished = null;
             Progress = 100;
             var sec = Math.Max(clock.Elapsed.TotalSeconds, 0.001);
             var mb = ((FtpRangeStream.BytesDownloaded - before) / 1e6).ToString("0.#", CultureInfo.CurrentCulture);
@@ -839,8 +630,8 @@ public sealed partial class RemotePkgViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SetStatus(Loc.F("Remote.Status.ExtractFailed", ex.Message), RemoteStatusKind.Danger);
-            Log(LogLevel.Error, Loc.F("Remote.Log.ExtractFailed", ex.Message));
+            SetStatus(Loc.F("Remote.Status.ExtractFailed", Describe(ex)), RemoteStatusKind.Danger);
+            Log(LogLevel.Error, Loc.F("Remote.Log.ExtractFailed", Describe(ex)));
         }
         finally
         {
@@ -855,10 +646,23 @@ public sealed partial class RemotePkgViewModel : ObservableObject
 
     // ═══════════════════════════════ Trạng thái ═══════════════════════════════
 
+    /// <summary>Máy tắt hay rớt mạng giữa chừng thì hệ thống chỉ nói "Connection refused": nói lại là PS5 nào không trả lời và phải làm gì.</summary>
+    private string Describe(Exception ex)
+    {
+        for (var inner = ex; inner != null; inner = inner.InnerException)
+        {
+            if (inner is System.Net.Sockets.SocketException or TimeoutException)
+            {
+                return Loc.F("Ps5.Error.NoAnswer", _connection?.Host ?? string.Empty);
+            }
+        }
+
+        return ex.Message;
+    }
+
     private void SetBusy(bool busy)
     {
         IsBusy = busy;
-        ScanCommand.NotifyCanExecuteChanged();
         OpenCommand.NotifyCanExecuteChanged();
         ExtractCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
@@ -867,7 +671,6 @@ public sealed partial class RemotePkgViewModel : ObservableObject
     private void SetStatus(string text, RemoteStatusKind kind)
     {
         StatusText = text;
-        StatusKind = kind;
     }
 
     private void Log(LogLevel level, string message)
@@ -881,105 +684,10 @@ public sealed partial class RemotePkgViewModel : ObservableObject
 
     private void RefreshTexts()
     {
-        foreach (var row in _games)
-        {
-            row.RefreshTexts();
-        }
-
-        OnPropertyChanged(nameof(HeroTitle));
-        OnPropertyChanged(nameof(HeroSub));
-        OnPropertyChanged(nameof(HeroTip));
-        OnPropertyChanged(nameof(HeroLocation));
-        OnPropertyChanged(nameof(ExpandText));
         OnPropertyChanged(nameof(SortText));
         RefreshOutput();
         RefreshFilesEmpty();
         QueueSummary();
-        if (!IsBusy)
-        {
-            ScanInfo = ScanSummary();
-            if (_games.Count == 0)
-            {
-                StatusText = Loc.T("Remote.Status.Idle");
-            }
-        }
-
         _ = LoadDrivesAsync();
-    }
-
-    // ═══════════════════════════════ Kiểm thử ═══════════════════════════════
-
-    /// <summary>
-    /// Kiểm thử tự chạy: PSVIETHOA_REMOTEPKG_TEST="TID|đường dẫn tệp trong gói|thư mục gốc xuất|tệp kết quả[|host[:port]]" →
-    /// quét → chọn game → mở gói → tích tệp → trích, ghi một dòng kết quả (OK/MISSING/FAIL + số liệu) vào tệp kết quả.
-    /// </summary>
-    public async Task RunSelfTestIfRequestedAsync()
-    {
-        if (_selfTestStarted || Environment.GetEnvironmentVariable("PSVIETHOA_REMOTEPKG_TEST") is not { Length: > 0 } test)
-        {
-            return;
-        }
-
-        var parts = test.Split('|');
-        if (parts.Length < 4)
-        {
-            return;
-        }
-
-        _selfTestStarted = true;
-        string outcome;
-        var timing = new List<string>();
-        try
-        {
-            if (parts.Length >= 5 && parts[4].Length > 0)
-            {
-                var hostPort = parts[4].Split(':');
-                Host = hostPort[0];
-                Port = hostPort.Length > 1 ? hostPort[1] : Ps5Ftp.DefaultPort.ToString(CultureInfo.InvariantCulture);
-            }
-
-            var clock = Stopwatch.StartNew();
-            await ScanAsync();
-            timing.Add($"scan={clock.Elapsed.TotalSeconds:0.00}s");
-            var row = _games.FirstOrDefault(g => g.TitleId.Equals(parts[0], StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("không thấy " + parts[0]);
-            SelectedGame = row;
-            UseBase(parts[2]);
-            clock.Restart();
-            await OpenAsync();
-            timing.Add($"open={clock.Elapsed.TotalSeconds:0.00}s");
-            if (_reader == null)
-            {
-                throw new InvalidOperationException("mở gói lỗi: " + StatusText);
-            }
-
-            var file = parts[1].TrimStart('/');
-            FileFilter = file;
-            ApplyFileFilter();
-            var target = _rows.FirstOrDefault(r => r.Path.TrimStart('/').Equals(file, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("không thấy tệp " + file);
-            target.IsChecked = true;
-            await Task.Delay(800);
-            clock.Restart();
-            await ExtractAsync();
-            timing.Add($"extract={clock.Elapsed.TotalSeconds:0.00}s");
-            var path = Path.Combine(OutputFolder, file.Replace('/', Path.DirectorySeparatorChar));
-            FileFilter = string.Empty;
-            ApplyFileFilter();
-            var head = File.Exists(path) ? Convert.ToHexString(File.ReadAllBytes(path).AsSpan(0, 4)) : string.Empty;
-            outcome = File.Exists(path)
-                ? $"OK {path} {new FileInfo(path).Length} head={head} | games={_games.Count} files={_rows.Count} | {string.Join(' ', timing)} | {StatusText}"
-                : $"MISSING {path} | {StatusText}";
-        }
-        catch (Exception ex)
-        {
-            outcome = "FAIL " + ex.Message;
-        }
-
-        try
-        {
-            await File.WriteAllTextAsync(parts[3], outcome);
-        }
-        catch (Exception)
-        {
-        }
     }
 }

@@ -33,8 +33,15 @@
     <EmbeddedResource Include="Services/PythonCaseFold.txt" LogicalName="PsViethoa.FpkgBuilder.Core.Services.PythonCaseFold.txt" />
     <!-- macOS: thư viện rỗng tên libcrypto.dylib chặn abort() của libcrypto hệ thống khi engine dò OpenSSL (MacCryptoGuard, #20 #27) -->
     <EmbeddedResource Include="Native/macos/libcrypto-guard.dylib" LogicalName="PsViethoa.FpkgBuilder.Core.MacCryptoGuard.dylib" />
-    <!-- Payload PS5 cho trang Resign Save (Garlic SaveMgr của earthonion), chỉ gửi tới máy khi người dùng bấm "Nạp ELF" -->
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../libs/garlic-savemgr/garlic-savemgr.elf" LogicalName="PsViethoa.FpkgBuilder.Core.GarlicSaveMgr.elf" />
+    <!-- Mô-đun có trong mọi gói base và update PS4 (Ps4RightModule); nguồn gốc và SHA-256 ở libs/orbis-pub/README.md -->
+    <EmbeddedResource Include="Ps4/Native/right.sprx" LogicalName="PsViethoa.FpkgBuilder.Core.Ps4Right.sprx" />
+    <!-- Thư viện C tăng tốc tạo gói (nén Kraken, SHA3) cho macOS và Linux; dựng lại bằng Native/fast/build.sh, FastNative giải ra khi chạy -->
+    <EmbeddedResource Include="Native/fast/prebuilt/*" Exclude="Native/fast/prebuilt/*.dll" LogicalName="PsViethoa.FpkgBuilder.Core.Fast.%(Filename)%(Extension)" />
+    <!-- Tên của những game mà mục lục các bộ cheat công khai không ghi (scripts/gen-cheat-names.py) -->
+    <EmbeddedResource Include="Ps5/CheatNames.txt" LogicalName="PsViethoa.FpkgBuilder.Core.CheatNames.txt" />
+    <!-- PSVIETHOA Helper: payload duy nhất của ứng dụng trên PS5 (cài FPKG kiểu stream, FTP, save, quản lý máy). Mã nguồn và cách build ở
+         payload/psviethoa-helper (GPL-3.0-or-later); HelperPayload.cs đọc tài nguyên này. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../payload/psviethoa-helper/psviethoa-helper.elf" LogicalName="PsViethoa.FpkgBuilder.Core.PsviethoaHelper.elf" />
     <!-- ZSTD PS5 (beta): runtime AMPR chạy trên PS5, ghi vào fakelib/libSceAmpr.sprx của game — nguyên byte, GPL-3.0-or-later (libs/ampr) -->
     <!-- libScePubTools.dll (Oodle gốc của Publishing Tools, chỉ Windows x64) nhúng vào exe: không cần tệp rời cạnh exe nữa.
          PublishingToolsLocator giải nó ra thư mục dữ liệu ở lần đầu cần dùng.
@@ -53,6 +60,8 @@
     <PackageReference Include="CommunityToolkit.HighPerformance" Version="8.4.0" />
     <!-- ZSTD PS5 (beta): nén / giải khối zstd của gói ampr_zstd (managed, MIT) -->
     <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
+    <!-- Đọc / giải nén kho lưu trữ (.zip, .7z, .rar, .tar.*, .gz, .xz, .bz2, .zst, phân mảnh, mật khẩu; thuần C#, MIT) -->
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
 
   <ItemGroup>
@@ -61,4 +70,15 @@
     <PackageReference Include="DokanNet" Version="2.3.0.3" />
   </ItemGroup>
 
+  <!-- Chỉ đóng gói các tệp chạy của tiện ích, dùng chung mã cho Chromium và Firefox. -->
+  <ItemGroup>
+    <BrowserFiles Include="../../extension/**/*.js;../../extension/**/*.json;../../extension/**/*.css;../../extension/**/*.html;../../extension/**/*.png"
+                  Exclude="../../extension/**/.*;../../extension/_metadata/**/*" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)browser.zip" LogicalName="PsViethoa.Browser.zip" />
+  </ItemGroup>
+  <Target Name="PackBrowserExtension" BeforeTargets="PrepareForBuild" Inputs="@(BrowserFiles);$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)browser.zip">
+    <RemoveDir Directories="$(IntermediateOutputPath)browser" />
+    <Copy SourceFiles="@(BrowserFiles)" DestinationFiles="@(BrowserFiles->'$(IntermediateOutputPath)browser/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <ZipDirectory SourceDirectory="$(IntermediateOutputPath)browser" DestinationFile="$(IntermediateOutputPath)browser.zip" Overwrite="true" />
+  </Target>
 </Project>

@@ -1,0 +1,510 @@
+# Tên game mà mục lục của các bộ cheat không ghi. Tạo bằng scripts/gen-cheat-names.py.
+CUSA00010	Assassin's Creed IV: Black Flag
+CUSA00038	Resogun
+CUSA00068	Knack
+CUSA00236	Dead Nation: Apocalypse Edition
+CUSA00243	Diablo III: Reaper of Souls: Ultimate Evil Edition
+CUSA00791	N++
+CUSA00806	Lara Croft and the Temple of Osiris
+CUSA01127	P.T.
+CUSA03803	The Technomancer
+CUSA03887	Broforce
+CUSA04284	Resident Evil 5
+CUSA04601	Batman: Return to Arkham
+CUSA04704	Resident Evil 4
+CUSA05049	Song of the Deep
+CUSA05284	Call of Duty: Infinite Warfare
+CUSA05667	Rain World
+CUSA05796	Rime
+CUSA05987	Death's Gambit
+CUSA06213	The Deer God
+CUSA07742	Outlast Trinity: Outlast & Outlast Whistleblower
+CUSA08603	Call of Duty: WWII
+CUSA09565	Secret of Mana
+CUSA09919	Outer Wilds
+CUSA11161	Dragon Quest Builders 2
+CUSA11758	Shaq Fu: A Legend Reborn
+CUSA12089	Shadow of the Tomb Raider
+CUSA14936	Feudal Alloy
+CUSA15038	La-Mulana 2
+CUSA17678	Yu-Gi-Oh! Legacy of the Duelist: Link Evolution
+CUSA17774	Windbound
+CUSA19412	Curse of the Dead Gods
+CUSA20605	Rebel Galaxy Outlaw
+CUSA23981	Life is Strange: Before the Storm Remastered
+CUSA26258	Horned Knight
+CUSA28986	Fatal Frame: Maiden of Black Water
+CUSA32065	Super Cyborg
+CUSA35761	Dredge
+CUSA40851	Black Skylands
+CUSA41744	Alisa
+CUSA46341	Tales of Graces f Remastered
+CUSA47781	Funko Fusion
+CUSA51046	Neva
+CUSA54308	Marvel Cosmic Invasion
+CUSA57767	God of War Sons of Sparta
+PPSA01284	Returnal
+PPSA01285	Returnal
+PPSA01288	Sackboy: A Big Adventure
+PPSA01337	Ghostwire: Tokyo
+PPSA01340	Demon's Souls
+PPSA01390	Dragon Age: The Veilguard Deluxe Edition
+PPSA01411	Marvel's Spider-Man: Miles Morales
+PPSA01417	Marvel's Spider-Man: Miles Morales
+PPSA01442	Devil May Cry 5: Special Edition
+PPSA01443	Devil May Cry 5: Special Edition
+PPSA01460	Marvel's Spider-Man: Miles Morales
+PPSA01461	Marvel's Spider-Man: Miles Morales
+PPSA01467	Marvel's Spider-Man Remastered
+PPSA01471	Marvel's Spider-Man Remastered
+PPSA01474	Ratchet & Clank: Rift Apart
+PPSA01490	Assassin's Creed Valhalla
+PPSA01494	Borderlands 4
+PPSA01500	Watch Dogs: Legion
+PPSA01507	Immortals Fenyx Rising
+PPSA01521	Horizon Forbidden West
+PPSA01528	Overcooked! All You Can Eat
+PPSA01547	Grand Theft Auto VI
+PPSA01575	Avatar: Frontiers of Pandora
+PPSA01576	Avatar: Frontiers of Pandora
+PPSA01593	Hogwarts Legacy
+PPSA01649	Call of Duty: Modern Warfare 4
+PPSA01670	Deathloop
+PPSA01685	Sniper Elite 5
+PPSA01687	Call of Duty: Vanguard
+PPSA01716	Need for Speed Unbound
+PPSA01746	Kena: Bridge of Spirits
+PPSA01748	Marvel's Guardians of the Galaxy
+PPSA01870	Far Cry 6
+PPSA01886	Evergate
+PPSA01903	Final Fantasy VII Remake Intergrade
+PPSA01913	The Persistence Enhanced
+PPSA01932	In Sound Mind
+PPSA01949	Control: Ultimate Edition
+PPSA01981	Doom Eternal
+PPSA02015	Death Stranding 2: On the Beach
+PPSA02182	Suicide Squad: Kill the Justice League
+PPSA02199	Star Wars Jedi: Fallen Order
+PPSA02225	Ghost of Tsushima: Director's Cut
+PPSA02262	Dying Light 2: Stay Human
+PPSA02306	Spirit of the North: Enhanced Edition
+PPSA02372	Evil West
+PPSA02387	A Plague Tale: Innocence
+PPSA02395	Metro Exodus
+PPSA02433	Crash Bandicoot 4: It's About Time Digital Purchase Pack
+PPSA02474	Terminator: Resistance Enhanced
+PPSA02483	Foreclosed
+PPSA02484	Nioh Remastered - The Complete Edition
+PPSA02487	Nioh 2 Remastered - The Complete Edition
+PPSA02494	Doraemon Story of Seasons: Friends of the Great Kingdom
+PPSA02525	Tormented Souls
+PPSA02527	Kitaria Fables
+PPSA02530	Pragmata
+PPSA02572	Alan Wake 2
+PPSA02629	Trek to Yomi
+PPSA02632	Street Fighter 6
+PPSA02633	Street Fighter 6
+PPSA02663	Alex Kidd in Miracle World DX
+PPSA02721	Neptunia ReVerse
+PPSA02774	XIII
+PPSA02787	Monster Boy and the Cursed Kingdom
+PPSA02801	New Joe & Mac: Caveman Ninja
+PPSA02868	Mortal Shell: Enhanced Edition
+PPSA02957	Shing!
+PPSA02985	Fishing: North Atlantic
+PPSA03016	Marvel’s Spider-Man 2
+PPSA03098	Dead Island 2
+PPSA03099	Dead Island 2
+PPSA03157	Exodemon
+PPSA03210	Ghost of Tsushima
+PPSA03244	Rustler
+PPSA03311	The Binding of Isaac: Repentance
+PPSA03339	Lost at Sea
+PPSA03351	The Callisto Protocol
+PPSA03352	The Callisto Protocol
+PPSA03388	Atlas Fallen: Reign of Sand
+PPSA03393	Aliens: Fireteam Elite
+PPSA03397	Ghostwire: Tokyo
+PPSA03446	Pumpkin Jack
+PPSA03463	Mighty Goose
+PPSA03490	Demon Slayer: Kimetsu no Yaiba: The Hinokami Chronicles
+PPSA03671	Marvel's Wolverine
+PPSA03712	Puzzle Bobble 3D: Vacation Odyssey
+PPSA03751	Serious Sam 4
+PPSA03831	Sonic Frontiers
+PPSA03846	Dead Space
+PPSA03912	Diablo II: Resurrected
+PPSA03974	Cyberpunk 2077
+PPSA03984	Forspoken
+PPSA03999	Tails of Iron
+PPSA04021	The Witcher 3: Wild Hunt - Remastered
+PPSA04028	Cyberpunk 2077
+PPSA04029	Cyberpunk 2077
+PPSA04118	Shantae: Half-Genie Hero Ultimate Edition
+PPSA04132	Samurai Maiden
+PPSA04181	Hoa
+PPSA04203	Sid Meier's Civilization VII
+PPSA04243	Breathedge
+PPSA04263	Grand Theft Auto V
+PPSA04264	Grand Theft Auto V
+PPSA04294	Enter Digiton: Heart of Corruption
+PPSA04404	RESIDENT EVIL 7 biohazard
+PPSA04452	Warhammer 40,000: Space Marine 2
+PPSA04539	Rise of the Ronin
+PPSA04540	Rise of the Ronin
+PPSA04609	Elden Ring
+PPSA04610	Elden Ring
+PPSA04813	Outcast: A New Beginning
+PPSA04814	Outcast: A New Beginning
+PPSA04914	Demoniaca: Everlasting Night
+PPSA04921	In Sound Mind
+PPSA04930	SnowRunner
+PPSA05059	RoboCop: Rogue City
+PPSA05060	RoboCop: Rogue City
+PPSA05063	Steelrising
+PPSA05132	Sifu
+PPSA05163	SD Gundam Battle Alliance
+PPSA05164	SD Gundam Battle Alliance
+PPSA05214	Thymesia
+PPSA05344	Park Beyond
+PPSA05389	Uncharted: Legacy of Thieves Collection
+PPSA05424	World War Z: Aftermath
+PPSA05621	Wanted: Dead
+PPSA05622	Wanted: Dead
+PPSA05721	Wytchwood
+PPSA05881	The DioField Chronicle
+PPSA05916	BloodRayne: ReVamped
+PPSA05975	BloodRayne 2: ReVamped
+PPSA06016	Helldivers 2
+PPSA06081	Totally Accurate Battle Simulator
+PPSA06094	GigaBash
+PPSA06215	Outward: Definitive Edition
+PPSA06389	System Shock
+PPSA06399	Pac-Man World Re-Pac
+PPSA06438	Let's Build a Zoo
+PPSA06485	SteamWorld Build
+PPSA06568	Sword Art Online: Fractured Daydream
+PPSA06693	Remnant 2
+PPSA06732	Teenage Mutant Ninja Turtles: Shredder's Revenge
+PPSA06774	Armored Core VI: Fires of Rubicon
+PPSA06831	Tad the Lost Explorer
+PPSA06927	Warhammer Age of Sigmar: Realms of Ruin
+PPSA06929	DEADCRAFT
+PPSA06954	Granblue Fantasy: Relink
+PPSA06981	Naruto x Boruto: Ultimate Ninja Storm Connections
+PPSA07020	Serious Sam: Siberian Mayhem
+PPSA07058	Final Vendetta
+PPSA07064	Lords of the Fallen
+PPSA07148	The Outer Worlds: Spacer's Choice Edition
+PPSA07230	Assassin's Creed Mirage
+PPSA07247	Warhammer 40,000: Boltgun
+PPSA07257	Gotham Knights
+PPSA07274	Valkyrie Elysium
+PPSA07275	Valkyrie Elysium
+PPSA07498	Asterix & Obelix XXL 3: The Crystal Menhir
+PPSA07570	Mortal Kombat 1
+PPSA07587	Sea of Stars
+PPSA07631	SAROS
+PPSA07642	The Last of Us: Part I
+PPSA07783	Star Wars Jedi: Survivor
+PPSA07809	Crisis Core: Final Fantasy VII: Reunion
+PPSA07810	Crisis Core: Final Fantasy VII: Reunion
+PPSA07817	Shadow Warrior 3: Definitive Edition
+PPSA07862	Monster Hunter Wilds
+PPSA08045	The Knight Witch
+PPSA08083	Dragon Ball Z: Kakarot
+PPSA08102	Outer Wilds
+PPSA08162	Asterix & Obelix XXL: Romastered
+PPSA08164	Asterix & Obelix XXL 2
+PPSA08236	Immortals of Aveum
+PPSA08237	Immortals of Aveum
+PPSA08240	Alone in the Dark
+PPSA08260	Star Wars Outlaws
+PPSA08329	God of War: Ragnarok
+PPSA08330	God of War: Ragnarok
+PPSA08331	God of War: Ragnarok
+PPSA08332	God of War: Ragnarok
+PPSA08394	R-Type Final 3 Evolved
+PPSA08427	Killing Floor 3
+PPSA08448	Asterix & Obelix XXXL: The Ram From Hibernia
+PPSA08546	Flashback 2 Limited Edition
+PPSA08576	Asterix & Obelix: Slap Them All!
+PPSA08586	Dragon Ball: Xenoverse 2
+PPSA08587	Dragon Ball: Xenoverse 2
+PPSA08668	Final Fantasy VII Rebirth
+PPSA08709	Silent Hill 2
+PPSA08755	Pinball FX
+PPSA08772	Wo Long: Fallen Dynasty
+PPSA08804	Sonic Racing: CrossWorlds
+PPSA08832	Raiden IV × MIKADO Remix
+PPSA09090	Lunar Lander: Beyond
+PPSA09232	Ghost Song
+PPSA09259	Hell is Us
+PPSA09347	The Last Faith
+PPSA09384	The Caligula Effect: Overdose
+PPSA09453	Infinity Strash: DRAGON QUEST The Adventure of Dai
+PPSA09519	WUCHANG: Fallen Feathers
+PPSA09664	Dragon's Dogma 2
+PPSA09790	Dragon Ball FighterZ
+PPSA09911	Ghostrunner 2
+PPSA10050	Saga Of Sins
+PPSA10053	Banishers: Ghosts of New Eden
+PPSA10067	Prince of Persia: The Lost Crown
+PPSA10264	Jusant
+PPSA10528	Prince of Persia: The Lost Crown
+PPSA10621	Lies of P
+PPSA10664	Final Fantasy XVI
+PPSA10665	Final Fantasy XVI
+PPSA10695	Atomic Heart
+PPSA10872	Persona 3 Reload
+PPSA10906	Atelier Marie Remake: The Alchemist of Salburg
+PPSA11386	007 First Light
+PPSA11541	Story of Seasons: A Wonderful Life
+PPSA12544	Hollow Knight: Silksong
+PPSA13427	Horizon Zero Dawn Remastered
+PPSA13428	Horizon Zero Dawn Remastered
+PPSA13526	Gylt
+PPSA13579	Blasphemous 2
+PPSA14002	Baldur's Gate 3 Deluxe Edition
+PPSA14033	Everspace 2 Stellar Edition
+PPSA14196	Sker Ritual
+PPSA14251	Mafia: The Old Country
+PPSA14275	Trine 5: A Clockwork Conspiracy
+PPSA14299	Mafia: The Old Country
+PPSA14363	Metal Gear Solid - Master Collection Version
+PPSA14396	Metal Gear Solid 2: Sons of Liberty - Master Collection Version
+PPSA14427	Crymachina Digital Deluxe Edition
+PPSA14632	LEGO Horizon Adventures
+PPSA14708	Commandos: Origins
+PPSA15065	Cat Quest III
+PPSA15186	Vampire: The Masquerade - Bloodlines 2
+PPSA15211	Dragon Ball: Sparking! ZERO
+PPSA15304	Metal Gear Solid Δ: Snake Eater
+PPSA15368	Contra: Operation Galuga
+PPSA15486	Shin Megami Tensei V: Vengeance
+PPSA15508	The Last of Us: Part II Remastered
+PPSA15552	Dead Cells
+PPSA15554	Dead Cells
+PPSA15645	Castlevania Dominus Collection
+PPSA15656	Disney Epic Mickey: Rebrushed
+PPSA15657	Disney Epic Mickey: Rebrushed
+PPSA15687	Death or Treat
+PPSA15716	Shin Megami Tensei V: Vengeance
+PPSA15753	Nightmare Reaper
+PPSA15972	Dynasty Warriors: Origins
+PPSA16019	Double Dragon Gaiden: Rise of the Dragons
+PPSA16064	Minecraft Dungeons II
+PPSA16096	Visions of Mana
+PPSA16280	Ultros
+PPSA16387	Hitman: World of Assassination
+PPSA16388	Hitman: World of Assassination
+PPSA16566	Romancing SaGa 2: Revenge of the Seven
+PPSA16608	Frostpunk 2
+PPSA16626	Achilles: Legends Untold
+PPSA16709	Asterix & Obelix: Heroes
+PPSA16716	The Smurfs 2: The Prisoner of the Green Stone
+PPSA16746	Asterix & Obelix: Slap Them All! 2
+PPSA16833	LEGO Batman: Legacy of the Dark Knight
+PPSA16901	Tomb Raider I-III Remastered Starring Lara Croft
+PPSA16960	Richman 11
+PPSA17163	Jets'n'Guns 2
+PPSA17168	Hi-Fi Rush
+PPSA17219	Disney Illusion Island
+PPSA17232	Sniper Elite: Resistance
+PPSA17313	Choo-Choo Charles
+PPSA17322	Tormented Souls 2
+PPSA17330	RollerCoaster Tycoon Adventures: Deluxe
+PPSA17337	Space Adventure Cobra - The Awakening
+PPSA17525	Gears of War: Reloaded
+PPSA17599	Clair Obscur: Expedition 33
+PPSA17775	Laika: Aged Through Blood
+PPSA17905	Horizon Forbidden West
+PPSA17942	Dragon Quest VII Reimagined
+PPSA17943	Dragon Quest VII Reimagined
+PPSA18054	Star Wars Zero Company
+PPSA18152	Legacy of Kain Soul Reaver 1 & 2 Remastered
+PPSA18189	Pac-Man World 2: Re-Pac
+PPSA18193	Metal Gear Solid 4: Guns of the Patriots - Master Collection Version
+PPSA18194	Metal Gear Solid 4: Guns of the Patriots - Master Collection Version
+PPSA18216	Metal Gear Solid: Peace Walker - Master Collection Version
+PPSA18259	Dead Rising Deluxe Remaster
+PPSA18471	Tales of Kenzera: ZAU
+PPSA18528	Mighty Morphin Power Rangers: Rita's Rewind
+PPSA18543	The Sinking City 2
+PPSA18605	Ready or Not
+PPSA18629	Master Detective Archives: RAIN CODE Plus
+PPSA18690	Lost Ruins
+PPSA18697	The Bearer & The Last Flame
+PPSA18986	The Legend of Heroes: Trails through Daybreak
+PPSA19115	Dave The Diver
+PPSA19268	Juicy Realm
+PPSA19406	Earth Defense Force: World Brothers 2
+PPSA19450	Planet of Lana
+PPSA19461	Shinobi: Art of Vengeance
+PPSA19534	Battlefield 6
+PPSA20154	Revenge of the Savage Planet
+PPSA20289	Kong: Survivor Instinct
+PPSA20298	Shadow Labyrinth
+PPSA20396	Assassin's Creed Shadows
+PPSA20423	Another Crab's Treasure
+PPSA20437	Shadow of the Ninja - Reborn
+PPSA20447	The First Berserker: Khazan
+PPSA20515	Enotria: The Last Song
+PPSA20548	Eriksholm: The Stolen Dream
+PPSA20560	DOOM: The Dark Ages
+PPSA20612	Dragon Quest III HD-2D Remake
+PPSA20765	CRYSTAR
+PPSA20798	Ufouria: The Saga 2
+PPSA20800	Metaphor: ReFantazio
+PPSA20946	The Relic: First Guardian
+PPSA21112	TEVI
+PPSA21159	Silent Hill f
+PPSA21203	The Elder Scrolls IV: Oblivion Remastered
+PPSA21297	Withering Rooms
+PPSA21349	Hotel Barcelona
+PPSA21567	Astro Bot
+PPSA21568	Astro Bot
+PPSA21607	The Smurfs: Dreams
+PPSA21703	Vampire Survivors
+PPSA21704	Kingdom Come: Deliverance II
+PPSA21837	Lollipop Chainsaw RePOP
+PPSA22322	Dragon Quest I & II HD-2D Remake
+PPSA22327	Forza Horizon 5
+PPSA22453	Tomb Raider: Legend
+PPSA22520	Animal Well
+PPSA22779	Shogun Showdown
+PPSA22826	Tales of Berseria Remastered
+PPSA22969	Echoes of Aincrad
+PPSA23000	Double Dragon Revive
+PPSA23566	EA Sports UFC 6
+PPSA23767	Bionic Bay
+PPSA23805	MACROSS -Shooting Insight
+PPSA23806	Darksiders II: Deathinitive Edition
+PPSA23885	Little Big Adventure – Twinsen’s Quest
+PPSA23908	Code Vein II
+PPSA24003	Dying Light: The Beast
+PPSA24096	Cronos: The New Dawn
+PPSA24152	Potionomics: Masterwork Edition
+PPSA24203	The House of the Dead 2: Remake
+PPSA24280	RUSHING BEAT X: Return Of Brawl Brothers
+PPSA24326	The Legend of Heroes: Trails through Daybreak II
+PPSA24381	The Thing: Remastered
+PPSA24488	Yet Another Zombie Survivors
+PPSA24558	Turok
+PPSA24588	The Outer Worlds 2
+PPSA24643	The Messenger
+PPSA24701	Digimon Story Time Stranger
+PPSA24884	Starfield
+PPSA24913	Ace Combat 8: Wings of Theve
+PPSA25009	Blue Prince
+PPSA25212	RetroRealms: Double Feature - Halloween & Ash vs Evil Dead
+PPSA25258	Ninja Gaiden 4
+PPSA25286	Crimson Desert
+PPSA25381	Elden Ring Nightreign
+PPSA25428	Demon Slayer: Kimetsu no Yaiba: The Hinokami Chronicles 2
+PPSA25468	Atelier Yumia: The Alchemist of Memories & the Envisioned Land
+PPSA25469	Atelier Yumia: The Alchemist of Memories & the Envisioned Land
+PPSA25642	Clive Barker's Hellraiser: Revival
+PPSA25661	Deliver At All Costs
+PPSA25717	End of Abyss
+PPSA25872	Terminator 2D: No Fate
+PPSA25991	Senua's Saga: Hellblade II
+PPSA26097	Yooka-Replaylee
+PPSA26136	Avowed
+PPSA26311	Blades of Fire
+PPSA26344	Ghost of Yotei
+PPSA26354	Triangle Strategy
+PPSA26356	BUBBLE BOBBLE Sugar Dungeons
+PPSA26358	Lost Soul Aside
+PPSA26528	Code Violet
+PPSA26578	MOUSE: P.I. For Hire
+PPSA26679	Ninja Gaiden 2 Black
+PPSA26786	Indiana Jones and The Great Circle
+PPSA26873	Monster Hunter Stories 3: Twisted Reflection
+PPSA26893	SpongeBob SquarePants: Titans of the Tide
+PPSA26917	Mandragora: Whispers of the Witch Tree
+PPSA27366	AI Limit
+PPSA27581	Hellblade: Senua’s Sacrifice
+PPSA27625	FANTASY LIFE i: The Girl Who Steals Time
+PPSA27676	Painkiller
+PPSA27836	Onimusha: Way of the Sword
+PPSA28000	The Blood of Dawnwalker
+PPSA28002	Ninja Gaiden: Ragebound
+PPSA28010	Dead of Darkness
+PPSA28038	Halo: Campaign Evolved
+PPSA28050	Stupid Never Dies
+PPSA28058	Finding Frankie
+PPSA28155	The Rogue Prince of Persia
+PPSA28180	Days Gone: Remastered
+PPSA28183	Assassin's Creed Black Flag Resynced
+PPSA28209	MindsEye
+PPSA28238	Scott Pilgrim EX
+PPSA28311	Absolum
+PPSA28329	RoboCop: Rogue City - Unfinished Business
+PPSA28336	S.T.A.L.K.E.R. 2: Heart of Chornobyl
+PPSA28465	Trails in the Sky 1st Chapter
+PPSA28601	Steel Seed
+PPSA28617	Spirit of the North 2
+PPSA28625	Harvest Moon: Home Sweet Home Special Edition
+PPSA28824	Valheim
+PPSA28997	God of War Sons of Sparta
+PPSA29043	Anger Foot
+PPSA29264	Duskfade
+PPSA29343	Beast of Reincarnation Digital Deluxe Edition
+PPSA29617	Kusan: City of Wolves
+PPSA29629	Marvel Cosmic Invasion
+PPSA29714	BlazBlue Entropy Effect X
+PPSA29802	Plants vs. Zombies: Replanted
+PPSA29920	Aliens: Fireteam Elite 2
+PPSA30094	High on Life 2
+PPSA30138	Fast & Furious: Arcade Edition
+PPSA30223	Yakuza Kiwami 3 & Dark Ties
+PPSA30391	Alien: Rogue Incursion Evolved Edition
+PPSA30454	Achilles: Survivor
+PPSA30490	Asterix & Obelix: Mission Babylon
+PPSA30528	Red Dead Redemption
+PPSA30552	A Game About Digging A Hole
+PPSA30568	Invincible VS
+PPSA30601	Resonance: A Plague Tale Legacy
+PPSA30630	MLB The Show 26
+PPSA30797	Kaku: Ancient Seal
+PPSA30803	Resident Evil Requiem
+PPSA30896	Death Howl
+PPSA31217	Atelier Ryza 3: Alchemist of the End & the Secret Key DX
+PPSA31246	Resident Evil Requiem
+PPSA31327	Yakuza 0 Director's Cut
+PPSA31544	Final Fantasy Resonance
+PPSA31665	Neon Inferno
+PPSA31872	Ball X Pit
+PPSA31878	Legacy of Kain: Defiance Remastered
+PPSA31977	Darksiders: Warmastered Edition
+PPSA32193	The Adventures of Elliot: The Millennium Tales
+PPSA32393	Total Chaos
+PPSA32559	Abyssus
+PPSA32785	Nioh 3
+PPSA32793	Valor Mortis
+PPSA32802	Fatal Frame II: Crimson Butterfly Remake
+PPSA32904	Madden NFL 27
+PPSA33286	Silent Hill: Townfall
+PPSA33965	Moss: The Forgotten Relic
+PPSA34008	Mortal Shell II
+PPSA34015	EA Sports FC 27
+PPSA34056	Rayman Legends Retold
+PPSA34114	RuneScape: Dragonwilds
+PPSA34299	WWE 2K26
+PPSA34474	eBaseball: PRO Spirit 2026
+PPSA34547	Control Resonant
+PPSA34569	Rayman Origins: Enhanced Edition
+PPSA34577	Majogami
+PPSA34579	Phantom Blade Zero
+PPSA34823	New Super Lucky's Tale
+PPSA34971	Hollow Knight: Voidheart Edition
+PPSA35245	Godzilla: Destroy All Monsters Melee Remastered
+PPSA35399	Castlevania: Belmont's Curse
+PPSA36082	Hades II
+PPSA36301	TCG Card Shop Simulator
+PPSA38474	Samson - A Tyndalston Story
+PPSA38500	Grand Theft Auto VI
+PPSA93339	The Legend of Zelda: Ocarina of Time
+PPSA99025	The Legend of Zelda: Ocarina of Time
+PPSA99078	Red Dead Redemption

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using PsViethoa.FpkgBuilder.Core.Localization;
+using PsViethoa.FpkgBuilder.Core.Models;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
@@ -63,6 +64,12 @@ public sealed record SonySdkSourcePlan(IReadOnlySet<string> Skip, IReadOnlyDicti
     public string? SceSysOverlay { get; init; }
 
     /// <summary>
+    /// Thư mục nguồn do chính công cụ dựng từ dự án .gp5 của người dùng, mỗi tệp là một liên kết: đi theo liên kết tới tệp thật. False = gặp liên kết thì
+    /// dừng như script.
+    /// </summary>
+    public bool OwnLinks { get; init; }
+
+    /// <summary>
     /// Cho mỗi chunk PlayGo không có tệp nào một tệp giữ chỗ 1 MiB không nén (như chunk ngôn ngữ của script). PS5 coi chunk rỗng là chưa
     /// cài: game chạy tới phần cần chunk đó thì hiện "Đang cài đặt trò chơi 0GB/0" (đo trên Control PPSA34547: bảng gốc 2 chunk, bản dump
     /// mất bảng ánh xạ tệp nên mọi tệp vào chunk 0, chunk 1 rỗng). False = như script (chunk thừa để rỗng).
@@ -82,7 +89,16 @@ public sealed record SonySdkSourcePlan(IReadOnlySet<string> Skip, IReadOnlyDicti
 /// <summary>Ảnh PNG chuyển từ DDS: đích trong gói (sce_sys/pic0.png), tên tệp DDS nguồn và tệp PNG đã ghi.</summary>
 /// <param name="ReplacedInvalid">PNG có trong nguồn nhưng sai chế độ màu SDK yêu cầu (hoặc không phải PNG) nên bị thay bằng bản chuyển từ DDS.</param>
 /// <param name="Mode">"RGB" (icon0/pic0/pic1) hoặc "RGBA" (pic2 và ảnh khác, giữ kênh alpha).</param>
-public sealed record SonySdkRecoveredPng(string Destination, string DdsName, string PngPath, bool ReplacedInvalid = false, string Mode = "RGB");
+public sealed record SonySdkRecoveredPng(string Destination, string DdsName, string PngPath, bool ReplacedInvalid = false, string Mode = "RGB", bool IsPlain = false)
+{
+    /// <summary>Dòng nhật ký: ảnh nào được dựng lại, từ đâu.</summary>
+    internal LogEntry Describe() => (ReplacedInvalid, DdsName) switch
+    {
+        (true, "") => new LogEntry(LogLevel.Warning, Loc.F(IsPlain ? "Sdk.PngPlain" : "Sdk.PngConverted", Destination, Mode)),
+        (true, _) => new LogEntry(LogLevel.Warning, Loc.F("Sdk.PngInvalidRecovered", Destination, DdsName, Mode)),
+        _ => new LogEntry(LogLevel.Info, Loc.F("Sdk.PngRecovered", Destination, DdsName, Mode)),
+    };
+}
 
 /// <summary>Kết quả tạo dự án GP5 cho SDK Sony.</summary>
 /// <param name="ProjectPath">Tệp .gp5 vừa ghi.</param>
@@ -480,7 +496,7 @@ public static partial class SonySdkProject
     /// <summary>
     /// Ghi <paramref name="projectPath"/> (.gp5), &lt;tên&gt;.playgo-scenario.json cạnh nó và thư mục .gp5-assets/&lt;tên&gt;/sce_sys
     /// (param.json chuẩn hoá, PNG khôi phục). <paramref name="toolPath"/> đổi đường dẫn máy thành đường dẫn SDK mở được (bí danh
-    /// ASCII, ổ Z: của Wine). <paramref name="listed"/> nhận số tệp đã liệt kê trong lúc duyệt. <paramref name="ddsConverter"/>
+    /// ASCII). <paramref name="listed"/> nhận số tệp đã liệt kê trong lúc duyệt. <paramref name="ddsConverter"/>
     /// (dds, png, preserveAlpha) chạy prospero-dds2png; null thì thiếu PNG là lỗi như script gốc thiếu bộ chuyển đổi.
     /// </summary>
     public static SonySdkProjectResult Create(
@@ -1087,8 +1103,14 @@ public static partial class SonySdkProject
     /// </summary>
     public static void WriteScriptText(string path, string text) => File.WriteAllText(path, text.Replace("\n", "\r\n"), new UTF8Encoding(false));
 
-    /// <summary>Một ảnh DDS trong sce_sys cần chuyển sang PNG: tệp DDS, tên PNG đích và PNG của nguồn bị thay (nếu có).</summary>
-    public sealed record DdsConversion(string DdsPath, string PngName, bool ReplacesSourcePng);
+    /// <summary>
+    /// Một PNG trình bày phải tạo: từ tệp DDS nào (script), hoặc từ chính ảnh sai kiểu của nguồn khi không có DDS (<see cref="PictureRepair"/>; rỗng = ảnh trơn).
+    /// </summary>
+    public sealed record DdsConversion(string DdsPath, string PngName, bool ReplacesSourcePng)
+    {
+        /// <summary>Ảnh nguồn sẽ được ghi lại đúng chuẩn; null khi dựng từ DDS, rỗng khi ảnh nguồn không đọc được.</summary>
+        public string? PicturePath { get; init; }
+    }
 
     [GeneratedRegex("^(?:icon0|pic0|pic1)(?:_[0-9]{2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex RgbPresentationPattern();
@@ -1196,7 +1218,8 @@ public static partial class SonySdkProject
             var required = RequiredPngColorType(pngName);
             if (sourcePngs.TryGetValue(PythonCaseFold.Fold("sce_sys/" + pngName), out var original))
             {
-                if (required == null || PngColorType(files[original].FullPath) == required)
+                // Đúng chế độ màu mà tệp bị cụt thì Publishing Tools cũng không đọc được: DDS còn đó thì dựng lại từ nó.
+                if (required == null || PngColorType(files[original].FullPath) == required && !SourceHealth.IsBrokenPicture(files[original].FullPath))
                 {
                     continue;
                 }
@@ -1208,23 +1231,41 @@ public static partial class SonySdkProject
             conversions.Add(new DdsConversion(dds, pngName, sourcePngs.ContainsKey(PythonCaseFold.Fold("sce_sys/" + pngName))));
         }
 
+        for (var index = 0; index < files.Count; index++)
+        {
+            var file = files[index];
+            var folded = PythonCaseFold.Fold(file.Relative);
+            if (replaced.Contains(index) || !folded.StartsWith("sce_sys/", StringComparison.Ordinal) || folded.Count(c => c == '/') != 1 ||
+                PythonCaseFold.Fold(Path.GetExtension(file.Relative)) != ".png")
+            {
+                continue;
+            }
+
+            var name = file.Relative[(file.Relative.IndexOf('/') + 1)..];
+            if (RequiredPngColorType(name) is not { } required || PngColorType(file.FullPath) == required && !SourceHealth.IsBrokenPicture(file.FullPath))
+            {
+                continue;
+            }
+
+            // Script dừng ở đây. Ghi lại ảnh đúng chuẩn để gói vẫn tạo được; hỏng hẳn thì icon0 thành ảnh trơn, ảnh nền thì bỏ (PS5 không bắt buộc có).
+            replaced.Add(index);
+            var readable = PictureRepair.CanRead(file.FullPath);
+            if (readable || folded == "sce_sys/icon0.png")
+            {
+                excluded.Add(file.Relative + (readable ? " (invalid PNG color mode; converted)" : " (damaged picture; replaced)"));
+                conversions.Add(new DdsConversion(string.Empty, name, true) { PicturePath = readable ? file.FullPath : string.Empty });
+            }
+            else
+            {
+                excluded.Add(file.Relative + " (damaged picture)");
+            }
+        }
+
         if (replaced.Count > 0)
         {
             var kept = files.Where((_, index) => !replaced.Contains(index)).ToList();
             files.Clear();
             files.AddRange(kept);
-        }
-
-        foreach (var file in files)
-        {
-            var folded = PythonCaseFold.Fold(file.Relative);
-            if (folded.StartsWith("sce_sys/", StringComparison.Ordinal) && folded.Count(c => c == '/') == 1 &&
-                PythonCaseFold.Fold(Path.GetExtension(file.Relative)) == ".png" &&
-                RequiredPngColorType(file.Relative[(file.Relative.IndexOf('/') + 1)..]) is { } required &&
-                PngColorType(file.FullPath) != required)
-            {
-                throw new InvalidDataException(Loc.F("Sdk.PngWrongMode", file.Relative, required == 2 ? "RGB" : "RGBA"));
-            }
         }
 
         return conversions;
@@ -1241,9 +1282,9 @@ public static partial class SonySdkProject
             return Array.Empty<SonySdkRecoveredPng>();
         }
 
-        if (converter == null)
+        if (converter == null && conversions.Where(item => item.PicturePath == null).ToList() is { Count: > 0 } fromDds)
         {
-            throw new InvalidOperationException(Loc.F("Sdk.DdsConverterMissing", string.Join(", ", conversions.Select(item => "sce_sys/" + Path.GetFileName(item.DdsPath)))));
+            throw new InvalidOperationException(Loc.F("Sdk.DdsConverterMissing", string.Join(", ", fromDds.Select(item => "sce_sys/" + Path.GetFileName(item.DdsPath)))));
         }
 
         Directory.CreateDirectory(generatedSystem);
@@ -1255,10 +1296,10 @@ public static partial class SonySdkProject
                 throw new IOException($"generated PNG already exists: {destination}");
             }
 
-            lines.Add($"Converting sce_sys/{Path.GetFileName(conversion.DdsPath)} to {conversion.PngName} ({Mode(conversion)})...");
+            lines.Add($"Converting sce_sys/{(conversion.PicturePath == null ? Path.GetFileName(conversion.DdsPath) : conversion.PngName)} to {conversion.PngName} ({Mode(conversion)})...");
         }
 
-        // Mỗi ảnh 4K BC7 mất vài giây (qua Wine trên macOS/Linux) và game có thể có cả chục pic2_XX: chạy song song, mỗi lần một tiến trình.
+        // Mỗi ảnh 4K BC7 mất vài giây và game có thể có cả chục pic2_XX: chạy song song, mỗi lần một tiến trình.
         var converted = new SonySdkRecoveredPng?[conversions.Count];
         var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 8), CancellationToken = cancellationToken };
         try
@@ -1268,13 +1309,19 @@ public static partial class SonySdkProject
                 var conversion = conversions[index];
                 var destination = Path.Combine(generatedSystem, conversion.PngName);
                 var alpha = PreserveAlpha(conversion);
-                converter(conversion.DdsPath, destination, alpha);
+                switch (conversion.PicturePath)
+                {
+                    case null: converter!(conversion.DdsPath, destination, alpha); break;
+                    case "": PictureRepair.WritePlain(destination); break;
+                    case { } picture: PictureRepair.Convert(picture, destination, alpha); break;
+                }
+
                 if (PngColorType(destination) != (alpha ? 6 : 2))
                 {
                     throw new InvalidDataException(Loc.F("Sdk.DdsConvertInvalid", destination) + " (8-bit " + Mode(conversion) + ")");
                 }
 
-                converted[index] = new SonySdkRecoveredPng("sce_sys/" + conversion.PngName, Path.GetFileName(conversion.DdsPath), destination, conversion.ReplacesSourcePng, Mode(conversion));
+                converted[index] = new SonySdkRecoveredPng("sce_sys/" + conversion.PngName, Path.GetFileName(conversion.DdsPath), destination, conversion.ReplacesSourcePng, Mode(conversion), conversion.PicturePath?.Length == 0);
             });
         }
         catch (AggregateException ex)
@@ -1687,6 +1734,11 @@ public static partial class SonySdkProject
                 var item = entries[index];
                 var entry = item.Entry;
                 var relative = prefix.Length == 0 ? item.Name : prefix + "/" + item.Name;
+                if (plan.OwnLinks && entry.LinkTarget != null)
+                {
+                    entry = entry.ResolveLinkTarget(true) ?? entry;
+                }
+
                 var attributes = entry.Attributes;
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                 {
@@ -1717,7 +1769,7 @@ public static partial class SonySdkProject
                     continue;
                 }
 
-                if (isDirectory && prefix.Length == 0 && GeneratedRootDirectories.Contains(PythonCaseFold.Fold(item.Name)))
+                if (isDirectory && prefix.Length == 0 && GeneratedRootDirectories.Contains(PythonCaseFold.Fold(item.Name)) && !(plan.OwnLinks && PythonCaseFold.Fold(item.Name) == SonySdkPlayGo.LanguagePayloadFolder))
                 {
                     // fix12: sce_suppl/sce_sc của bản giải nén — Publishing Tools giữ riêng hai thư mục này.
                     piece.Excluded.Add(relative + "/ (reserved/SDK-generated directory)");

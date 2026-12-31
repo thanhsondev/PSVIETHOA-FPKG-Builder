@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PSVIETHOA</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="common.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icons/icon-64.png" width="38" height="38" alt="">
+    <div>
+      <strong>PSVIETHOA</strong>
+      <div id="status" role="status" data-label="offline"></div>
+    </div>
+    <button id="connect" class="pri" data-label="connect" hidden></button>
+  </header>
+  <form id="pasteForm">
+    <label for="paste" data-label="pasteLabel"></label>
+    <div class="card paste"><input id="paste" type="url" inputmode="url" autocomplete="off" data-label-placeholder="pastePlaceholder"><button id="pasteSend" class="pri" type="submit" data-label="send"></button></div>
+  </form>
+  <p id="note" role="status" hidden></p>
+  <main class="card">
+    <label><span data-label="enabled"></span><input id="enabled" type="checkbox" role="switch"></label>
+    <label><span><span data-label="site"></span><small id="host"></small></span><input id="site" type="checkbox" role="switch" disabled></label>
+    <label><span><span data-label="login"></span><small id="explanation" data-label="loginHelp"></small></span><input id="login" type="checkbox" role="switch" aria-describedby="explanation" disabled></label>
+  </main>
+  <h2 data-label="links"></h2>
+  <section class="card">
+    <ul id="links"></ul>
+    <p id="empty" data-label="empty"></p>
+  </section>
+  <footer><span data-label="review"></span><span id="version"></span></footer>
+</body>
+</html>

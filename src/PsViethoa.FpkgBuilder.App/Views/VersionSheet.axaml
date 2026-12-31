@@ -1,0 +1,35 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.VersionSheet"
+             x:DataType="vm:MainViewModel" Width="520" Title="{l:T Version.Title}">
+    <StackPanel>
+        <c:Group Header="{l:T Version.App}">
+            <c:RowStack>
+                <c:Row Header="{l:T Version.InUse}" Detail="{Binding AppInUseDetail}" Value="{Binding AppInUse}" />
+                <c:Row Header="{l:T Version.Newest}" Detail="{Binding LatestDetail}" Value="{Binding LatestText}" />
+                <c:Row Header="{l:T Version.Checked}" Value="{Binding CheckedText}" />
+                <c:Row Header="{l:T Version.WhatsNew}" Command="{Binding OpenReleaseNotesCommand}" />
+            </c:RowStack>
+        </c:Group>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,-8,0,24">
+            <Button Content="{l:T Version.CheckAgain}" Command="{Binding CheckAgainCommand}" />
+            <Button Classes="primary" MinWidth="120" Content="{Binding UpdateActionText}" Command="{Binding OpenUpdateCommand}" IsVisible="{Binding IsAppNews}" />
+        </StackPanel>
+        <c:Group Header="{l:T Version.Helper}">
+            <c:RowStack>
+                <c:Row Header="{l:T Version.OnConsole}" Value="{Binding HelperInUse}" />
+                <c:Row Header="{l:T Version.InApp}" Value="{Binding HelperInside}" />
+                <c:Row Header="{l:T Version.Resend}" Value="{Binding ResendText}" Command="{Binding ResendHelperCommand}" IsVisible="{Binding Hub.HasConsole}" />
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Version.BrowserExtension}">
+            <c:RowStack>
+                <c:Row Header="{l:T Version.InApp}" Value="{Binding BrowserExtensionInUse}" />
+                <c:Row Header="{l:T Version.BrowserBrowsers}" Value="{Binding BrowserConnectedVersions}" />
+            </c:RowStack>
+        </c:Group>
+    </StackPanel>
+</c:SheetBody>

@@ -1,0 +1,32 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+             xmlns:services="using:PsViethoa.FpkgBuilder.App.Services"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.LogSheet"
+             x:DataType="shell:JobPanel" Width="980" Title="{l:T Job.Logs}">
+    <!-- Nhật ký các lượt đã chạy của một trang: chọn lượt ở bên trái, đọc ở bên phải -->
+    <Grid ColumnDefinitions="260,22,*" Height="520">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="lab" Text="{l:T Job.Runs}" Margin="6,4,6,12" />
+            <ios:Card Padding="6">
+                <ListBox Name="Runs" Classes="quiet" ItemsSource="{Binding History}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="services:SavedLog">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,7">
+                                <StackPanel>
+                                    <TextBlock Classes="m" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" />
+                                    <TextBlock Classes="s" Text="{Binding TimeText}" />
+                                </StackPanel>
+                                <PathIcon Grid.Column="1" Classes="sm warn" Data="{StaticResource IconAlertCircle}" IsVisible="{Binding IsProblem}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </ios:Card>
+        </DockPanel>
+        <c:LogBox Grid.Column="2" Name="Reader" AutoScroll="False" />
+    </Grid>
+</c:SheetBody>

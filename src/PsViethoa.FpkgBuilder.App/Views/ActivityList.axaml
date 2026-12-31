@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ActivityList"
+             x:DataType="vm:MainViewModel" Width="400">
+    <StackPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="14,8,6,6" MinHeight="32">
+            <TextBlock Classes="h3" Text="{l:T Activity.Title}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="plain" Content="{l:T Activity.Clear}" Command="{Binding Activity.ClearSettledCommand}" IsVisible="{Binding Activity.HasSettled}" />
+        </Grid>
+        <TextBlock Classes="s" Text="{l:T Activity.None}" Margin="14,4,14,16" IsVisible="{Binding !Activity.HasJobs}" />
+        <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Activity.Jobs}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="shell:ActivityJob">
+                        <Grid ColumnDefinitions="*,Auto" Margin="14,7,8,9">
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding Percent, TargetNullValue=0}" IsVisible="{Binding IsActive}" />
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <c:StatusDot Kind="{Binding Dot}" IsVisible="{Binding IsSettled}" />
+                                    <TextBlock Classes="s num" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" MaxWidth="290" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="plain" Content="{l:T Common.Log}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenActivityLogCommand}" CommandParameter="{Binding}" />
+                                <Button Classes="plain" Content="{l:T Activity.See}" IsVisible="{Binding HasProblems}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ShowProblemsCommand}" CommandParameter="{Binding}" />
+                                <Button Classes="icon" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}" ToolTip.Tip="{l:T Common.Stop}" AutomationProperties.Name="{l:T Common.Stop}"><PathIcon Classes="sm" Data="{StaticResource IconStop}" /></Button>
+                                <Button Classes="icon" IsVisible="{Binding IsSettled}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Activity.RemoveCommand}" CommandParameter="{Binding}" ToolTip.Tip="{l:T Common.Close}" AutomationProperties.Name="{l:T Common.Close}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

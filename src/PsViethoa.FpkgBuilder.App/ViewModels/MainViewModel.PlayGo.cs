@@ -12,7 +12,7 @@ public sealed partial class PlayGoLanguageOption(string code, string name, Actio
     public string Code { get; } = code;
 
     /// <summary>"ja-JP · Japanese".</summary>
-    public string Label { get; } = code + " · " + name;
+    public string Label { get; } = code + ", " + name;
 
     [ObservableProperty] private bool _isSelected = true;
 

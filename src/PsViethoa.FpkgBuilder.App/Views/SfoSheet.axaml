@@ -1,0 +1,56 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:conv="using:PsViethoa.FpkgBuilder.App.Converters"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.SfoSheet"
+             x:DataType="vm:Ps4ViewModel" Width="980" Title="param.sfo">
+    <!-- param.sfo sẽ dùng khi đóng gói -->
+    <c:SheetBody.Tools>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="small" Command="{Binding SfoReloadCommand}" ToolTip.Tip="{l:T Ps4.SfoEdit.Reload.Tip}" Content="{l:T Ps4.SfoEdit.Reload}" />
+            <Button Classes="small" Command="{Binding SfoOpenCommand}" ToolTip.Tip="{l:T Ps4.SfoEdit.Open.Tip}" Content="{l:T Ps4.SfoEdit.Open}" />
+            <Button Classes="small" Command="{Binding SfoSaveCommand}" Content="{l:T Ps4.SfoEdit.Save}" />
+        </StackPanel>
+    </c:SheetBody.Tools>
+    <StackPanel>
+        <TextBlock Classes="lab" Text="{Binding SfoOrigin}" TextTrimming="{x:Static c:PathTrimming.Instance}" ToolTip.Tip="{Binding SfoOrigin}" />
+        <ios:Card Margin="0,0,0,18" IsVisible="{Binding HasSfo}">
+            <c:RowStack>
+                <c:Row Header="{l:T Ps4.SfoEdit.QuickTitle}" Info="{l:T Ps4.SfoEdit.QuickTitle.Tip}"><TextBox Classes="value" MinWidth="380" Text="{Binding SfoQuickTitle, Mode=TwoWay}" /></c:Row>
+                <c:Row Header="{l:T Ps4.SfoEdit.AllLanguages}"><ToggleSwitch IsChecked="{Binding SfoTitleAllLanguages, Mode=TwoWay}" AutomationProperties.Name="{l:T Ps4.SfoEdit.AllLanguages}" /></c:Row>
+            </c:RowStack>
+        </ios:Card>
+        <ios:Card Padding="6" Height="330">
+            <Panel>
+                <DockPanel IsVisible="{Binding HasSfo}">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="200,80,*,64" Margin="12,8,12,6"><TextBlock Classes="s" Text="{l:T Ps4.SfoEdit.ColKey}" /><TextBlock Grid.Column="1" Classes="s" Text="{l:T Ps4.SfoEdit.ColType}" /><TextBlock Grid.Column="2" Classes="s" Text="{l:T Ps4.SfoEdit.ColValue}" /><TextBlock Grid.Column="3" Classes="s" Text="{l:T Ps4.SfoEdit.ColMax}" TextAlignment="{DynamicResource UiEnd}" /></Grid>
+                    <ListBox Classes="quiet" ItemsSource="{Binding SfoRows}" SelectedItem="{Binding SelectedSfoRow, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:Ps4SfoRow">
+                                <Grid ColumnDefinitions="200,80,*,64" ToolTip.Tip="{Binding Tip}" Margin="0,4">
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0"><TextBlock Classes="mono" FontSize="13" Classes.warn="{Binding IsModified}" Classes.ink2="{Binding Locked}" Text="{Binding Key}" TextTrimming="CharacterEllipsis" /><TextBlock Classes="s" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding Note, Converter={x:Static conv:AppConverters.NotEmpty}}" /></StackPanel>
+                                    <TextBlock Grid.Column="1" Classes="s" Text="{Binding TypeLabel}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="2" Classes="mono" Height="34" FontSize="13" Classes.error="{Binding HasError}" Text="{Binding Value, Mode=TwoWay}" IsReadOnly="{Binding Locked}" Opacity="{Binding Locked, Converter={x:Static conv:AppConverters.LockedOpacity}}" />
+                                    <TextBlock Grid.Column="3" Classes="s" Text="{Binding MaxText}" VerticalAlignment="Center" TextAlignment="{DynamicResource UiEnd}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <c:EmptyState Text="{l:T Ps4.SfoEdit.Empty}" IsVisible="{Binding !HasSfo}" />
+            </Panel>
+        </ios:Card>
+        <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,16,0,0">
+            <TextBox Classes="mono" Text="{Binding SfoNewKey, Mode=TwoWay}" Watermark="TITLE_15" ToolTip.Tip="{l:T Ps4.SfoEdit.NewKey.Tip}" />
+            <TextBox Grid.Column="1" Text="{Binding SfoNewValue, Mode=TwoWay}" Watermark="{l:T Ps4.SfoEdit.NewValue}" />
+            <CheckBox Grid.Column="2" IsChecked="{Binding SfoNewIsNumber, Mode=TwoWay}" Content="{l:T Ps4.SfoEdit.Number}" Margin="8,0" />
+            <Button Grid.Column="3" Content="{l:T Ps4.SfoEdit.Add}" Command="{Binding SfoAddCommand}" />
+            <Button Grid.Column="4" Content="{l:T Ps4.SfoEdit.Remove}" Command="{Binding SfoRemoveCommand}" />
+        </Grid>
+        <TextBlock Classes="s wrap" Classes.red="{Binding SfoStatusError}" Classes.warn="{Binding SfoStatusWarn}" Text="{Binding SfoStatus}" Margin="6,12,6,0" />
+    </StackPanel>
+</c:SheetBody>

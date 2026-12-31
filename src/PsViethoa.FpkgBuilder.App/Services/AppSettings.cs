@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 
@@ -134,13 +136,10 @@ public sealed class AppSettings
 
     public bool AutoScrollLog { get; set; } = true;
 
-    /// <summary>Tên theme (ThemeManager): "Dark" = theme gốc (mặc định), "Light", "ViceCity".</summary>
+    /// <summary>Tên theme (ThemeManager): "Dark" (mặc định), "Light", "System" = theo hệ điều hành. Tên của giao diện đã bỏ (ViceCity, Xmas) hiện thành tối.</summary>
     public string Theme { get; set; } = "Dark";
 
-    /// <summary>Đã chọn theme ở hộp chào lần đầu mở app (chưa chọn thì hiện hộp chọn, theme gốc được chọn sẵn).</summary>
-    public bool ThemeChosen { get; set; }
-
-    /// <summary>Số hiệu thông báo khi mở app đã bấm "Không hiển thị lại" (MainViewModel.SecurityNoticeRevision); nhỏ hơn số hiện tại thì còn hiện.</summary>
+    /// <summary>Thông báo khi mở app của 3.4.0 đã được tắt hay chưa. Bản này không còn thông báo đó; giữ lại để người quay về 3.4.0 không gặp lại nó.</summary>
     public int SecurityNoticeRevision { get; set; }
 
     public double WindowWidth { get; set; } = 1320;
@@ -152,12 +151,6 @@ public sealed class AppSettings
 
     /// <summary>Trang mở lần trước (tên <c>AppPage</c>, từ 3.0.0).</summary>
     public string? LastPage { get; set; }
-
-    /// <summary>Thanh bên thu gọn chỉ còn biểu tượng.</summary>
-    public bool SidebarCollapsed { get; set; }
-
-    /// <summary>Bề rộng thanh bên do người dùng kéo (px); null = tự theo cỡ cửa sổ.</summary>
-    public double? SidebarUserWidth { get; set; }
 
     /// <summary>PS4 PKG: thư mục xuất dùng chung cho năm chức năng.</summary>
     public string? Ps4OutputFolder { get; set; }
@@ -226,6 +219,12 @@ public sealed class AppSettings
     /// <summary>Tự kiểm tra bản mới trên GitHub Releases khi khởi động (tối đa một lần mỗi 6 giờ).</summary>
     public bool CheckUpdatesOnStartup { get; set; } = true;
 
+    /// <summary>Bản mới tìm thấy lúc khởi động được tải và kiểm tra ngầm, chỉ cài khi người dùng đồng ý khởi động lại (mặc định tắt).</summary>
+    public bool AutoInstallUpdates { get; set; }
+
+    /// <summary>Phiên bản đã tự tải mà không cài được trên máy này: lần mở sau hỏi như thường, không tự tải lại ~220 MB mỗi lần mở.</summary>
+    public string? AutoUpdateFailedVersion { get; set; }
+
     /// <summary>Bỏ sce_sys/playgo* của bản dump khỏi gói để thư viện tạo bộ PlayGo mới (mặc định tắt từ 2.2.6 — engine 0.6.11 giữ bố cục nguồn).</summary>
     public bool RemovePlayGoFiles { get; set; }
 
@@ -237,6 +236,15 @@ public sealed class AppSettings
 
     /// <summary>Giữ bộ giả lập DLC (dlc_emu.ini + module fakelib) trong gói (mặc định bật); tắt = dọn khỏi gói.</summary>
     public bool KeepDlcEmu { get; set; } = true;
+
+    /// <summary>Số luồng khi tải từ liên kết web. Mặc định 1 như trình duyệt: nhiều kho tệp giới hạn hoặc chặn khi thấy nhiều luồng.</summary>
+    public int LinkConnections { get; set; } = 1;
+
+    /// <summary>DLC khi tạo gói game: 0 = trong gói game (bộ giả lập, như các bản trước), 1 = mỗi DLC một gói riêng, 2 = bỏ.</summary>
+    public int DlcWhere { get; set; }
+
+    /// <summary>Tên người dùng đặt cho DLC, theo Content ID ghi trong dlc_emu.ini.</summary>
+    public Dictionary<string, string>? DlcNames { get; set; }
 
     /// <summary>Xoá versionFileUri trong param.json khi tạo gói (mặc định bật).</summary>
     public bool ClearVersionFileUri { get; set; } = true;
@@ -271,24 +279,9 @@ public sealed class AppSettings
     /// <summary>FPKG trên PS5: thư mục gõ tay khi tắt tự tạo thư mục.</summary>
     public string RemotePkgOutputFolder { get; set; } = string.Empty;
 
-    /// <summary>Giao diện Giáng sinh (nền xanh thông, dây đèn, tuyết, xe tuần lộc, mũ Noel…) — nút "Noel" ở thanh bên.</summary>
-    public bool XmasTheme { get; set; } = true;
-
-    /// <summary>Nhạc nền Giáng sinh tự phát khi mở app — nút "Nhạc" ở thanh bên. Mặc định tắt (người dùng tự bật).</summary>
-    public bool XmasMusic { get; set; }
-
-    /// <summary>Âm lượng nhạc nền (0..1, âm lượng riêng của app).</summary>
-    public double XmasVolume { get; set; } = 0.35;
-
     // ───── Tuỳ chỉnh giao diện (cửa sổ Giao diện ở chân thanh bên) ─────
 
-    /// <summary>Cỡ nút / chữ thanh bên: Small (0,85×), Medium (1×), Large (1,15×), Auto (theo cửa sổ 0,9–1,3× như 3.1).</summary>
-    public string SidebarSize { get; set; } = "Medium";
-
-    /// <summary>Kiểu danh sách công cụ: List (chi tiết như 3.0, mặc định), Auto (hai cột khi đủ rộng), Grid (luôn hai cột), Single (một cột).</summary>
-    public string SidebarLayout { get; set; } = "List";
-
-    /// <summary>Khung Hệ thống ở thanh bên (Windows đủ số liệu; macOS / Linux tải CPU).</summary>
+    /// <summary>Khung Hệ thống ở thanh bên (Windows đủ số liệu; macOS / Linux tải CPU) — mặc định tắt từ 4.0.</summary>
     public bool ShowSystemPanel { get; set; } = true;
 
     /// <summary>Khung Hệ thống thu gọn còn một dòng (bấm tiêu đề "HỆ THỐNG" để thu / mở).</summary>
@@ -303,21 +296,105 @@ public sealed class AppSettings
     /// <summary>Khung Hệ thống: danh sách ổ đĩa (Windows) — tắt là không đọc tốc độ / nhiệt độ ổ nữa.</summary>
     public bool SystemPanelDisks { get; set; } = true;
 
-    /// <summary>Giáng sinh: tuyết rơi.</summary>
-    public bool XmasSnow { get; set; } = true;
+    // ───── 4.0: quản lý PS5 ─────
 
-    /// <summary>Giáng sinh: dây đèn mép trên + quả châu ở vùng tiêu đề.</summary>
-    public bool XmasLights { get; set; } = true;
+    /// <summary>
+    /// Phiên bản giao diện đã áp cho cấu hình này: 0 = trước 4.0, 1 = 4.0 (khung mới, các mục trang trí tắt, danh sách PS5 lấy từ các máy FTP đã dùng). Xem
+    /// <see cref="UiMigration"/>.
+    /// </summary>
+    public int UiRevision { get; set; }
 
-    /// <summary>Giáng sinh: ông già Noel cưỡi xe tuần lộc bay ngang.</summary>
-    public bool XmasSleigh { get; set; } = true;
+    public const int CurrentUiRevision = 1;
 
-    /// <summary>Giáng sinh: làng tuyết cuối thanh bên + cảnh làng / cây thông trong chỗ trống khung log / danh sách.</summary>
-    public bool XmasScenes { get; set; } = true;
+    /// <summary>Các PS5 đã lưu, theo thứ tự thêm.</summary>
+    public List<ConsoleSetting> Consoles { get; set; } = new();
 
-    /// <summary>Giáng sinh: tuyết đọng trên nút thanh bên và ô tìm công cụ.</summary>
-    public bool XmasSnowCaps { get; set; } = true;
+    /// <summary>Địa chỉ của PS5 đang dùng.</summary>
+    public string CurrentConsole { get; set; } = string.Empty;
 
+    /// <summary>Cổng ELF loader của PS5 (trang Payload, phần Nâng cao).</summary>
+    public int LoaderPort { get; set; } = Core.Ps5.HelperPayload.LoaderPort;
+
+    /// <summary>Thanh nổi có nền đặc thay vì kính mờ.</summary>
+    public bool ReduceTransparency { get; set; }
+
+    /// <summary>Ghi nhật ký chi tiết của ứng dụng ra app.log.</summary>
+    public bool DetailedLog { get; set; }
+
+    /// <summary>Tạo gói xong thì cài luôn lên PS5. Tắt sẵn, kể cả khi tệp cài đặt cũ chưa biết mục này.</summary>
+    public bool InstallWhenDone { get; set; }
+
+    /// <summary>Nhận link tải PKG do tiện ích trình duyệt gửi tới.</summary>
+    public bool CatchBrowserLinks { get; set; } = true;
+
+    /// <summary>Trang Tệp: hai khung cạnh nhau, và khung phải là PS5 thay vì máy tính này.</summary>
+    public bool FilesTwoPanes { get; set; }
+
+    public bool FilesRightIsConsole { get; set; }
+
+    /// <summary>Trang Tệp hiện cả tệp có tên bắt đầu bằng dấu chấm.</summary>
+    public bool FilesShowHidden { get; set; }
+
+    /// <summary>Thư mục của máy tính ở khung phải và khi tải về lần trước.</summary>
+    public string? FilesLocalFolder { get; set; }
+
+    /// <summary>Thư mục trên PS5 đã ghim và mở gần đây (mới nhất trước).</summary>
+    public List<string> FilePins { get; set; } = new();
+
+    public List<string> FileRecents { get; set; } = new();
+
+    /// <summary>Trang mở lần trước của từng vùng (tên vùng → tên trang).</summary>
+    public Dictionary<string, string> ZonePages { get; set; } = new();
+
+    /// <summary>Trang Payload: các tệp đã gửi, mới nhất trước.</summary>
+    public List<string> PayloadFiles { get; set; } = new();
+
+    /// <summary>Trang Save: thư mục giữ các bản sao lưu; trống = trong thư mục dữ liệu của ứng dụng.</summary>
+    public string SaveVaultFolder { get; set; } = string.Empty;
+
+    /// <summary>Trang Sao lưu máy: thư mục giữ các lần sao lưu; trống = trong thư mục dữ liệu của ứng dụng.</summary>
+    public string ConsoleBackupFolder { get; set; } = string.Empty;
+}
+
+/// <summary>Một PS5 đã lưu.</summary>
+public sealed class ConsoleSetting
+{
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>Tên người dùng đặt; trống thì hiện "PS5 (địa chỉ)".</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Dấu nhận ra máy khi địa chỉ đổi (băm, không phải mã máy); trống khi máy chưa từng tự trả lời trong mạng.</summary>
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Mã đời máy, vd "CFI-7019B": để màn hình kết nối hiện đúng ảnh.</summary>
+    public string Model { get; set; } = string.Empty;
+}
+
+/// <summary>Chuyển cấu hình của bản trước sang giao diện 4.0, chạy một lần (<see cref="AppSettings.UiRevision"/>).</summary>
+public static class UiMigration
+{
+    public static void Apply(AppSettings settings)
+    {
+        if (settings.UiRevision >= AppSettings.CurrentUiRevision)
+        {
+            return;
+        }
+
+        if (settings.Consoles.Count == 0)
+        {
+            // Các máy đã nối ở trang FTP / Resign cũ thành danh sách PS5, máy dùng gần nhất đứng đầu.
+            var hosts = settings.FtpHosts.OrderByDescending(h => h.LastUsed).Select(h => h.Host).Append(settings.SaveHost);
+            foreach (var host in hosts.Select(h => h?.Trim() ?? string.Empty).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                settings.Consoles.Add(new ConsoleSetting { Host = host });
+            }
+
+            settings.CurrentConsole = settings.Consoles.FirstOrDefault()?.Host ?? string.Empty;
+        }
+
+        settings.UiRevision = AppSettings.CurrentUiRevision;
+    }
 }
 
 public static class SettingsService
@@ -329,10 +406,21 @@ public static class SettingsService
 
     public static string Path => System.IO.Path.Combine(Directory, "settings.json");
 
-    public static AppSettings Load() => JsonFileStore.Load<AppSettings>(Path);
+    public static AppSettings Load() => JsonFileStore.Load(Path, AppSettingsJson.Default.AppSettings);
 
-    public static bool Save(AppSettings settings) => JsonFileStore.Save(Path, settings);
+    public static bool Save(AppSettings settings) => JsonFileStore.Save(Path, settings, AppSettingsJson.Default.AppSettings);
 }
+
+/// <summary>Mã đọc và ghi settings.json sinh sẵn lúc dựng. Các lựa chọn phải giống hệt <see cref="JsonFileStore"/>: tệp của bản cũ và bản mới đọc qua lại được.</summary>
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+    PropertyNameCaseInsensitive = true,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(AppSettings))]
+internal sealed partial class AppSettingsJson : JsonSerializerContext;
 
 /// <summary>Một máy PS5 đã kết nối qua FTP (không lưu mật khẩu).</summary>
 public sealed class FtpHostSetting

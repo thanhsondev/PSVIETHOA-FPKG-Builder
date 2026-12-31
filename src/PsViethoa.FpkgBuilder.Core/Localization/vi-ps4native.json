@@ -1,0 +1,20 @@
+{
+  "Ps4.Native.Selected": "Engine đóng gói: PSVIETHOA.",
+  "Ps4.Native.Component": "Engine PSVIETHOA, có sẵn trong ứng dụng",
+  "Ps4.Native.ModeFast": "CHẾ ĐỘ NHANH: gói không mang digest toàn ảnh, như trước nay.",
+  "Ps4.Native.ModeFull": "CHẾ ĐỘ ĐẦY ĐỦ: tính digest toàn ảnh; bản update còn được so với gói base.",
+  "Ps4.Native.WritingDetail": "Đọc, nén và ghi thẳng vào PKG",
+  "Ps4.Native.MovingDetail": "Đặt dữ liệu đã nén vào đúng vị trí trong PKG",
+  "Ps4.Native.SdkVersion": "Phiên bản SDK của game: {0}",
+  "Ps4.Native.ElfConverted": "{0} là ELF chưa ký: đã gói thành SELF giả trong PKG, tệp nguồn giữ nguyên.",
+  "Ps4.Native.Stopped": "Đã dừng. Gói PKG đang làm dở đã được xoá, chỉ giữ lại nhật ký.",
+  "Ps4.Native.LeftBehind": "Không xoá được {0}: {1}",
+  "Ps4.Native.Referable": "So với base: {0} trong {1} đã có sẵn trong gói base.",
+  "Ps4.Native.Finished": "Đóng gói xong sau {0} giây.",
+  "Ps4.Native.Rejected": "Không đóng gói được từ nguồn này: {0}",
+  "Ps4.Native.BadProject": "GP4 không hợp lệ ({0}).",
+  "Ps4.Native.BaseLacks": "Gói base không có {0} nên không dùng làm base cho bản update được. Hãy dùng gói base đóng bằng ứng dụng này hoặc bằng công cụ của Sony.",
+  "Ps4.Native.SourceChanged": "Tệp nguồn thay đổi trong lúc đóng gói: {0}",
+  "Ps4.Native.TooLarge": "Game quá lớn cho một PKG PS4.",
+  "Ps4.Native.PackageDamaged": "PKG không vượt qua kiểm tra toàn vẹn ({0})."
+}

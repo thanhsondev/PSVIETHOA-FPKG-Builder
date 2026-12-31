@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · Auf PS5 installieren"
+  },
+  "description": {
+    "message": "Sendet Paket-Links an die Installationsliste von PSVIETHOA auf diesem Computer."
+  },
+  "menu": {
+    "message": "Mit PSVIETHOA auf PS5 installieren"
+  },
+  "connected": {
+    "message": "Verbunden"
+  },
+  "offline": {
+    "message": "Nicht verbunden"
+  },
+  "connect": {
+    "message": "Verbinden"
+  },
+  "pairing": {
+    "message": "Verbindung in der App erlauben …"
+  },
+  "denied": {
+    "message": "Die App hat die Verbindung abgelehnt."
+  },
+  "failed": {
+    "message": "PSVIETHOA öffnen und Browser-Links einschalten."
+  },
+  "enabled": {
+    "message": "Paket-Downloads abfangen"
+  },
+  "site": {
+    "message": "Auf dieser Website abfangen"
+  },
+  "login": {
+    "message": "Anmeldung dieser Website verwenden"
+  },
+  "loginHelp": {
+    "message": "Erlaubt der App auf diesem Computer, die Cookies des Download-Links zu verwenden, wenn eine Anmeldung nötig ist."
+  },
+  "permissionDenied": {
+    "message": "Kein Zugriff erteilt. Öffentliche Links lassen sich weiterhin senden."
+  },
+  "links": {
+    "message": "Links auf dieser Seite"
+  },
+  "empty": {
+    "message": "Keine Paket-Links gefunden."
+  },
+  "restricted": {
+    "message": "Links auf dieser Seite sind nicht verfügbar."
+  },
+  "send": {
+    "message": "Senden"
+  },
+  "sending": {
+    "message": "Wird gesendet …"
+  },
+  "sent": {
+    "message": "Hinzugefügt"
+  },
+  "opened": {
+    "message": "App-Start angefordert"
+  },
+  "retry": {
+    "message": "Erneut"
+  },
+  "review": {
+    "message": "Liste vor dem Installieren in der App prüfen."
+  },
+  "pasteLabel": {
+    "message": "PKG-Link einfügen"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "Das ist kein Web-Link."
+  },
+  "pageLink": {
+    "message": "Das ist eine Download-Seite. Öffnen Sie sie und klicken Sie auf den Download-Knopf, die Erweiterung fängt die Datei ab."
+  },
+  "openPage": {
+    "message": "Seite öffnen"
+  },
+  "handed": {
+    "message": "An die App gesendet."
+  }
+}

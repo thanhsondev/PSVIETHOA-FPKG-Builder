@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 using System.Xml.Linq;
 using PsViethoa.FpkgBuilder.Core.Ps4;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
 /// <summary>
 /// PS4 PKG (cơ chế PSVIETHOA STUDIO): param.sfo, phiên bản, đường dẫn an toàn, nhận nguồn, GP4 base / DLC / gộp (chế độ chỉ tạo GP4,
-/// không cần engine) và — khi máy có orbis-pub-cmd chạy được (Windows hoặc Wine có i386) — đóng thật base → xả lại → update → gộp.
+/// không cần engine) và đóng thật base → xả lại → update → gộp: bằng engine tự viết ở mọi máy, bằng orbis-pub-cmd trên Windows.
 /// Dữ liệu game đều tổng hợp; nguồn không bao giờ bị sửa.
 /// </summary>
 public sealed class Ps4Tests : IDisposable
@@ -17,7 +18,25 @@ public sealed class Ps4Tests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-ps4-" + Guid.NewGuid().ToString("N"));
 
-    public Ps4Tests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public Ps4Tests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
+
+    /// <summary>orbis-pub-cmd chỉ chạy trên Windows: bỏ qua thì nói rõ trong kết quả thử.</summary>
+    private bool Skip(Ps4EngineKind engine)
+    {
+        if (engine != Ps4EngineKind.Sony || Ps4Engine.Resolve(out var problem) != null)
+        {
+            return false;
+        }
+
+        _output.WriteLine("SKIPPED, orbis-pub-cmd did not run: " + problem);
+        return true;
+    }
 
     public void Dispose()
     {
@@ -503,8 +522,10 @@ public sealed class Ps4Tests : IDisposable
     /// #32: base và update viết hoa/thường tên thư mục khác nhau. GP4 phải dùng một cách viết cho mỗi thư mục, nếu không engine báo
     /// "invalid attribute value targ_path". Có engine thì tạo gói thật.
     /// </summary>
-    [Fact]
-    public async Task Merge_FoldersWrittenInDifferentCase_UseOneSpelling()
+    [Theory]
+    [InlineData(Ps4EngineKind.Native)]
+    [InlineData(Ps4EngineKind.Sony)]
+    public async Task Merge_FoldersWrittenInDifferentCase_UseOneSpelling(Ps4EngineKind engine)
     {
         var baseFolder = Game("CUSA00001-base", "gd", "01.00", "01.00", extra: image => Write(Path.Combine(image, "EXAMPLEGAME", "COOKEDORBISFINAL", "AKAUDIO.XXX"), Bytes(3000, 40)));
         var update = Game("CUSA00001-update", "gp", "01.07", "01.00", keystone: false, extra: image => Write(Path.Combine(image, "ExampleGame", "CookedOrbisFinal", "Aaa.xxx"), Bytes(2000, 41)));
@@ -529,32 +550,34 @@ public sealed class Ps4Tests : IDisposable
         Assert.Contains(targets, t => t.EndsWith("/Aaa.xxx", StringComparison.Ordinal));
         Assert.Single(declared, d => d.Equals("examplegame/", StringComparison.OrdinalIgnoreCase));
 
-        if (Ps4Engine.Resolve(out _) == null)
+        if (Skip(engine))
         {
             return;
         }
 
-        var merged = await RunEngine(new Ps4JobRequest(Ps4JobKind.Merge, update, Path.Combine(_root, "merged"), baseFolder));
+        var merged = await RunEngine(new Ps4JobRequest(Ps4JobKind.Merge, update, Path.Combine(_root, "merged"), baseFolder, Engine: engine));
         var listed = Ps4PackageReader.ListFiles(merged.Package!).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.Contains("examplegame/cookedorbisfinal/akaudio.xxx", listed);
         Assert.Contains("examplegame/cookedorbisfinal/aaa.xxx", listed);
     }
 
     /// <summary>
-    /// Đóng thật bằng orbis-pub-cmd: base từ thư mục tổng hợp → xả lại khớp SHA-256 → update tham chiếu base đó → gộp base + update.
-    /// Bỏ qua khi máy không chạy được engine (thiếu Wine có thư viện 32-bit / Rosetta).
+    /// Đóng thật: base từ thư mục tổng hợp → xả lại khớp SHA-256 → update tham chiếu base đó → gộp base + update.
+    /// Lượt của orbis-pub-cmd chỉ chạy trên Windows; engine tự viết luôn chạy.
     /// </summary>
-    [Fact]
-    public async Task Engine_RealBuild_BaseExtractUpdateMerge()
+    [Theory]
+    [InlineData(Ps4EngineKind.Native)]
+    [InlineData(Ps4EngineKind.Sony)]
+    public async Task Engine_RealBuild_BaseExtractUpdateMerge(Ps4EngineKind engine)
     {
-        if (Ps4Engine.Resolve(out _) == null)
+        if (Skip(engine))
         {
             return;
         }
 
         var parent = Game("CUSA00001-base", "gd", "01.00", "01.00");
         var output = Path.Combine(_root, "built");
-        var baseResult = await RunEngine(new Ps4JobRequest(Ps4JobKind.Base, parent, output));
+        var baseResult = await RunEngine(new Ps4JobRequest(Ps4JobKind.Base, parent, output, Engine: engine));
         Assert.Equal("completed", baseResult.Status);
         Assert.True(File.Exists(baseResult.Package));
         Assert.Equal(output, baseResult.Directory);
@@ -576,11 +599,11 @@ public sealed class Ps4Tests : IDisposable
         }
 
         var update = Game("CUSA00001-update", "gp", "01.01", "01.00", keystone: false, extra: folder => Write(Path.Combine(folder, "data", "a.bin"), Bytes(5000, 30)));
-        var patch = await RunEngine(new Ps4JobRequest(Ps4JobKind.Patch, update, Path.Combine(_root, "patch"), baseResult.Package!));
+        var patch = await RunEngine(new Ps4JobRequest(Ps4JobKind.Patch, update, Path.Combine(_root, "patch"), baseResult.Package!, Engine: engine));
         Assert.Equal("gp", Ps4PackageReader.Inspect(patch.Package!).Category);
         Assert.Equal("01.01", Ps4PackageReader.Inspect(patch.Package!).Version);
 
-        var merged = await RunEngine(new Ps4JobRequest(Ps4JobKind.Merge, patch.Package!, Path.Combine(_root, "merged"), baseResult.Package!));
+        var merged = await RunEngine(new Ps4JobRequest(Ps4JobKind.Merge, patch.Package!, Path.Combine(_root, "merged"), baseResult.Package!, Engine: engine));
         var mergedInfo = Ps4PackageReader.Inspect(merged.Package!);
         Assert.Equal("gd", mergedInfo.Category);
         Assert.Equal("01.00", mergedInfo.Version);

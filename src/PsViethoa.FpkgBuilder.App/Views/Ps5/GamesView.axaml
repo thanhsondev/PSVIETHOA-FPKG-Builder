@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.GamesView"
+             x:DataType="vm:GamesViewModel">
+    <Panel>
+        <c:PageScroll Name="Page" IsVisible="{Binding ShowShelf}">
+            <c:PageScroll.Header>
+                <c:PageHeader>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsReady}">
+                        <ios:Card Classes="field" Width="240">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <PathIcon Data="{StaticResource IconSearch}" />
+                                <TextBox Grid.Column="1" Text="{Binding Filter, Mode=TwoWay}" Watermark="{Binding FindText}" AutomationProperties.Name="{l:T GamesPage.Find}" />
+                            </Grid>
+                        </ios:Card>
+                        <ios:Card Classes="field pick" Padding="0"><ComboBox Height="44" MinWidth="150" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T GamesPage.Sort}" /></ios:Card>
+                    </StackPanel>
+                </c:PageHeader>
+            </c:PageScroll.Header>
+            <c:ConsoleGate>
+                <StackPanel>
+                    <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+                    <c:EmptyState Icon="{StaticResource IconGamepad}" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Margin="0,120,0,0" />
+                    <ListBox Name="Shelf" Classes="grid paged" AutoScrollToSelectedItem="False" ios:RowMotion.IsOn="True" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><ios:CaseGrid Columns="6" ColumnSpacing="22" RowSpacing="29" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GameRow">
+                                <StackPanel>
+                                    <ios:GameCase Cover="{Binding ShelfCover}" Title="{Binding Name}" IsPs4="{Binding IsPs4}" />
+                                    <TextBlock Classes="t" Text="{Binding Name}" Margin="0,8,0,0" ToolTip.Tip="{Binding Name}" />
+                                    <TextBlock Classes="s" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MetaTip}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </c:ConsoleGate>
+        </c:PageScroll>
+
+        <ios:ScrollHint Ground="{DynamicResource IosGround}" IsVisible="{Binding ShowShelf}" />
+
+        <!-- Tệp trong gói của một game -->
+        <Panel IsVisible="{Binding ShowFiles}" c:PageFrame.BackCommand="{Binding LeaveFilesCommand}"><views:PackageFilesView DataContext="{Binding Package}" /></Panel>
+    </Panel>
+</UserControl>

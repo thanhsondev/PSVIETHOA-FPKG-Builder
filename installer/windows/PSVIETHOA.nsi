@@ -4,6 +4,11 @@
 ;
 ; Tham số biên dịch (scripts/publish-windows.sh truyền vào):
 ;   -DVERSION=2.1.6  -DDIST=<thư mục dist/win-x64>  -DOUTFILE=<đường dẫn Setup.exe>  -DICON=<app.ico>
+;
+; Chế độ cập nhật:  Setup.exe /S /UPDATE /D=<thư mục đang cài>   (/D= đứng cuối, không ngoặc kép)
+; Ứng dụng tự gọi khi người dùng bấm "Cập nhật ngay" (AppUpdater.StartSetupAsync), rồi thoát. Không hỏi gì: chờ ứng dụng thoát, cho bản mới
+; chạy thử, cài đè, mở lại ứng dụng. Bản mới không chạy được hoặc chờ quá lâu thì dừng TRƯỚC khi ghi đè; lần mở sau ứng dụng thấy phiên bản
+; chưa đổi và báo cho người dùng. Bản đã phát hành vẫn gọi với đúng các đối số này — đừng đổi tên.
 
 Unicode true
 !include "MUI2.nsh"
@@ -91,12 +96,28 @@ LangString UninstallNote ${LANG_VIETNAMESE} "Sẽ gỡ ${APPNAME} khỏi máy. D
 LangString UninstallNote ${LANG_ENGLISH} "${APPNAME} will be removed. The Dokan driver (shared by other apps) is kept; remove it separately from Apps & features if you no longer need it."
 
 ; ---------- Khởi tạo ----------
+; 1 = đang chạy ở chế độ cập nhật (/S /UPDATE).
+Var UpdateMode
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "$(Need64)"
     Abort
   ${EndIf}
-  !insertmacro MUI_LANGDLL_DISPLAY
+  StrCpy $UpdateMode 0
+  ${If} ${Silent}
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/UPDATE" $R1
+    ${IfNot} ${Errors}
+      StrCpy $UpdateMode 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $UpdateMode = 1
+    Call WaitForApp
+  ${Else}
+    !insertmacro MUI_LANGDLL_DISPLAY
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -107,6 +128,77 @@ FunctionEnd
 Function LaunchApp
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APPNAME}.exe"'
 FunctionEnd
+
+; ---------- Chế độ cập nhật ----------
+; Windows không cho mở để ghi tệp của chương trình đang chạy: còn mở được nghĩa là nó đã thoát. $R4 = 1 khi tệp còn bị giữ.
+!macro CheckLocked PATH
+  ${If} ${FileExists} "${PATH}"
+    ClearErrors
+    FileOpen $R3 "${PATH}" a
+    ${If} ${Errors}
+      StrCpy $R4 1
+    ${Else}
+      FileClose $R3
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Chờ ứng dụng và fpkg-cli thoát, tối đa 60 giây; quá hạn thì dừng, chưa đụng tới gì.
+Function WaitForApp
+  StrCpy $R2 0
+  ${Do}
+    StrCpy $R4 0
+    !insertmacro CheckLocked "$INSTDIR\${APPNAME}.exe"
+    !insertmacro CheckLocked "$INSTDIR\fpkg-cli\fpkg-cli.exe"
+    ${If} $R4 = 0
+      Return
+    ${EndIf}
+    IntOp $R2 $R2 + 1
+    ${If} $R2 > 120
+      ${ExitDo}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+  ; Chỉ fpkg-cli còn chạy: cửa sổ của người dùng đã đóng nên phải mở lại. Chính ứng dụng còn chạy thì nó vẫn đang mở.
+  StrCpy $R4 0
+  !insertmacro CheckLocked "$INSTDIR\${APPNAME}.exe"
+  ${If} $R4 = 0
+    Call LaunchApp
+  ${EndIf}
+  SetErrorLevel 3
+  Quit
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $UpdateMode = 1
+    Call LaunchApp
+  ${EndIf}
+FunctionEnd
+
+Function .onInstFailed
+  ${If} $UpdateMode = 1
+  ${AndIf} ${FileExists} "$INSTDIR\${APPNAME}.exe"
+    Call LaunchApp
+  ${EndIf}
+FunctionEnd
+
+; Bản mới phải khởi động được trên chính máy này rồi mới được ghi đè bản cũ — cùng phép thử với bản .zip (--update-self-test). Tệp chạy chỉ
+; nằm một lần trong bộ cài: NSIS gộp dữ liệu trùng nhau.
+Section "-SelfTest"
+  ${If} $UpdateMode = 1
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR\selftest"
+    File "${DIST}/app/${APPNAME}.exe"
+    nsExec::Exec /TIMEOUT=120000 '"$PLUGINSDIR\selftest\${APPNAME}.exe" --update-self-test'
+    Pop $0
+    SetOutPath "$INSTDIR"
+    RMDir /r "$PLUGINSDIR\selftest"
+    ${If} $0 != "0"
+      SetErrorLevel 4
+      Abort
+    ${EndIf}
+  ${EndIf}
+SectionEnd
 
 ; ---------- Cài đặt ----------
 Section "-App"
@@ -119,6 +211,9 @@ Section "-App"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${REGKEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${REGKEY}" "Version" "${VERSION}"
+  WriteRegStr HKCU "Software\Classes\psviethoa" "" "URL:PSVIETHOA"
+  WriteRegStr HKCU "Software\Classes\psviethoa" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\psviethoa\shell\open\command" "" '"$INSTDIR\${APPNAME}.exe" --protocol "%1"'
 
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -134,14 +229,21 @@ Section "-App"
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKLM "${UNINST_KEY}" "EstimatedSize" "$0"
 
-  CreateDirectory "$SMPROGRAMS\${APPNAME}"
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\Gỡ cài đặt ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
+  ; Cập nhật: đường dẫn không đổi nên lối tắt đang có vẫn dùng được; đừng tạo lại cái người dùng đã xoá.
+  ${If} $UpdateMode = 0
+    CreateDirectory "$SMPROGRAMS\${APPNAME}"
+    CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
+    CreateShortcut "$SMPROGRAMS\${APPNAME}\Gỡ cài đặt ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
+    CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
+  ${EndIf}
 SectionEnd
 
-; Driver Dokan: cài im lặng nếu máy chưa có (dokan2.dll trong System32 thật, không qua chuyển hướng WOW64).
+; Driver Dokan: cài im lặng nếu máy chưa có (dokan2.dll trong System32 thật, không qua chuyển hướng WOW64). Khi cập nhật thì bỏ qua: máy chưa
+; có nghĩa là người dùng đã gỡ hoặc cài không được — đừng lặng lẽ cài lại driver; bật lại được trong Tuỳ chọn nâng cao.
 Section "-Dokan"
+  ${If} $UpdateMode = 1
+    Return
+  ${EndIf}
   ${DisableX64FSRedirection}
   ${If} ${FileExists} "$SYSDIR\dokan2.dll"
     DetailPrint "$(DokanPresent)"
@@ -207,6 +309,10 @@ SectionEnd
 
 ; ---------- Gỡ cài đặt ----------
 Section "Uninstall"
+  ReadRegStr $0 HKCU "Software\Classes\psviethoa\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\${APPNAME}.exe" --protocol "%1"'
+    DeleteRegKey HKCU "Software\Classes\psviethoa"
+  ${EndIf}
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   RMDir /r "$INSTDIR"

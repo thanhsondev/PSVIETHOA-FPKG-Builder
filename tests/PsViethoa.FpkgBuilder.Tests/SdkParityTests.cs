@@ -3,6 +3,7 @@ using LibProsperoPkg.Content;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
@@ -18,7 +19,13 @@ public sealed class SdkParityTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-parity-" + Guid.NewGuid().ToString("N"));
 
-    public SdkParityTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public SdkParityTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -145,7 +152,7 @@ public sealed class SdkParityTests : IDisposable
     [Fact]
     public async Task SdkBuild_KeepsEmptyFoldersLikeTheBuiltInEngine()
     {
-        if (SonySdkToolchain.Resolve(out _) == null || !BuildEngine.KeysAvailable)
+        if (SonyTool.StandardMissing(_output) || SonyTool.EngineMissing(_output))
         {
             return;
         }
@@ -271,13 +278,13 @@ public sealed class SdkParityTests : IDisposable
     }
 
     /// <summary>
-    /// UCP không đọc được (bản niêm phong): Publishing Tools từ chối cả lượt ("Format of the UCP file is not valid"), nên công cụ chuyển sang
-    /// engine tích hợp ngay từ đầu (như fpkg-gui đóng nguyên tệp) thay vì để lượt tạo gói dừng.
+    /// UCP không đọc được (bản niêm phong): Publishing Tools từ chối cả lượt ("Format of the UCP file is not valid"), nên trên Windows công cụ chuyển
+    /// sang engine tích hợp ngay từ đầu (như fpkg-gui đóng nguyên tệp). Engine của ứng dụng tự đóng nguyên tệp và cảnh báo.
     /// </summary>
     [Fact]
     public async Task SdkBuild_FallsBackToTheEngineForAnUnreadableUcp()
     {
-        if (SonySdkToolchain.Resolve(out _) == null || !BuildEngine.KeysAvailable)
+        if (SonyTool.StandardMissing(_output) || SonyTool.EngineMissing(_output))
         {
             return;
         }
@@ -290,8 +297,8 @@ public sealed class SdkParityTests : IDisposable
         var outcome = await new BuildEngine().BuildAsync(Request(source, "ucp-sealed-out", useSdk: true), log.Add, null, CancellationToken.None);
 
         Assert.True(File.Exists(outcome.OutputPath));
-        Assert.Contains(log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("uds00.ucp", StringComparison.Ordinal) && entry.Message.Contains("Publishing Tools", StringComparison.Ordinal));
-        Assert.DoesNotContain(log, entry => entry.Message.Contains("img_create", StringComparison.Ordinal));
+        Assert.Contains(log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("uds00.ucp", StringComparison.Ordinal) && entry.Message.Contains("Publishing Tools", StringComparison.Ordinal) == SonySdkToolchain.IsSupported);
+        Assert.DoesNotContain(log, entry => entry.Message.StartsWith("SDK: ", StringComparison.Ordinal));
     }
 
     // ===================== Gói DLC từ dlc_emu.ini =====================
@@ -306,8 +313,10 @@ public sealed class SdkParityTests : IDisposable
         }
 
         var entry = new DlcEmuEntry("EP9999-PPSA99994_00-PARITYDLC0000001", "NO_EXTRA_DATA");
-        var plain = DlcPackageBuilder.BuildOne(entry, Path.Combine(_root, "dlc-plain"), Path.Combine(_root, "dlc-tmp"), "Parity", null, CancellationToken.None);
-        var native = DlcPackageBuilder.BuildOne(entry, Path.Combine(_root, "dlc-native"), Path.Combine(_root, "dlc-tmp2"), "Parity", null, CancellationToken.None, imageMode: OuterImageMode.Native);
+        var options = new DlcBuildOptions { OutputFolder = Path.Combine(_root, "dlc-plain"), TemporaryFolder = Path.Combine(_root, "dlc-tmp"), GameTitle = "Parity" };
+        Directory.CreateDirectory(options.OutputFolder);
+        var plain = DlcPackageBuilder.BuildOne(entry, options, null, CancellationToken.None);
+        var native = DlcPackageBuilder.BuildOne(entry, options with { OutputFolder = Path.Combine(_root, "dlc-native"), ImageMode = OuterImageMode.Native }, null, CancellationToken.None);
 
         Assert.True(plain.Success, plain.Error);
         Assert.True(native.Success, native.Error);

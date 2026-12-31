@@ -3,12 +3,13 @@ using System.Xml.Linq;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PsViethoa.FpkgBuilder.Tests;
 
 /// <summary>
 /// Cách tạo gói bằng SDK Sony (bộ công cụ sdk-fpkg729-fix): quy tắc chọn tệp cho GP5 giống create-gp5-from-folder.py, keystone
-/// 96 byte bắt buộc, phân loại nhật ký SDK, và một lượt tạo gói thật khi máy có bộ công cụ + Wine (bỏ qua nếu không có).
+/// 96 byte bắt buộc, phân loại nhật ký SDK, và một lượt tạo gói thật khi máy làm được.
 /// </summary>
 public sealed class SonySdkTests : IDisposable
 {
@@ -17,7 +18,13 @@ public sealed class SonySdkTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "psviethoa-sonysdk-" + Guid.NewGuid().ToString("N"));
 
-    public SonySdkTests() => Directory.CreateDirectory(_root);
+    private readonly ITestOutputHelper _output;
+
+    public SonySdkTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+    }
 
     public void Dispose()
     {
@@ -61,7 +68,7 @@ public sealed class SonySdkTests : IDisposable
 
         File.WriteAllBytes(Path.Combine(folder, "sce_sys", "playgo-chunk.dat"), new byte[64]);
         File.WriteAllBytes(Path.Combine(folder, "sce_sys", "icon0.dds"), new byte[16]);
-        File.WriteAllBytes(Path.Combine(folder, "sce_sys", "icon0.png"), SonySdkFidelityTests.PngHeader(2));
+        File.WriteAllBytes(Path.Combine(folder, "sce_sys", "icon0.png"), SonySdkFidelityTests.SmallPng(2));
         File.WriteAllBytes(Path.Combine(folder, "sce_sys", "about", "right.sprx"), new byte[16]);
         File.WriteAllBytes(Path.Combine(folder, "ampr_emu.index"), new byte[8]);
         File.WriteAllBytes(Path.Combine(folder, ".DS_Store"), new byte[8]);
@@ -141,17 +148,6 @@ public sealed class SonySdkTests : IDisposable
     }
 
     [Fact]
-    public void WinePaths_UseTheZDrive()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        Assert.Equal(@"Z:\Users\a b\game\eboot.bin", SonySdkToolchain.ToWinePath("/Users/a b/game/eboot.bin"));
-    }
-
-    [Fact]
     public void DiskEstimate_HasNoIntermediateImageWithTheSdk()
     {
         var engine = DiskSpaceAdvisor.Check(_root, _root, 1_000_000_000);
@@ -178,7 +174,7 @@ public sealed class SonySdkTests : IDisposable
     [Fact]
     public async Task MissingKeystone_StopsBeforeBuilding()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -241,7 +237,7 @@ public sealed class SonySdkTests : IDisposable
     [Fact]
     public async Task UnsupportedFileNames_StopBeforePublishingTools()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -260,17 +256,28 @@ public sealed class SonySdkTests : IDisposable
         var log = new List<LogEntry>();
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => new BuildEngine().BuildAsync(request, log.Add, null, CancellationToken.None));
         Assert.Contains("data/Bản dịch.bin", error.Message);
-        Assert.Contains("data/50%.bin", error.Message);
         Assert.DoesNotContain(log, e => e.Message.StartsWith("SDK: ", StringComparison.Ordinal));
         Assert.Empty(Directory.EnumerateFiles(request.OutputFolder, "*.pkg"));
-        Assert.Single(Directory.EnumerateFiles(request.OutputFolder, "*.gp5"));
+        if (SonySdkToolchain.IsSupported)
+        {
+            Assert.Contains("data/50%.bin", error.Message);
+            Assert.Single(Directory.EnumerateFiles(request.OutputFolder, "*.gp5"));
+            return;
+        }
+
+        // Chỉ tên ngoài ASCII là không engine nào ghi đúng được. Còn lại '%': engine cũ làm được, và nhật ký nói vì sao phải dùng nó.
+        File.Delete(Path.Combine(source, "data", "Bản dịch.bin"));
+        var outcome = await new BuildEngine().BuildAsync(request, log.Add, null, CancellationToken.None);
+        Assert.Contains(log, e => e.Level == LogLevel.Warning && e.Message.Contains("data/50%.bin", StringComparison.Ordinal));
+        using var reader = PackageReader.Open(outcome.OutputPath, Passcode, null, CancellationToken.None);
+        Assert.Contains(reader.Entries, entry => entry.Path.EndsWith("data/50%.bin", StringComparison.Ordinal));
     }
 
-    /// <summary>Lượt tạo gói thật qua Publishing Tools (và Wine trên macOS): gói hợp lệ, DRM đã ép "standard", nguồn không đổi.</summary>
+    /// <summary>Lượt tạo gói thật (Windows: Publishing Tools, nơi khác: engine của ứng dụng): gói hợp lệ, DRM đã ép "standard", nguồn không đổi.</summary>
     [Fact]
     public async Task Build_ProducesAValidPlaintextPackage()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -299,45 +306,51 @@ public sealed class SonySdkTests : IDisposable
         Assert.Equal(ContentId + "-A0100-V0100.pkg", Path.GetFileName(outcome.OutputPath));
         Assert.True(outcome.Verification.Contents!.IsValid);
         Assert.Equal(PackageVerifier.PlaintextMarker, outcome.Verification.SeedMarker);
-        Assert.Contains(log, e => e.Message.Contains("[3/3]", StringComparison.Ordinal));
-        Assert.Contains(progress, p => p.Phase == PhaseCatalog.SdkImage.Name && p.PhasePercent >= 100);
-
         // Thư mục xuất như build-from-folder.ps1: gói + .gp5 + .playgo-scenario.json + <tên>-build-logs; gói thô và .naps_metric.json đã bỏ.
         var stem = ContentId + "-A0100-V0100";
         Assert.Equal([stem + ".gp5", stem + ".pkg", stem + ".playgo-scenario.json"], Directory.EnumerateFiles(request.OutputFolder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        var logs = Path.Combine(request.OutputFolder, stem + "-build-logs");
-        // Bộ fix6 (direct-v3) ghi thẳng gói plaintext: chỉ còn 01 và 02; bộ cũ có thêm 03-postprocess.log.
-        var logNames = Directory.EnumerateFiles(logs).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["01-create-gp5.log", "02-img-create.log"], logNames.Take(2));
-        Assert.True(logNames.Count == 2 || (logNames.Count == 3 && logNames[2] == "03-postprocess.log"));
-        // fix12: gói đầy đủ in dòng chọn cỡ gói (--auto-size-profile sdk279) trước dòng "Created".
-        var createLog = File.ReadAllText(Path.Combine(logs, "01-create-gp5.log"));
-        Assert.StartsWith("Unpacked GP5 inputs: ", createLog);
-        Assert.Contains("; addcontMountLevel=0; attributePub=0\nCreated " + SonySdkProject.RealPath(Path.Combine(request.OutputFolder, stem + ".gp5")) + " with ", createLog);
-        var imageLog = File.ReadAllLines(Path.Combine(logs, "02-img-create.log"));
-        Assert.StartsWith("command=img_create --oformat nwonly ", imageLog[0]);
-        Assert.Equal(["started_utc", "finished_utc", "elapsed", "exit_code"], imageLog.Skip(1).Take(4).Select(line => line.Split('=')[0]));
-        Assert.Equal("exit_code=0", imageLog[4]);
-        Assert.False(File.Exists(Path.Combine(request.OutputFolder, stem + ".partial.pkg")));
+        if (SonySdkToolchain.IsSupported)
+        {
+            CheckToolTraces();
+        }
 
         // GP5 trỏ thẳng vào nguồn (không có thư mục gương), param.json trỏ sang bản đã sửa trong thư mục tạm, không còn tệp tạm nào.
         var gp5 = File.ReadAllText(Path.Combine(request.OutputFolder, stem + ".gp5"));
-        var runtime = SonySdkToolchain.Resolve(out _)!;
-        Assert.Contains("dst_path=\"eboot.bin\" src_path=\"" + SonySdkProject.EscapeAttribute(runtime.ToolPath(SonySdkProject.RealPath(Path.Combine(source, "eboot.bin")))) + "\"", gp5);
-        Assert.DoesNotContain(SonySdkProject.EscapeAttribute(runtime.ToolPath(SonySdkProject.RealPath(paramPath))), gp5);
+        Assert.Contains("dst_path=\"eboot.bin\" src_path=\"" + SonySdkProject.EscapeAttribute(SonySdkProject.RealPath(Path.Combine(source, "eboot.bin"))) + "\"", gp5);
+        Assert.DoesNotContain(SonySdkProject.EscapeAttribute(SonySdkProject.RealPath(paramPath)), gp5);
         Assert.DoesNotContain("mirror-", gp5);
         Assert.False(Directory.Exists(request.TemporaryFolder) && Directory.EnumerateFileSystemEntries(request.TemporaryFolder).Any(), "temporary folder should be empty after the build");
 
         var info = PackageInspector.Inspect(outcome.OutputPath, Passcode, CancellationToken.None);
         Assert.Equal("standard", info.Params!.ApplicationDrmType);
         Assert.Equal(original, File.ReadAllBytes(paramPath));
+
+        void CheckToolTraces()
+        {
+            Assert.Contains(log, e => e.Message.Contains("[3/3]", StringComparison.Ordinal));
+            Assert.Contains(progress, p => p.Phase == PhaseCatalog.SdkImage.Name && p.PhasePercent >= 100);
+            var logs = Path.Combine(request.OutputFolder, stem + "-build-logs");
+            // Bộ fix6 (direct-v3) ghi thẳng gói plaintext: chỉ còn 01 và 02; bộ cũ có thêm 03-postprocess.log.
+            var logNames = Directory.EnumerateFiles(logs).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(["01-create-gp5.log", "02-img-create.log"], logNames.Take(2));
+            Assert.True(logNames.Count == 2 || (logNames.Count == 3 && logNames[2] == "03-postprocess.log"));
+            // fix12: gói đầy đủ in dòng chọn cỡ gói (--auto-size-profile sdk279) trước dòng "Created".
+            var createLog = File.ReadAllText(Path.Combine(logs, "01-create-gp5.log"));
+            Assert.StartsWith("Unpacked GP5 inputs: ", createLog);
+            Assert.Contains("; addcontMountLevel=0; attributePub=0\nCreated " + SonySdkProject.RealPath(Path.Combine(request.OutputFolder, stem + ".gp5")) + " with ", createLog);
+            var imageLog = File.ReadAllLines(Path.Combine(logs, "02-img-create.log"));
+            Assert.StartsWith("command=img_create --oformat nwonly ", imageLog[0]);
+            Assert.Equal(["started_utc", "finished_utc", "elapsed", "exit_code"], imageLog.Skip(1).Take(4).Select(line => line.Split('=')[0]));
+            Assert.Equal("exit_code=0", imageLog[4]);
+            Assert.False(File.Exists(Path.Combine(request.OutputFolder, stem + ".partial.pkg")));
+        }
     }
 
-    /// <summary>Hàng chờ: hai lượt SDK chạy song song trong cùng tiến trình (cùng WINEPREFIX, thư mục tạm/bí danh riêng) đều ra gói hợp lệ.</summary>
+    /// <summary>Hàng chờ: hai lượt SDK chạy song song trong cùng tiến trình (thư mục tạm/bí danh riêng) đều ra gói hợp lệ.</summary>
     [Fact]
     public async Task Build_TwoSdkBuildsInParallelBothSucceed()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -372,7 +385,7 @@ public sealed class SonySdkTests : IDisposable
             Assert.Empty(Directory.EnumerateFiles(request.OutputFolder, "*.gp5"));
             Assert.Empty(Directory.EnumerateFiles(request.OutputFolder, "*.playgo-scenario.json"));
             Assert.False(Directory.Exists(Path.Combine(request.OutputFolder, ".gp5-assets")));
-            Assert.Single(Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs"));
+            Assert.Equal(SonySdkToolchain.IsSupported ? 1 : 0, Directory.EnumerateDirectories(request.OutputFolder, "*-build-logs").Count());
         });
         Assert.All(requests, request => Assert.False(Directory.Exists(request.TemporaryFolder) && Directory.EnumerateFileSystemEntries(request.TemporaryFolder).Any()));
     }
@@ -384,7 +397,7 @@ public sealed class SonySdkTests : IDisposable
     [Fact]
     public async Task Build_DropsParamKeysPublishingToolsDoesNotKnow()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.Missing(_output))
         {
             return;
         }
@@ -417,11 +430,11 @@ public sealed class SonySdkTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(paramPath));
     }
 
-    /// <summary>Hàng chờ: huỷ một lượt SDK đang chạy không được tắt wineserver dùng chung — lượt kia phải chạy tiếp và thành công.</summary>
+    /// <summary>Hàng chờ: huỷ một lượt đang chạy không được đụng tới lượt kia — nó phải chạy tiếp và thành công.</summary>
     [Fact]
     public async Task Build_CancellingOneSdkBuildLeavesTheOtherRunning()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -449,10 +462,19 @@ public sealed class SonySdkTests : IDisposable
         var engine = new BuildEngine();
         var victimLog = new List<LogEntry>();
         using var cancellation = new CancellationTokenSource();
-        var victimTask = engine.BuildAsync(Request(victim, "victim"), entry => { lock (victimLog) { victimLog.Add(entry); } }, null, cancellation.Token);
+        var victimTask = engine.BuildAsync(Request(victim, "victim"), entry => { lock (victimLog) { victimLog.Add(entry); } }, new SyncProgress(CancelWhilePacking), cancellation.Token);
         var survivorTask = engine.BuildAsync(Request(survivor, "survivor"), _ => { }, null, CancellationToken.None);
 
-        // Chờ nạn nhân vào bước [2/3] (img_create đang chạy) rồi huỷ.
+        // Engine của ứng dụng nén xong trong tích tắc: huỷ ngay từ báo cáo tiến trình đầu tiên của bước ghi dữ liệu.
+        void CancelWhilePacking(BuildProgress value)
+        {
+            if (!SonySdkToolchain.IsSupported && value.Phase == PhaseCatalog.InnerData.Name)
+            {
+                cancellation.Cancel();
+            }
+        }
+
+        // Publishing Tools: chờ nạn nhân vào bước [2/3] (img_create đang chạy) rồi huỷ.
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (DateTime.UtcNow < deadline && !victimTask.IsCompleted)
         {
@@ -479,7 +501,7 @@ public sealed class SonySdkTests : IDisposable
     [Fact]
     public async Task Build_ForcesDrmStandardAndRecoversTheSplashPng()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -513,16 +535,21 @@ public sealed class SonySdkTests : IDisposable
         Assert.True(File.Exists(Path.Combine(request.OutputFolder, ".gp5-assets", stem, "sce_sys", "pic0.png")));
         Assert.Contains("\"applicationDrmType\": \"standard\"", File.ReadAllText(Path.Combine(request.OutputFolder, ".gp5-assets", stem, "sce_sys", "param.json")));
         Assert.Equal("standard", PackageInspector.Inspect(outcome.OutputPath, Passcode, CancellationToken.None).Params!.ApplicationDrmType);
-        Assert.Contains(log, e => e.Message.Contains("prospero-dds2png", StringComparison.Ordinal));
         var cnt = PackageReader.ExportCntEntries(outcome.OutputPath, Path.Combine(_root, "cnt-splash"), Passcode, CancellationToken.None);
         Assert.Contains(cnt, name => name.EndsWith("pic0.png", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(cnt, name => name.EndsWith("license.dat", StringComparison.OrdinalIgnoreCase));
+        if (!SonySdkToolchain.IsSupported)
+        {
+            return;
+        }
+
+        Assert.Contains(log, e => e.Message.Contains("prospero-dds2png", StringComparison.Ordinal));
         Assert.StartsWith("Converting sce_sys/pic0.dds to pic0.png (RGB)...\n", File.ReadAllText(Path.Combine(request.OutputFolder, stem + "-build-logs", "01-create-gp5.log")));
     }
 
     /// <summary>
     /// Gói giải nén ra có thể mang pic2.png vài trăm byte rác, hay pic0.png có kênh alpha: fix12 bỏ PNG sai chế độ màu khỏi GP5 và chuyển
-    /// lại từ DDS cùng tên (pic2 giữ alpha, pic0 RGB). PNG trình bày sai màu mà không có DDS thì dừng với lỗi rõ ràng.
+    /// lại từ DDS cùng tên (pic2 giữ alpha, pic0 RGB). PNG trình bày sai màu mà không có DDS thì script dừng, app thì tự chuyển.
     /// </summary>
     [Fact]
     public void Project_ReplacesSplashPngsWithTheWrongColorModeFromTheirDds()
@@ -560,14 +587,31 @@ public sealed class SonySdkTests : IDisposable
         Assert.Contains("dst_path=\"sce_sys/pic2.png\" src_path=\"" + SonySdkProject.EscapeAttribute(recovered.PngPath) + "\"", gp5);
         Assert.DoesNotContain(SonySdkProject.EscapeAttribute(Path.Combine(source, "sce_sys", "pic2.png")), gp5);
 
-        // icon0.png RGBA mà không có icon0.dds: không sửa được → dừng trước khi gọi SDK.
-        File.WriteAllBytes(Path.Combine(source, "sce_sys", "icon0.png"), MinimalPng(6));
-        var error = Assert.Throws<InvalidDataException>(() => SonySdkProject.Create(source, Path.Combine(_root, "bad-png-out2", "x.gp5"), Passcode, path => path, ddsConverter: (_, png, alpha) => File.WriteAllBytes(png, MinimalPng(alpha ? (byte)6 : (byte)2))));
-        Assert.Contains("sce_sys/icon0.png", error.Message);
+        // icon0.png RGBA mà không có icon0.dds: script dừng ở đây, app ghi lại ảnh đúng chuẩn vào .gp5-assets và nguồn giữ nguyên.
+        var picture = Path.Combine(source, "sce_sys", "icon0.png");
+        File.WriteAllBytes(picture, MinimalPng(6));
+        SonySdkProjectResult Again(string name) => SonySdkProject.Create(source, Path.Combine(_root, name, "x.gp5"), Passcode, path => path, ddsConverter: (_, png, alpha) => File.WriteAllBytes(png, MinimalPng(alpha ? (byte)6 : (byte)2)));
+        var converted = Again("bad-png-out2");
+        var icon = Assert.Single(converted.RecoveredPngs, png => png.Destination == "sce_sys/icon0.png");
+        Assert.Equal(("", true, "RGB", false), (icon.DdsName, icon.ReplacedInvalid, icon.Mode, icon.IsPlain));
+        Assert.Equal(2, SonySdkProject.PngColorType(icon.PngPath));
+        Assert.Equal(6, SonySdkProject.PngColorType(picture));
+        Assert.Contains("sce_sys/icon0.png (invalid PNG color mode; converted)", converted.Excluded);
+
+        // Hỏng hẳn: icon thành ảnh trơn, ảnh nền bị bỏ khỏi gói. Đúng chế độ màu mà bị cụt cũng là hỏng, có .dds thì dựng lại từ đó.
+        File.WriteAllBytes(picture, MinimalPng(2)[..40]);
+        File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic1.png"), MinimalPng(2)[..40]);
+        File.WriteAllBytes(Path.Combine(source, "sce_sys", "pic0.png"), MinimalPng(2)[..40]);
+        var plain = Again("bad-png-out3");
+        Assert.Equal(["sce_sys/icon0.png", "sce_sys/pic0.png", "sce_sys/pic2.png"], plain.RecoveredPngs.Select(png => png.Destination).Order(StringComparer.Ordinal));
+        Assert.True(plain.RecoveredPngs.Single(png => png.Destination == "sce_sys/icon0.png").IsPlain);
+        Assert.Equal("pic0.dds", plain.RecoveredPngs.Single(png => png.Destination == "sce_sys/pic0.png").DdsName);
+        Assert.Contains("sce_sys/pic1.png (damaged picture)", plain.Excluded);
+        Assert.DoesNotContain("pic1.png", File.ReadAllText(Path.Combine(_root, "bad-png-out3", "x.gp5")));
     }
 
     /// <summary>PNG 1×1 hợp lệ (IHDR 8 bit, không interlace): màu 6 = RGBA, 2 = RGB.</summary>
-    private static byte[] MinimalPng(byte colorType = 6)
+    internal static byte[] MinimalPng(byte colorType = 6)
     {
         static byte[] Chunk(string type, byte[] data)
         {
@@ -681,7 +725,7 @@ public sealed class SonySdkTests : IDisposable
     [Fact]
     public async Task Build_WorksWithNonAsciiSourceAndOutputPaths()
     {
-        if (SonySdkToolchain.Resolve(out _) == null)
+        if (SonyTool.StandardMissing(_output))
         {
             return;
         }
@@ -706,6 +750,13 @@ public sealed class SonySdkTests : IDisposable
         Assert.True(outcome.Verification.Contents!.IsValid);
         Assert.Equal(request.OutputFolder, Path.GetDirectoryName(outcome.OutputPath));
         var gp5 = File.ReadAllText(Path.Combine(request.OutputFolder, ContentId + "-A0100-V0100.gp5"));
+        if (!SonySdkToolchain.IsSupported)
+        {
+            // Engine của ứng dụng mở được mọi đường dẫn nên không cần bí danh.
+            Assert.Contains("Yōtei", gp5.Normalize());
+            return;
+        }
+
         Assert.DoesNotContain("Yōtei", gp5);
         Assert.Contains(log, e => e.Message.Contains("psviethoa-sdk-", StringComparison.Ordinal));
         // Chỉ xét thư mục bí danh của lượt này (tiến trình này); thư mục cũ của tiến trình khác do CleanupStale xử lý.

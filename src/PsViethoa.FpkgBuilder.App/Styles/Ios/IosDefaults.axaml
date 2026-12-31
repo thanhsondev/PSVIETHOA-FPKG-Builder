@@ -1,0 +1,52 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios">
+    <!-- Biến các khuôn của IosStandard.axaml thành mặc định cho cả ứng dụng. Thêm sau IosTheme.axaml, khi các trang cũ (Styles/Controls.axaml, Components.axaml) đã được bỏ: kiểu cũ đặt thẳng lên control nên sẽ thắng khuôn mới. -->
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosFocus.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosStandard.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <ControlTheme x:Key="{x:Type Button}" TargetType="Button" BasedOn="{StaticResource IosButton}" />
+            <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch" BasedOn="{StaticResource IosSwitch}" />
+            <ControlTheme x:Key="{x:Type Slider}" TargetType="Slider" BasedOn="{StaticResource IosSlider}" />
+            <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox" BasedOn="{StaticResource IosField}" />
+            <ControlTheme x:Key="{x:Type ListBox}" TargetType="ListBox" BasedOn="{StaticResource IosList}" />
+            <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem" BasedOn="{StaticResource IosListRow}" />
+            <ControlTheme x:Key="{x:Type MenuFlyoutPresenter}" TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource IosMenuPanel}" />
+            <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu" BasedOn="{StaticResource IosContextMenu}" />
+            <ControlTheme x:Key="{x:Type FlyoutPresenter}" TargetType="FlyoutPresenter" BasedOn="{StaticResource IosFlyoutPanel}" />
+            <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem" BasedOn="{StaticResource IosMenuItem}" />
+            <ControlTheme x:Key="{x:Type Separator}" TargetType="Separator" BasedOn="{StaticResource IosSeparator}" />
+            <ControlTheme x:Key="{x:Type ComboBox}" TargetType="ComboBox" BasedOn="{StaticResource IosPicker}" />
+            <ControlTheme x:Key="{x:Type ComboBoxItem}" TargetType="ComboBoxItem" BasedOn="{StaticResource IosPickerItem}" />
+            <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar" BasedOn="{StaticResource IosScrollBar}" />
+            <ControlTheme x:Key="{x:Type ScrollViewer}" TargetType="ScrollViewer" BasedOn="{StaticResource IosScrollViewer}" />
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- Danh sách không cắt bóng của các thẻ nằm sát mép. -->
+    <Style Selector="ItemsControl"><Setter Property="ClipToBounds" Value="False" /></Style>
+
+    <!-- Hàng có nút riêng bên trong: Tab đi qua nút của từng hàng, không nhảy hết danh sách sau hàng đầu. -->
+    <Style Selector="ListBox.still"><Setter Property="KeyboardNavigation.TabNavigation" Value="Continue" /></Style>
+
+    <!-- Danh sách dài nằm thẳng trong trang: chỉ trang cuộn, không có khung cuộn thứ hai (khung đó còn cắt mất bóng ở mép). Hàng ngoài khung nhìn vẫn không được dựng. -->
+    <Style Selector="ListBox.paged"><Setter Property="Template"><ControlTemplate TargetType="ListBox"><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" /></ControlTemplate></Setter></Style>
+
+    <!-- Đường kẻ mảnh giữa các hàng của danh sách dài (danh sách ảo không dùng được RowStack): đặt trong khuôn hàng, hàng đầu không có. -->
+    <Style Selector="Border.hair"><Setter Property="Height" Value="0.5" /><Setter Property="Background" Value="{DynamicResource IosLine}" /><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
+    <Style Selector="ListBoxItem:nth-child(1) Border.hair, ItemsControl > ContentPresenter:nth-child(1) Border.hair"><Setter Property="IsVisible" Value="False" /></Style>
+
+    <!-- Hộp chọn đứng trên nền trang (cạnh ô tìm): nền trắng như ô tìm. -->
+    <Style Selector="ios|Card.pick > ComboBox, ios|Card.pick > ComboBox:pointerover"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="18,0,14,0" /><Setter Property="FontSize" Value="14" /></Style>
+
+    <!-- Chữ trong cửa sổ. -->
+    <Style Selector="Window">
+        <Setter Property="FontFamily" Value="{DynamicResource IosFont}" />
+        <Setter Property="TextBlock.LetterSpacing" Value="{DynamicResource IosTrackBody14}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+    </Style>
+</Styles>

@@ -1,0 +1,43 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.GameSheet"
+             x:DataType="vm:GamesViewModel" Width="720" Title="{Binding Selected?.Name}">
+    <!-- Một game đã cài: mở, xem tệp trong gói, gỡ từng phần -->
+    <Grid ColumnDefinitions="206,28,*">
+        <ios:GameCase Width="206" VerticalAlignment="Top" Cover="{Binding Selected?.Cover}" Title="{Binding Selected?.Name}" IsPs4="{Binding Selected?.IsPs4, FallbackValue=False, TargetNullValue=False}" />
+        <StackPanel Grid.Column="2">
+            <TextBlock Classes="s wrap" Text="{Binding PlaceText}" />
+            <!-- Kết quả của nút vừa bấm: thông báo của trang nằm dưới tấm này nên không thấy -->
+            <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,14,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,18,0,22" IsEnabled="{Binding IsIdle}">
+                <Button Classes="primary" MinWidth="130" Content="{l:T Common.Launch}" Command="{Binding LaunchCommand}" />
+                <Button Content="{l:T GamesPage.Files}" Click="Files_Click" IsVisible="{Binding CanSeeFiles}" />
+            </StackPanel>
+            <TextBlock Classes="s wrap" Text="{Binding BusyText}" IsVisible="{Binding IsBusy}" Margin="0,-8,0,14" />
+            <c:Group Margin="0" IsVisible="{Binding IsAdded}">
+                <c:RowStack IsEnabled="{Binding IsIdle}">
+                    <c:Row Header="{l:T GamesPage.Path}"><SelectableTextBlock Classes="s" Text="{Binding PathText}" TextWrapping="Wrap" MaxWidth="270" TextAlignment="{DynamicResource UiEnd}" Margin="16,8,0,8" /></c:Row>
+                    <c:Row Header="{l:T GamesPage.TakeOff.Row}" Info="{l:T GamesPage.TakeOff.Hint}"><Button Classes="small" Content="{l:T GamesPage.TakeOff}" Command="{Binding TakeOffCommand}" /></c:Row>
+                    <c:Row Header="{l:T GamesPage.Delete.Row}"><Button Classes="small plain red" Margin="0,0,-10,0" Content="{l:T Common.Delete}" Command="{Binding DeleteGameCommand}" /></c:Row>
+                </c:RowStack>
+            </c:Group>
+            <c:Group Header="{l:T GamesPage.Parts}" Margin="0" IsVisible="{Binding HasParts}">
+                <ItemsControl ItemsSource="{Binding Parts}" IsEnabled="{Binding IsIdle}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GamePart">
+                            <c:Row Header="{Binding Name}" Value="{Binding Detail}">
+                                <Button Classes="small plain red" Content="{l:T GamesPage.Remove}" Margin="10,0,-10,0" Command="{Binding $parent[UserControl].((vm:GamesViewModel)DataContext).UninstallCommand}" CommandParameter="{Binding}" />
+                            </c:Row>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </c:Group>
+        </StackPanel>
+    </Grid>
+</c:SheetBody>

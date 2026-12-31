@@ -7,6 +7,7 @@ using Avalonia.Styling;
 using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.App.ViewModels;
 using PsViethoa.FpkgBuilder.App.Views;
+using PsViethoa.FpkgBuilder.Core.Services;
 
 namespace PsViethoa.FpkgBuilder.App;
 
@@ -19,6 +20,10 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // San Francisco của chính máy này trên macOS (tính xong từ lúc mở ứng dụng), Inter ở nơi khác.
+        Controls.Ios.SystemFont.Apply(this, TimeSpan.FromMilliseconds(700));
+        Controls.Ios.MotionSettings.Refresh();
+        Controls.Ios.PopupMotion.Hook();
         if (DebugLog.Enabled)
         {
             // LogToTrace() chỉ ghi vào System.Diagnostics.Trace (không có sink mặc định): khi PSVIETHOA_DEBUG=1 đưa cảnh báo
@@ -27,6 +32,12 @@ public partial class App : Application
         }
 
         InstallExceptionSafetyNet();
+
+        // Các bản trước 4.0.0 chạy công cụ của Sony qua Wine và để lại tới vài trăm MB. Chạy thử với thư mục cài đặt riêng thì không đụng tới thư mục thật.
+        if (Environment.GetEnvironmentVariable("PSVIETHOA_FPKG_SETTINGS") is not { Length: > 0 })
+        {
+            OldWineFolders.Start(OldWineFolders.DefaultFolder, result => DebugLog.Write($"Old Wine folders: {result.EntriesRemoved} entries, {result.BytesFreed:N0} bytes, {(result.Skipped ? result.Reason : "done")}"));
+        }
 
         // Bản sao lưu save và log PS4 nằm chung thư mục dữ liệu của ứng dụng (cạnh settings.json).
         Core.Saves.SaveResigner.BackupRoot = System.IO.Path.Combine(SettingsService.Directory, "save-backups");
@@ -42,7 +53,10 @@ public partial class App : Application
         }
 
         Core.Localization.Loc.Current.SetLanguage(settings.Language);
+        Services.UiCulture.Follow();
+        Services.Direction.Follow();
         ThemeManager.Apply(ThemeManager.Find(settings.Theme));
+        Controls.NumberFields.Install();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

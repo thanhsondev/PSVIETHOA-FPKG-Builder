@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using PsViethoa.FpkgBuilder.Core.Localization;
@@ -6,6 +7,7 @@ using PsViethoa.FpkgBuilder.Core.Localization;
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
 /// <summary>Kết quả kiểm tra bản mới trên GitHub Releases.</summary>
+/// <param name="AssetSha256">SHA-256 (64 ký tự hex thường) mà GitHub công bố cho tệp tải; null = không có hoặc sai dạng — khi đó không bao giờ tự cài.</param>
 public sealed record UpdateInfo(
     string LatestVersion,
     string TagName,
@@ -14,11 +16,12 @@ public sealed record UpdateInfo(
     string? AssetUrl,
     long AssetSize,
     DateTimeOffset? PublishedAt,
-    bool IsNewer);
+    bool IsNewer,
+    string? AssetSha256 = null);
 
 /// <summary>
-/// Kiểm tra bản mới qua GitHub API (releases/latest). Không tự tải hay cài — chỉ báo phiên bản mới và đường dẫn tải
-/// cho đúng nền tảng (macOS Apple Silicon / Intel, Windows x64).
+/// Kiểm tra bản mới qua GitHub API (releases/latest): chỉ báo phiên bản mới, đường dẫn tải và SHA-256 của tệp cho đúng nền tảng
+/// (macOS Apple Silicon / Intel, Windows x64, Linux x64 / arm64). Việc tải và cài do <see cref="AppUpdater"/> làm.
 /// </summary>
 public static class UpdateChecker
 {
@@ -53,6 +56,17 @@ public static class UpdateChecker
     }
 
     /// <summary>
+    /// Tên riêng của gói mà bản macOS tự tải khi cập nhật, từ 4.0.0. Các bản tới 3.4.0 chỉ mở liên kết tải trong trình duyệt và chọn tệp có "macOS-AppleSilicon" với đuôi .zip: gói .zip mang tên này thì chúng
+    /// không thấy, và đưa cho người dùng bộ cài .dmg. Bản phát hành đặt tên theo lối cũ vẫn cập nhật được.
+    /// </summary>
+    private static string? MacUpdateName(string platformAssetHint) => platformAssetHint switch
+    {
+        "macOS-AppleSilicon" => "Update-Mac-AppleSilicon",
+        "macOS-Intel" => "Update-Mac-Intel",
+        _ => null,
+    };
+
+    /// <summary>
     /// Đoạn tên tệp ưu tiên trong số các tệp khớp nền tảng: bản cài bằng Setup.exe (có Uninstall.exe cạnh ứng dụng) thì lấy
     /// "-Setup.exe" để cập nhật cũng qua bộ cài; bản portable/macOS lấy ".zip".
     /// </summary>
@@ -82,14 +96,15 @@ public static class UpdateChecker
         }
     }
 
-    public static async Task<UpdateInfo> CheckAsync(string currentVersion, string platformAssetHint, CancellationToken cancellationToken, string? preferredToken = null)
+    /// <param name="apiUrl">Địa chỉ JSON khác <see cref="LatestApi"/> (kiểm thử với máy chủ trên máy này); null = GitHub.</param>
+    public static async Task<UpdateInfo> CheckAsync(string currentVersion, string platformAssetHint, CancellationToken cancellationToken, string? preferredToken = null, string? apiUrl = null)
     {
         string json;
         try
         {
-            json = await Http.GetStringAsync(LatestApi, cancellationToken).ConfigureAwait(false);
+            json = await Http.GetStringAsync(apiUrl ?? LatestApi, cancellationToken).ConfigureAwait(false);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or SocketException)
         {
             throw new InvalidOperationException(Loc.F("Update.Network", ex.Message), ex);
         }
@@ -119,23 +134,36 @@ public static class UpdateChecker
         var latest = tag.Trim().TrimStart('v', 'V');
         var url = root.TryGetProperty("html_url", out var htmlUrl) && htmlUrl.ValueKind == JsonValueKind.String ? htmlUrl.GetString()! : ReleasesPage;
         DateTimeOffset? published = root.TryGetProperty("published_at", out var publishedAt) && publishedAt.ValueKind == JsonValueKind.String &&
-                                    DateTimeOffset.TryParse(publishedAt.GetString(), out var stamp)
+                                    publishedAt.TryGetDateTimeOffset(out var stamp)
             ? stamp
             : null;
 
-        string? assetName = null, assetUrl = null;
+        string? assetName = null, assetUrl = null, assetSha256 = null;
         long assetSize = 0;
         if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
+            static string NameOf(JsonElement asset) => asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty;
+            if (MacUpdateName(platformAssetHint) is { } own &&
+                assets.EnumerateArray().Any(asset => NameOf(asset).Contains(own, StringComparison.OrdinalIgnoreCase) && NameOf(asset).EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+            {
+                platformAssetHint = own;
+            }
+
             foreach (var asset in assets.EnumerateArray())
             {
-                var name = asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty;
+                var name = NameOf(asset);
                 if (platformAssetHint.Length == 0 || !name.Contains(platformAssetHint, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                var preferred = !string.IsNullOrEmpty(preferredToken) && name.Contains(preferredToken, StringComparison.OrdinalIgnoreCase);
+                // Không chọn tệp kiểm tra như .zip.sha256 chỉ vì tên chứa đuôi gói.
+                var preferred = preferredToken switch
+                {
+                    ".zip" or ".tar.gz" => name.EndsWith(preferredToken, StringComparison.OrdinalIgnoreCase),
+                    "Setup" => name.EndsWith("Setup.exe", StringComparison.OrdinalIgnoreCase),
+                    _ => !string.IsNullOrEmpty(preferredToken) && name.Contains(preferredToken, StringComparison.OrdinalIgnoreCase),
+                };
                 if (assetName != null && !preferred)
                 {
                     continue;
@@ -144,6 +172,7 @@ public static class UpdateChecker
                 assetName = name;
                 assetUrl = asset.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                 assetSize = asset.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number && sz.TryGetInt64(out var value) ? value : 0;
+                assetSha256 = asset.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? ParseSha256(dg.GetString()) : null;
                 if (preferred || string.IsNullOrEmpty(preferredToken))
                 {
                     break;
@@ -151,7 +180,23 @@ public static class UpdateChecker
             }
         }
 
-        return new UpdateInfo(latest, tag, url, assetName, assetUrl, assetSize, published, IsNewer(tag, currentVersion));
+        return new UpdateInfo(latest, tag, url, assetName, assetUrl, assetSize, published, IsNewer(tag, currentVersion), assetSha256);
+    }
+
+    /// <summary>
+    /// Trường "digest" của GitHub ("sha256:" + 64 ký tự hex) → 64 ký tự hex thường. Thuật toán khác, thiếu ký tự hay có ký tự lạ → null:
+    /// tệp đó coi như không có gì để đối chiếu.
+    /// </summary>
+    public static string? ParseSha256(string? digest)
+    {
+        const string prefix = "sha256:";
+        if (digest == null || !digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var hex = digest[prefix.Length..];
+        return hex.Length == 64 && hex.All(char.IsAsciiHexDigit) ? hex.ToLowerInvariant() : null;
     }
 
     /// <summary>"v2.1.4" / "2.1.4+abc" → "2.1.4".</summary>
@@ -194,6 +239,11 @@ public static class UpdateChecker
         return currentSuffix.Length > 0 && CompareNatural(latestSuffix, currentSuffix) > 0;
     }
 
+    /// <summary>Hai chuỗi chỉ cùng một phiên bản ("v3.5" = "3.5.0", "3.5.0+abc" = "3.5.0"; "3.5.0-test1" khác "3.5.0"). Không đọc được thì false.</summary>
+    public static bool IsSameVersion(string a, string b) =>
+        Version.TryParse(NormalizeVersion(a), out var left) && Version.TryParse(NormalizeVersion(b), out var right) &&
+        Pad(left).Equals(Pad(right)) && string.Equals(PrereleaseSuffix(a), PrereleaseSuffix(b), StringComparison.Ordinal);
+
     /// <summary>Phần sau dấu '-' của "v2.2.0-test3" ("test3"); rỗng với bản chính thức. Metadata sau '+' bị bỏ.</summary>
     private static string PrereleaseSuffix(string text)
     {
@@ -214,13 +264,15 @@ public static class UpdateChecker
         var j = 0;
         while (i < left.Length && j < right.Length)
         {
-            if (char.IsDigit(left[i]) && char.IsDigit(right[j]))
+            if (char.IsAsciiDigit(left[i]) && char.IsAsciiDigit(right[j]))
             {
                 var startI = i;
                 var startJ = j;
-                while (i < left.Length && char.IsDigit(left[i])) i++;
-                while (j < right.Length && char.IsDigit(right[j])) j++;
-                var numberComparison = long.Parse(left[startI..i]).CompareTo(long.Parse(right[startJ..j]));
+                while (i < left.Length && char.IsAsciiDigit(left[i])) i++;
+                while (j < right.Length && char.IsAsciiDigit(right[j])) j++;
+                var a = left.AsSpan(startI, i - startI).TrimStart('0');
+                var b = right.AsSpan(startJ, j - startJ).TrimStart('0');
+                var numberComparison = a.Length == b.Length ? a.SequenceCompareTo(b) : a.Length.CompareTo(b.Length);
                 if (numberComparison != 0)
                 {
                     return numberComparison;

@@ -8,17 +8,27 @@ using Xunit;
 namespace PsViethoa.FpkgBuilder.Tests;
 
 /// <summary>
-/// Các phép thử "chạy êm trên mọi nền tảng": chạy được trên macOS, Windows và Linux mà không cần SDK/Wine — chuỗi dịch đủ và khớp
+/// Các phép thử "chạy êm trên mọi nền tảng": chạy được trên macOS, Windows và Linux mà không cần cài gì thêm — chuỗi dịch đủ và khớp
 /// tham số, bộ công cụ kèm theo đủ tệp, các dịch vụ phụ thuộc hệ điều hành không ném lỗi ở nơi chúng không áp dụng.
 /// </summary>
 public sealed class CrossPlatformTests
 {
     private static Dictionary<string, string> LoadLanguage(string code)
     {
-        var assembly = typeof(Loc).Assembly;
-        using var stream = assembly.GetManifestResourceStream("PsViethoa.FpkgBuilder.Core.Localization." + code + ".json")
-                           ?? throw new InvalidOperationException("missing localization resource " + code);
-        return JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
+        // Mọi bảng của ngôn ngữ (vi.json, vi-ps5.json…); Add ném lỗi khi hai bảng dùng chung một khoá.
+        var resources = Loc.TableResources(code);
+        Assert.NotEmpty(resources);
+        var all = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var resource in resources)
+        {
+            using var stream = typeof(Loc).Assembly.GetManifestResourceStream(resource)!;
+            foreach (var (key, value) in JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!)
+            {
+                all.Add(key, value);
+            }
+        }
+
+        return all;
     }
 
     [Fact]
@@ -57,7 +67,7 @@ public sealed class CrossPlatformTests
         Assert.Empty(mismatched);
     }
 
-    /// <summary>Chuỗi có tham số phải định dạng được (không thừa/thiếu ngoặc nhọn) ở cả hai ngôn ngữ.</summary>
+    /// <summary>Chuỗi có tham số phải định dạng được (không thừa/thiếu ngoặc nhọn).</summary>
     [Theory]
     [InlineData("vi")]
     [InlineData("en")]
@@ -88,6 +98,39 @@ public sealed class CrossPlatformTests
 
         Assert.Empty(broken);
     }
+
+    public static TheoryData<string> Translations => new(Loc.Languages.Where(l => !l.IsMain).Select(l => l.Code));
+
+    /// <summary>Sáu bản dịch từ tiếng Anh: đúng bộ khoá, đúng tham số, định dạng được, không chuỗi trống. Khoá thiếu thì app hiện tiếng Anh, nhưng bản phát hành không được thiếu.</summary>
+    [Theory]
+    [MemberData(nameof(Translations))]
+    public void Localization_TranslationMatchesTheEnglishTexts(string code)
+    {
+        if (Loc.TableResources(code).Count == 0)
+        {
+            return;
+        }
+
+        var en = LoadLanguage("en");
+        var translated = LoadLanguage(code);
+        Assert.Empty(translated.Keys.Except(en.Keys).Order());
+        Assert.Empty(en.Keys.Except(translated.Keys).Order());
+        var placeholder = new Regex(@"\{(\d+)(?:[:,][^}]*)?\}");
+        string[] Arguments(string text) => placeholder.Matches(text).Select(m => m.Value).Distinct().Order(StringComparer.Ordinal).ToArray();
+        Assert.Empty(translated.Where(t => string.IsNullOrWhiteSpace(t.Value) || !Arguments(t.Value).SequenceEqual(Arguments(en[t.Key]))).Select(t => t.Key));
+        Localization_EveryStringIsAValidFormatString(code);
+    }
+
+    [Theory]
+    [InlineData("vi-VN", "vi")]
+    [InlineData("VI", "vi")]
+    [InlineData("de_AT.UTF-8", "de")]
+    [InlineData("ko", "ko")]
+    [InlineData("ru-RU", "ru")]
+    [InlineData("pt-BR", "en")]
+    [InlineData("", "en")]
+    [InlineData(null, "en")]
+    public void Localization_AnyLanguageCodeFindsItsTable(string? code, string expected) => Assert.Equal(expected, Loc.Normalize(code));
 
     /// <summary>Bộ công cụ kèm trong repo (libs/sony-sdk) phải đủ tệp sau mỗi lần cập nhật — thiếu một tệp là cả chế độ SDK hỏng trên mọi máy.</summary>
     [Fact]
@@ -126,24 +169,30 @@ public sealed class CrossPlatformTests
 
         var rows = ComponentProbe.Run(null);
         Assert.NotEmpty(rows);
-        Assert.Contains(rows, row => row.Id == "sony-sdk");
+        Assert.Equal(OperatingSystem.IsWindows(), rows.Any(row => row.Id == "sony-sdk"));
+        Assert.Contains(rows, row => row.Id == "ps4");
+        if (!OperatingSystem.IsWindows())
+        {
+            // Mọi engine nằm sẵn trong ứng dụng: không có gì để cài, và không chỗ nào còn nhắc tới chương trình của Windows.
+            Assert.Equal(ComponentState.Ok, rows.Single(row => row.Id == "ps5").State);
+            Assert.Equal(ComponentState.Ok, rows.Single(row => row.Id == "ps4").State);
+            Assert.False(SonySdkToolchain.IsSupported);
+            Assert.Null(SonySdkToolchain.Resolve(out var problem));
+            Assert.False(string.IsNullOrWhiteSpace(problem));
+        }
+
         Assert.All(rows, row => Assert.False(string.IsNullOrWhiteSpace(row.Detail), row.Id));
 
-        _ = SonySdkToolchain.RosettaInstalled;
-        _ = SonySdkToolchain.RosettaMissing;
         _ = SonySdkToolchain.VcRuntimeInstalled;
-        Assert.False(string.IsNullOrEmpty(SonySdkToolchain.WinePrefixPath()));
         Assert.False(string.IsNullOrEmpty(UpdateChecker.PreferredAssetToken()));
         if (OperatingSystem.IsWindows())
         {
-            Assert.Null(SonySdkToolchain.FindWine());
             Assert.Equal("Windows-x64", UpdateChecker.PlatformAssetHint());
         }
         else if (OperatingSystem.IsLinux())
         {
             Assert.StartsWith("Linux-", UpdateChecker.PlatformAssetHint());
             Assert.Equal(".tar.gz", UpdateChecker.PreferredAssetToken());
-            Assert.False(SonySdkToolchain.RosettaMissing);
         }
         else if (OperatingSystem.IsMacOS())
         {
@@ -161,19 +210,6 @@ public sealed class CrossPlatformTests
         Assert.True(SonySdkPathAliases.IsAsciiSafe(@"C:\Games\PPSA01234-app"));
         Assert.False(SonySdkPathAliases.IsAsciiSafe("/Volumes/SSD/Ghost of Yōtei"));
         Assert.False(SonySdkPathAliases.IsAsciiSafe("D:\\Việt hoá\\game"));
-    }
-
-    [Theory]
-    [InlineData("/Users/a/b c/game.gp5", "Z:\\Users\\a\\b c\\game.gp5")]
-    [InlineData("/tmp/x", "Z:\\tmp\\x")]
-    public void WinePaths_MapUnixPathsToTheZDrive(string unix, string expected)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        Assert.Equal(expected, SonySdkToolchain.ToWinePath(unix));
     }
 
     /// <summary>Tên gói và tên tệp đi kèm không chứa ký tự mà Windows cấm — cùng một tên dùng được trên cả ba hệ điều hành.</summary>
@@ -217,28 +253,6 @@ public sealed class CrossPlatformTests
     }
 
     /// <summary>
-    /// Ảnh Giáng sinh đang hiển thị (ImageBrush nền khung log / danh sách, lớp vẽ) không được Dispose ngay: luồng render của Avalonia
-    /// còn vẽ frame trước với ảnh đó và ném ObjectDisposedException — tiến trình sập (macOS #20, #27). Phải đi qua DeferredDisposal.
-    /// </summary>
-    [Fact]
-    public void XmasBitmaps_AreDisposedOnlyAfterTheRenderThreadMovedOn()
-    {
-        var src = FindSourceRoot();
-        if (src == null)
-        {
-            return;
-        }
-
-        var direct = new System.Text.RegularExpressions.Regex(@"\b(old|_bitmap|bitmap)\??\.Dispose\(\)");
-        var offenders = Directory.EnumerateFiles(Path.Combine(src, "PsViethoa.FpkgBuilder.App", "Xmas"), "*.cs")
-            .SelectMany(path => File.ReadLines(path).Select((line, index) => (path, line, index)))
-            .Where(x => direct.IsMatch(x.line))
-            .Select(x => $"{Path.GetFileName(x.path)}:{x.index + 1}: {x.line.Trim()}")
-            .ToList();
-        Assert.Empty(offenders);
-    }
-
-    /// <summary>
     /// #20 / #27: trên macOS, sau MacCryptoGuard.Install() mọi dlopen("libcrypto.dylib") phải về thư viện chặn (không phải bản hệ thống
     /// gọi abort()), và SHA3-256 của engine vẫn đúng (vector chuẩn FIPS 202 cho "abc"). Nơi khác: không làm gì, không ném lỗi.
     /// </summary>
@@ -258,86 +272,6 @@ public sealed class CrossPlatformTests
 
         var digest = LibProsperoPkg.Util.ProsperoSha3.HashData("abc"u8);
         Assert.Equal("3A985DA74FE225B2045C172D6BD390BD855F086E3E9D525B46BFE24511431532", Convert.ToHexString(digest));
-    }
-
-    /// <summary>
-    /// Prefix Wine tạo bằng bản kèm theo cũ được xoá để dựng lại, nhưng các liên kết bên trong (z: → "/", Pictures → ~/Pictures, ổ ngoài) chỉ
-    /// bị gỡ: dữ liệu thật của người dùng còn nguyên. Wine không phải bản kèm theo thì prefix không bao giờ bị coi là cũ.
-    /// </summary>
-    [Fact]
-    public void WinePrefix_IsRebuiltOnceAndNeverFollowsLinks()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return; // Windows không dùng Wine.
-        }
-
-        var root = Path.Combine(Path.GetTempPath(), "psviethoa-prefix-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var wine = Path.Combine(root, "wine", "bin", "wine");
-            var prefix = Path.Combine(root, "prefix");
-            var pictures = Path.Combine(root, "real", "Ảnh của tôi");
-            Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
-            Directory.CreateDirectory(Path.Combine(prefix, "dosdevices"));
-            Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "users", "me"));
-            Directory.CreateDirectory(pictures);
-            File.WriteAllText(wine, string.Empty);
-            File.WriteAllText(Path.Combine(pictures, "photo.jpg"), "photo");
-            File.WriteAllText(Path.Combine(prefix, "system.reg"), "REG");
-            Directory.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "z:"), Path.Combine(root, "real"));
-            Directory.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "c:"), "../drive_c");
-            Directory.CreateSymbolicLink(Path.Combine(prefix, "drive_c", "users", "me", "Pictures"), pictures);
-            File.CreateSymbolicLink(Path.Combine(prefix, "dosdevices", "e::"), Path.Combine(root, "missing-device"));
-
-            // Wine của hệ thống (không có tệp mã): dùng tiếp, không coi là cũ.
-            Assert.True(WinePrefixRevision.IsReady(prefix, wine));
-            Assert.False(WinePrefixRevision.IsStale(prefix, wine));
-
-            // Bản kèm theo mới: prefix chưa ghi mã là cũ → xoá sạch prefix, dữ liệu thật còn nguyên.
-            File.WriteAllText(Path.Combine(root, "wine", WinePrefixRevision.StampName), "rev-2\n");
-            Assert.True(WinePrefixRevision.IsStale(prefix, wine));
-            Assert.True(WinePrefixRevision.Reset(prefix));
-            Assert.False(Directory.Exists(prefix));
-            Assert.Equal("photo", File.ReadAllText(Path.Combine(pictures, "photo.jpg")));
-
-            // Tạo lại và ghi mã: lần sau dùng ngay.
-            Directory.CreateDirectory(prefix);
-            File.WriteAllText(Path.Combine(prefix, "system.reg"), "REG");
-            WinePrefixRevision.Mark(prefix, wine);
-            Assert.True(WinePrefixRevision.IsReady(prefix, wine));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    /// <summary>Danh sách tệp Wine giữ lại cho macOS không được mất các tệp mà thiếu là tạo gói hỏng (đo khi cắt gọn ở 3.4.0).</summary>
-    [Fact]
-    public void WineKeepList_HasTheModulesTheToolsCannotRunWithout()
-    {
-        var src = FindSourceRoot();
-        if (src == null)
-        {
-            return;
-        }
-
-        var keep = File.ReadAllLines(Path.Combine(Path.GetDirectoryName(src)!, "scripts", "wine-keep.txt"))
-            .Where(line => line.Length > 0 && line[0] != '#')
-            .ToList();
-        Assert.Equal(keep.Count, keep.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        foreach (var architecture in new[] { "x86_64", "i386" })
-        {
-            foreach (var module in new[] { "ntdll.dll", "kernel32.dll", "kernelbase.dll", "ucrtbase.dll", "apisetschema.dll", "atl100.dll", "rsaenh.dll", "ws2_32.dll" })
-            {
-                Assert.Contains($"{architecture} {module}", keep, StringComparer.OrdinalIgnoreCase);
-            }
-        }
-
-        // orbis-pub-cmd (PS4) là chương trình 32-bit: cần lớp WoW64.
-        Assert.Contains("x86_64 wow64.dll", keep, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("x86_64 wow64cpu.dll", keep, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.FilesView"
+             x:DataType="vm:FilesViewModel">
+    <Panel>
+        <DockPanel Classes="page" Margin="40,98,40,0" IsVisible="{Binding ShowManager}">
+            <c:PageHeader DockPanel.Dock="Top" Margin="0,0,0,18">
+                <Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="14" IsVisible="{Binding UseHelper}">
+                        <ios:Card Name="SearchCard" Classes="field" Width="226" IsVisible="{Binding IsReady}">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <PathIcon Data="{StaticResource IconSearch}" />
+                                <TextBox Grid.Column="1" Name="SearchBox" Text="{Binding Query, Mode=TwoWay}" Watermark="{Binding SearchHint}" AutomationProperties.Name="{l:T Files.SearchHint}" />
+                                <ToggleButton Grid.Column="2" Classes="icon" Width="28" Height="28" Margin="4,0,-8,0" IsChecked="{Binding SearchHere, Mode=TwoWay}" ToolTip.Tip="{l:T Files.SearchHere}" AutomationProperties.Name="{l:T Files.SearchHere}"><PathIcon Classes="sm" Data="{StaticResource IconFolder}" /></ToggleButton>
+                            </Grid>
+                        </ios:Card>
+                        <Button IsVisible="{Binding IsReady}">
+                            <StackPanel Classes="btn"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{l:T Common.Add}" /><PathIcon Data="{StaticResource IconChevronDown}" /></StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{l:T Files.UploadFiles}" Command="{Binding UploadFilesCommand}" />
+                                    <MenuItem Header="{l:T Files.UploadFolder}" Command="{Binding UploadFolderCommand}" />
+                                    <MenuItem Header="{l:T Files.FromLink}" Command="{Binding AddFromLinkCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Classes="round tool44" Command="{Binding NewFolderCommand}" IsVisible="{Binding IsReady}" ToolTip.Tip="{l:T Files.NewFolder}" AutomationProperties.Name="{l:T Files.NewFolder}"><PathIcon Data="{StaticResource IconFolderPlus}" /></Button>
+                        <Button Classes="round tool44" Command="{Binding RefreshAllCommand}" IsVisible="{Binding IsReady}" ToolTip.Tip="{l:T Files.Refresh}" AutomationProperties.Name="{l:T Files.Refresh}"><PathIcon Data="{StaticResource IconUpdate}" /></Button>
+                        <ToggleButton Classes="round tool44" IsChecked="{Binding IsDual, Mode=TwoWay}" IsVisible="{Binding IsReady}" ToolTip.Tip="{l:T Files.TwoPanes}" AutomationProperties.Name="{l:T Files.TwoPanes}"><PathIcon Data="{StaticResource IconColumns}" /></ToggleButton>
+                        <Button Classes="round tool44" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}">
+                            <PathIcon Data="{StaticResource IconMore}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{l:T Files.WhatTakesSpace}" Command="{Binding OpenStorageCommand}" />
+                                    <MenuItem Header="{l:T Files.MeasureAll}" Command="{Binding MeasureCommand}" IsVisible="{Binding IsConsoleActive}" />
+                                    <MenuItem Header="{l:T Files.RenameMany}" Command="{Binding RenameManyCommand}" IsVisible="{Binding IsConsoleActive}" />
+                                    <MenuItem Header="{l:T Files.ShowHidden}" ToggleType="CheckBox" IsChecked="{Binding ShowHidden, Mode=TwoWay}" />
+                                    <Separator />
+                                    <MenuItem Header="{l:T Files.RightSide}" IsVisible="{Binding IsDual}">
+                                        <MenuItem Header="{l:T Files.ThisComputer}" ToggleType="Radio" GroupName="right" IsChecked="{Binding !RightIsConsole}" Click="RightComputer_Click" />
+                                        <MenuItem Header="PS5" ToggleType="Radio" GroupName="right" IsChecked="{Binding RightIsConsole, Mode=TwoWay}" />
+                                    </MenuItem>
+                                    <MenuItem Header="{l:T Files.Other}" Command="{Binding SwitchToOtherCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                    <Button Content="{l:T Files.BackToHelper}" Command="{Binding SwitchBackCommand}" IsVisible="{Binding UseOther}" />
+                </Panel>
+            </c:PageHeader>
+
+            <c:ConsoleGate>
+                <Panel>
+                    <DockPanel IsVisible="{Binding UseHelper}">
+                        <!-- Các ổ với chỗ trống, chỗ đã ghim, và ô gõ đường dẫn -->
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,14">
+                            <ItemsControl ItemsSource="{Binding DriveChips}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="files:DriveChip">
+                                        <ios:Card Classes="round">
+                                            <Button Classes="drive" Classes.on="{Binding IsCurrent}" Command="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).OpenPlaceCommand}" CommandParameter="{Binding Place.Path}" ToolTip.Tip="{Binding Place.Path}">
+                                                <StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" /><TextBlock Text="{Binding Place.Name}" /><TextBlock Classes="free" Text="{Binding Place.Detail}" /></StackPanel>
+                                            </Button>
+                                        </ios:Card>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Name="PinsButton" Classes="drive plain" ><StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconStar}" /><TextBlock Text="{l:T Files.Pins}" /></StackPanel></Button>
+                            <Button Classes="drive plain" Content="{l:T Files.OtherPath}" Command="{Binding TypePathCommand}" />
+                        </StackPanel>
+                        <c:InfoBar DockPanel.Dock="Top" ActionText="{Binding ProblemText}" ActionCommand="{Binding ShowProblemsCommand}" Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,14" />
+                        <Grid Name="Panes" Margin="0,0,0,100">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="0" /></Grid.ColumnDefinitions>
+                            <views:FilePaneView x:Name="LeftPane" DataContext="{Binding Left}" Place="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).LeftPlace}" />
+                            <views:FilePaneView x:Name="RightPane" Grid.Column="1" Margin="22,0,0,0" DataContext="{Binding Right}" Place="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).RightPlace}"
+                                                IsVisible="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).IsDual}" />
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- Máy chủ FTP khác: nhập địa chỉ bằng tay -->
+                    <Panel IsVisible="{Binding UseOther}"><views:FtpHostView DataContext="{Binding Ftp}" /></Panel>
+                </Panel>
+            </c:ConsoleGate>
+        </DockPanel>
+
+        <!-- Thanh kính của những gì đang chọn; trượt lên khi có thứ đầu tiên được chọn. Đồ đã cắt / chép nằm lại đây tới khi dán. -->
+        <Panel IsVisible="{Binding ShowManager}">
+        <ios:GlassPanel Name="SelectionBar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Padding="6" IsVisible="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasClip}">
+                    <TextBlock Text="{Binding ClipText}" FontWeight="Medium" VerticalAlignment="Center" Margin="16,0,6,0" />
+                    <Button Classes="bar primary" Command="{Binding PasteCommand}" IsEnabled="{Binding CanPaste}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="{l:T Files.PasteHere}" /></StackPanel></Button>
+                    <Button Classes="bar plain square" Command="{Binding DropClipCommand}" ToolTip.Tip="{l:T Common.Cancel}" AutomationProperties.Name="{l:T Common.Cancel}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasSelection}">
+                    <TextBlock Text="{Binding SelectionText}" FontWeight="Medium" FontFeatures="tnum" VerticalAlignment="Center" Margin="16,0,10,0" />
+                    <Button Classes="bar primary" Command="{Binding SendAcrossCommand}" IsVisible="{Binding CanSendAcross}"><StackPanel Classes="btn"><PathIcon Classes="turn" Data="{StaticResource IconArrowRight}" /><TextBlock Text="{Binding AcrossText}" /></StackPanel></Button>
+                    <Button Classes="bar primary" Command="{Binding DownloadCommand}" IsVisible="{Binding DownloadIsMain}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconDownload}" /><TextBlock Text="{l:T Files.Download}" /></StackPanel></Button>
+                    <Button Classes="bar plain second" ToolTip.Tip="{l:T Files.Install}" Command="{Binding InstallItemCommand}" IsVisible="{Binding CanInstall}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{l:T Files.Install}" /></StackPanel></Button>
+                    <Button Classes="bar plain second" ToolTip.Tip="{l:T Files.Copy}" Command="{Binding CopyCommand}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="{l:T Files.Copy}" /></StackPanel></Button>
+                    <Button Classes="bar plain second" ToolTip.Tip="{l:T Files.MoveTo}" Command="{Binding MoveToCommand}" IsVisible="{Binding IsConsoleActive}"><StackPanel Classes="btn"><PathIcon Classes="turn" Data="{StaticResource IconArrowRight}" /><TextBlock Text="{l:T Files.MoveTo}" /></StackPanel></Button>
+                    <Button Classes="bar plain second" ToolTip.Tip="{l:T Files.Rename}" Command="{Binding RenameCommand}" IsVisible="{Binding HasOne}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconPencil}" /><TextBlock Text="{l:T Files.Rename}" /></StackPanel></Button>
+                    <Button Classes="bar plain second" ToolTip.Tip="{l:T Files.Permissions.Short}" Command="{Binding PermissionsCommand}" IsVisible="{Binding IsConsoleActive}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconInfo}" /><TextBlock Text="{l:T Files.Permissions.Short}" /></StackPanel></Button>
+                    <Button Classes="bar plain red" Command="{Binding DeleteCommand}" IsVisible="{Binding IsConsoleActive}"><StackPanel Classes="btn"><PathIcon Data="{StaticResource IconTrash}" /><TextBlock Text="{l:T Common.Delete}" /></StackPanel></Button>
+                    <Button Classes="bar plain square" Name="MoreButton" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}"><PathIcon Data="{StaticResource IconMore}" /></Button>
+                    <Button Classes="bar plain square" Click="Unselect_Click" ToolTip.Tip="{l:T Files.Unselect}" AutomationProperties.Name="{l:T Files.Unselect}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                </StackPanel>
+            </StackPanel>
+        </ios:GlassPanel>
+        </Panel>
+
+        <!-- Tệp trong một gói .pkg nằm trên máy -->
+        <Panel IsVisible="{Binding ShowPackage}" c:PageFrame.BackCommand="{Binding LeavePackageCommand}"><views:PackageFilesView DataContext="{Binding Package}" /></Panel>
+    </Panel>
+</UserControl>

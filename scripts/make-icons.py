@@ -2,16 +2,13 @@
 """Tạo bộ icon ứng dụng từ logo PSVH (logo của psviethoa.com: biểu tượng PlayStation + chữ VH + cờ Việt Nam) bằng Pillow.
 
 Cách dùng:  python3 scripts/make-icons.py [đường/dẫn/logo-light.png]
-Nguồn:      docs/logo-light.png (chữ VH đen, nền trong suốt, 1024×569) — bản docs/logo-dark.png (chữ VH trắng) dùng trên nền tối
-            trong app (Assets/logo-dark.png, thanh bên).
-Kết quả:    src/PsViethoa.FpkgBuilder.App/Assets/icon-*.png, app.ico (Windows), AppIcon.iconset/ và AppIcon.icns (macOS, qua iconutil),
-            Assets/logo-dark.png.
+Nguồn:      docs/logo-light.png (chữ VH đen, nền trong suốt, 1024×569).
+Kết quả:    src/PsViethoa.FpkgBuilder.App/Assets/icon-*.png, app.ico (Windows), AppIcon.iconset/ và AppIcon.icns (macOS, qua iconutil).
 
 Logo nằm ngang nên icon là một ô vuông bo góc kiểu macOS nền trắng, logo đặt giữa, rộng 84 % ô.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +26,7 @@ SIZE = 1024
 LOGO_WIDTH = 0.84           # logo rộng 84 % ô icon
 CORNER = 0.2237             # bán kính bo góc kiểu macOS (≈ 229 px ở 1024)
 TILE = (255, 255, 255)
-SIZES = [16, 32, 48, 64, 128, 256, 512, 1024]
+SIZES = (128, 256, SIZE)  # góc trái cửa sổ; Linux và ảnh bìa; bản gốc
 
 
 def rounded_mask(size: int, radius: int) -> Image.Image:
@@ -77,11 +74,6 @@ def main() -> None:
         print("AppIcon.icns ok")
     else:
         print("Chạy trên macOS để tạo AppIcon.icns: iconutil -c icns AppIcon.iconset")
-
-    # Logo chữ trắng cho thanh bên tối.
-    dark = logo_path.with_name("logo-dark.png")
-    if dark.exists():
-        shutil.copyfile(dark, ASSETS / "logo-dark.png")
 
     print(f"Icon từ {logo_path.name} → {ASSETS}")
 

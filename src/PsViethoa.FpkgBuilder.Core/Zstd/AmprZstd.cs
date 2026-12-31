@@ -552,7 +552,7 @@ public static partial class AmprZstd
     public static bool LooksLikeGame(string dir)
         => Directory.Exists(dir) && (File.Exists(Path.Combine(dir, "eboot.bin")) || File.Exists(Path.Combine(dir, "sce_sys", "param.json")) || File.Exists(Path.Combine(dir, IndexName)));
 
-    private static List<(string Rel, string Full, long Size)> Walk(string root, List<string>? emptyDirs = null)
+    private static List<(string Rel, string Full, long Size)> Walk(string root, List<string>? emptyDirs = null, CancellationToken ct = default)
     {
         var list = new List<(string, string, long)>();
         var stack = new Stack<DirectoryInfo>();
@@ -560,6 +560,7 @@ public static partial class AmprZstd
         int baseLen = Path.GetFullPath(root).TrimEnd('\\', '/').Length + 1;
         while (stack.Count > 0)
         {
+            ct.ThrowIfCancellationRequested();
             var d = stack.Pop();
             bool any = false;
             foreach (var e in d.EnumerateFileSystemInfos())
@@ -575,11 +576,11 @@ public static partial class AmprZstd
         return list;
     }
 
-    public static Info Read(string folder)
+    public static Info Read(string folder, CancellationToken ct = default)
     {
         folder = Path.GetFullPath(folder).TrimEnd('\\', '/');
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
-        var files = Walk(folder);
+        var files = Walk(folder, ct: ct);
         var loose = files.Select(f => new Entry(f.Rel, f.Size, EntryKind.Loose)).ToList();
         Index? idx = null; string problem = "";
         var ip = Path.Combine(folder, IndexName);
@@ -674,15 +675,17 @@ public static partial class AmprZstd
 
     /// <summary>Ghi lại ampr_emu.index của game đã đóng ZSTD theo file hiện có (giữ mtime cũ). Bản cũ chép ra cạnh game:
     /// <c>&lt;game&gt;_ampr_emu.index.&lt;thời gian&gt;.bak</c>. Trả đường dẫn bản sao lưu ("" nếu không có bản cũ).</summary>
-    public static string RepairEmuIndex(string game, Action<string>? log = null)
+    /// <param name="ct">Dừng được trong lúc đọc game. Từ lúc chép bản cũ ra trở đi thì chạy tới hết: chỉ còn ghi một tệp nhỏ rồi đọc lại để kiểm.</param>
+    public static string RepairEmuIndex(string game, Action<string>? log = null, CancellationToken ct = default)
     {
         game = Path.GetFullPath(game).TrimEnd('\\', '/');
-        var info = Read(game);
+        var info = Read(game, ct);
         if (info.Index == null) throw new InvalidDataException(Loc.T("Zstd.Core.056") + IndexName + ").");
         if (info.Problem.Length > 0) throw new InvalidDataException(info.Problem);
         var src = Path.Combine(game, EmuIndexName);
         long mtime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string bak = "";
+        ct.ThrowIfCancellationRequested();
         if (File.Exists(src))
         {
             if (ReadEmuIndex(src) is { Count: > 0 } old) mtime = old[0].Mtime;

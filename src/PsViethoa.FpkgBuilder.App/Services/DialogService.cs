@@ -1,10 +1,14 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using PsViethoa.FpkgBuilder.App.Views;
 using PsViethoa.FpkgBuilder.Core.Services;
 using PsViethoa.FpkgBuilder.Core.Localization;
 
 namespace PsViethoa.FpkgBuilder.App.Services;
+
+/// <summary>Một mục trong hộp hỏi nhiều mục: tên và lý do phải hỏi.</summary>
+public sealed record DialogRow(string Title, string Detail);
 
 /// <summary>Hộp thoại chọn tệp/thư mục, thông báo, clipboard và mở thư mục — đa nền tảng qua Avalonia.</summary>
 public sealed class DialogService
@@ -16,8 +20,16 @@ public sealed class DialogService
         _owner = owner;
     }
 
+    /// <summary>PSVIETHOA_PICK: đường dẫn (cách nhau bằng dấu chấm phẩy) thay cho hộp chọn tệp của hệ điều hành khi chạy bằng kịch bản.</summary>
+    private static readonly string[] Scripted = (Environment.GetEnvironmentVariable("PSVIETHOA_PICK") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries);
+
     public async Task<string?> PickFolderAsync(string title, string? initialDirectory)
     {
+        if (Scripted.Length > 0)
+        {
+            return Scripted[0];
+        }
+
         var provider = _owner.StorageProvider;
         if (!provider.CanPickFolder)
         {
@@ -38,6 +50,11 @@ public sealed class DialogService
     /// <summary>Chọn nhiều thư mục một lúc (hệ điều hành không hỗ trợ thì trả về rỗng).</summary>
     public async Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory)
     {
+        if (Scripted.Length > 0)
+        {
+            return Scripted;
+        }
+
         var provider = _owner.StorageProvider;
         if (!provider.CanPickFolder)
         {
@@ -56,6 +73,11 @@ public sealed class DialogService
     /// <summary>Chọn nhiều tệp một lúc.</summary>
     public async Task<IReadOnlyList<string>> PickFilesAsync(string title, string? initialDirectory, params FilePickerFileType[] fileTypes)
     {
+        if (Scripted.Length > 0)
+        {
+            return Scripted;
+        }
+
         var provider = _owner.StorageProvider;
         if (!provider.CanOpen)
         {
@@ -91,6 +113,11 @@ public sealed class DialogService
 
     public async Task<string?> PickFileAsync(string title, string? initialDirectory, params FilePickerFileType[] fileTypes)
     {
+        if (Scripted.Length > 0)
+        {
+            return Scripted[0];
+        }
+
         var provider = _owner.StorageProvider;
         if (!provider.CanOpen)
         {
@@ -111,6 +138,11 @@ public sealed class DialogService
 
     public async Task<string?> SaveFileAsync(string title, string suggestedName, string defaultExtension, params FilePickerFileType[] fileTypes)
     {
+        if (Scripted.Length > 0)
+        {
+            return Scripted[0];
+        }
+
         var provider = _owner.StorageProvider;
         if (!provider.CanSave)
         {
@@ -130,17 +162,36 @@ public sealed class DialogService
         return result?.TryGetLocalPath();
     }
 
+    /// <summary>Chữ trong bộ nhớ tạm, null khi không có chữ.</summary>
+    public async Task<string?> GetClipboardAsync()
+    {
+        try
+        {
+            return Owner.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task SetClipboardAsync(string text)
     {
         var clipboard = TopLevel.GetTopLevel(_owner)?.Clipboard;
         if (clipboard != null)
         {
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(Core.Localization.Loc.Plain(text));
         }
     }
 
     public async Task<bool> OpenFolderAsync(string path)
     {
+        if (Scripted.Length > 0)
+        {
+            // Chạy bằng kịch bản: không mở cửa sổ nào trên máy của người đang dùng.
+            return true;
+        }
+
         try
         {
             if (!System.IO.Directory.Exists(path))
@@ -214,6 +265,12 @@ public sealed class DialogService
     /// <summary>Mở một tệp bằng ứng dụng mặc định của hệ điều hành.</summary>
     public async Task<bool> OpenFileAsync(string path)
     {
+        if (Scripted.Length > 0)
+        {
+            // Chạy bằng kịch bản: không mở cửa sổ nào trên máy của người đang dùng.
+            return true;
+        }
+
         try
         {
             if (!File.Exists(path))
@@ -241,6 +298,12 @@ public sealed class DialogService
 
     public async Task<bool> OpenUriAsync(string uri)
     {
+        if (Scripted.Length > 0)
+        {
+            // Chạy bằng kịch bản: không mở cửa sổ nào trên máy của người đang dùng.
+            return true;
+        }
+
         try
         {
             var launcher = TopLevel.GetTopLevel(_owner)?.Launcher;
@@ -267,6 +330,35 @@ public sealed class DialogService
     public Task<bool> ConfirmAsync(string title, string message, string confirmLabel, string? cancelLabel = null, bool destructive = false) =>
         MessageDialog.ShowAsync(_owner, title, message, destructive ? MessageDialog.Kind.Danger : MessageDialog.Kind.Question, confirmLabel, cancelLabel);
 
+    /// <summary>
+    /// Hỏi trước khi làm một việc với nhiều mục: mỗi mục một hàng tên + lý do. <paramref name="acknowledge"/> khác null thì phải đánh dấu câu đó mới bấm được
+    /// nút làm (cho việc khó hoàn tác).
+    /// </summary>
+    public Task<bool> ConfirmListAsync(string title, string message, IReadOnlyList<DialogRow> rows, string confirmLabel, string cancelLabel, bool destructive = false, string? acknowledge = null) =>
+        MessageDialog.ShowAsync(_owner, title, message, destructive ? MessageDialog.Kind.Danger : MessageDialog.Kind.Question, confirmLabel, cancelLabel, rows, acknowledge);
+
+    /// <summary>Đang có hộp thoại mở trong cửa sổ chính.</summary>
+    public bool IsAsking => _owner is Views.MainWindow { DialogHost.IsOpen: true };
+
+    /// <summary>Xem một danh sách tên + lý do, chỉ có nút Đóng.</summary>
+    public Task ShowListAsync(string title, IReadOnlyList<DialogRow> rows) =>
+        MessageDialog.ShowAsync(_owner, title, string.Empty, MessageDialog.Kind.Info, Loc.T("Common.Close"), null, rows);
+
+    /// <summary>
+    /// Thư mục đích đang có tệp: tạo thư mục riêng <paramref name="newName"/> bên trong (nút chính, <see cref="OutputConflictChoice.KeepExisting"/>), ghi đè hay huỷ.
+    /// </summary>
+    public async Task<OutputConflictChoice> AskFolderConflictAsync(string folder, string newName)
+    {
+        var result = await MessageDialog.ShowChoiceAsync(_owner, Loc.T("Extract.OverwriteTitle"), Loc.F("Extract.OverwriteBody", folder, newName),
+            Loc.T("Extract.NewFolder"), Loc.T("Conflict.Overwrite"), Loc.T("Common.Cancel"));
+        return result switch
+        {
+            MessageDialog.ConfirmResult => OutputConflictChoice.KeepExisting,
+            MessageDialog.AltResult => OutputConflictChoice.Overwrite,
+            _ => OutputConflictChoice.Cancel,
+        };
+    }
+
     /// <summary>Hỏi cách xử lý khi thư mục xuất đã có gói cùng tên: ghi đè, giữ bản cũ (đổi tên nó) hoặc huỷ.</summary>
     public async Task<OutputConflictChoice> AskOutputConflictAsync(string title, string message, string overwriteLabel, string keepLabel, string cancelLabel)
     {
@@ -279,16 +371,33 @@ public sealed class DialogService
         };
     }
 
-    private static async Task<IStorageFolder?> TryGetFolderAsync(IStorageProvider provider, string? path)
+    /// <summary>
+    /// Nơi hộp chọn mở ra: thư mục đang ghi trong ô. Chưa có trên đĩa ("…/game-pkg" chỉ được tạo lúc đóng gói) thì thư mục cha gần nhất
+    /// có thật, để hộp mở ngay cạnh game chứ không phải ở chỗ dùng lần trước.
+    /// </summary>
+    private static string? NearestFolder(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !System.IO.Directory.Exists(path))
+        if (string.IsNullOrWhiteSpace(path) || !System.IO.Path.IsPathFullyQualified(path.Trim()))
         {
             return null;
         }
 
+        for (var at = path.Trim(); !string.IsNullOrEmpty(at) && at != "/"; at = System.IO.Path.GetDirectoryName(at))
+        {
+            if (System.IO.Directory.Exists(at))
+            {
+                return at;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<IStorageFolder?> TryGetFolderAsync(IStorageProvider provider, string? path)
+    {
         try
         {
-            return await provider.TryGetFolderFromPathAsync(path);
+            return NearestFolder(path) is { } folder ? await provider.TryGetFolderFromPathAsync(folder) : null;
         }
         catch (Exception)
         {

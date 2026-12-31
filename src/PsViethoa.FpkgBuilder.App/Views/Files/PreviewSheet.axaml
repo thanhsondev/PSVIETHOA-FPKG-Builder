@@ -1,0 +1,21 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.PreviewSheet" Width="900" Height="680" IsFixed="True">
+    <ios:Card>
+        <DockPanel>
+            <TextBlock Name="PartialNote" DockPanel.Dock="Bottom" Classes="s" Margin="20,4,20,14" IsVisible="False" Text="{l:T Files.Preview.Partial}" />
+            <Panel>
+                <Image Name="Picture" Stretch="Uniform" StretchDirection="DownOnly" Margin="20" />
+                <ScrollViewer Name="TextHost" IsVisible="False" HorizontalScrollBarVisibility="Auto" Margin="6">
+                    <SelectableTextBlock Name="Body" Classes="mono" FontSize="12.5" LineHeight="20" Margin="16,12" />
+                </ScrollViewer>
+                <c:EmptyState Name="State" Text="{l:T Files.Preview.Loading}" />
+            </Panel>
+        </DockPanel>
+    </ios:Card>
+</c:SheetBody>

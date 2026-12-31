@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 using PsViethoa.FpkgBuilder.Core.Localization;
+using PsViethoa.FpkgBuilder.Core.Services;
 
 namespace PsViethoa.FpkgBuilder.Core.ExFat;
 
@@ -466,6 +467,43 @@ public sealed class ExFatImage : IDisposable
         return runs;
     }
 
+    /// <summary>Tệp đầu tiên (kể cả trong thư mục con) có dữ liệu nằm ngoài phần đang có của ảnh; null là ảnh đủ.</summary>
+    public ExFatEntry? FindCut(ExFatEntry directory)
+    {
+        if (VolumeOffset + VolumeLengthBytes <= _reader.Length)
+        {
+            return null;
+        }
+
+        var folders = new Stack<ExFatEntry>([directory]);
+        while (folders.TryPop(out var folder))
+        {
+            foreach (var entry in Enumerate(folder))
+            {
+                if (entry.IsDirectory)
+                {
+                    folders.Push(entry);
+                    continue;
+                }
+
+                var left = Math.Min(entry.ValidLength, entry.Length);
+                foreach (var (offset, length) in left > 0 ? GetExtents(entry) : [])
+                {
+                    if (left > 0 && offset + Math.Min(length, left) > _reader.Length)
+                    {
+                        return entry;
+                    }
+
+                    left -= length;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal string CutText(ExFatEntry entry) => Loc.F("Source.ImageCut", entry.Path.TrimStart('/'), Formatters.Size(_reader.Length), Formatters.Size(VolumeOffset + VolumeLengthBytes));
+
     // ===================== Thư mục =====================
 
     private byte[] ReadAllExtents(ExFatEntry directory)
@@ -736,11 +774,13 @@ internal sealed class ExFatFileStream : Stream
     private readonly long[] _starts;
     private readonly long _length;
     private readonly long _validLength;
+    private readonly ExFatEntry _entry;
     private long _position;
 
     public ExFatFileStream(ExFatImage image, ExFatEntry entry, List<(long Offset, long Length)> extents)
     {
         _image = image;
+        _entry = entry;
         _extents = extents;
         _length = entry.Length;
         _validLength = Math.Min(entry.ValidLength, entry.Length);
@@ -799,7 +839,8 @@ internal sealed class ExFatFileStream : Stream
         var read = _image.ReadAt(extent.Offset + within, target[..available]);
         if (read <= 0)
         {
-            return 0;
+            // Ảnh chép hay tải chưa xong. Trả về 0 ở đây thì nơi đọc tưởng đã hết tệp, và gói thiếu dữ liệu mà không ai biết.
+            throw new InvalidDataException(_image.CutText(_entry)) { Data = { [NativePackageBuilder.SourceFault] = true } };
         }
 
         _position += read;

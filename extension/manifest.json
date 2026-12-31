@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "__PSVIETHOA_VERSION__",
+  "version_name": "__PSVIETHOA_VERSION_NAME__",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "64": "icons/icon-64.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "__MSG_name__",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "64": "icons/icon-64.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "webRequest",
+    "declarativeNetRequest"
+  ],
+  "optional_permissions": [
+    "cookies"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:*"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsqxqLgCDlcNX16UuD/6MPqq+Zr4i9un5o8BvDxlwsmi+ohq5D8Y4TYaKmEAvnz/Cq2RSjiwBwG3g5TZWmmNUL8HRkWZzT3Z4qopaI6fqyxm2RnUaigdSMNYSOLZQu2eLubnlMISk5RDo1dC3GZ6cImsUcMxFq5kfubO3tX8F/dZ+MB/6VBxbtIJZqOIpaqry9cET6m1yhBcI3i8ZEivzXiB0Jc/kwsRdG2F7RrCnF/o+9jRcfZEWt4cxt9ULHFqTF7vyTmfI4bM4tpwx7ocV7pyWaPm08u7f+VYvJ/+gPhSMiEyZ/HSt4kGPrng/MCNI4uRJveJqmWHZ7oR/jWTGQQIDAQAB"
+}

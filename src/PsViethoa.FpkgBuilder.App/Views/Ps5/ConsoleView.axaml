@@ -1,0 +1,220 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ConsoleView"
+             x:DataType="vm:ConsoleViewModel">
+    <!-- Màn hình chính của máy PS5: widget và biểu tượng. Bấm biểu tượng thì trang lớn ra từ đó. -->
+    <c:ConsoleGate><Panel>
+        <c:PageScroll>
+            <StackPanel>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+                <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="188,216" ColumnSpacing="22" RowSpacing="22">
+
+                    <!-- Đang chạy -->
+                    <ios:Card Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#14161F" IsVisible="{Binding IsGameRunning}">
+                        <Border CornerRadius="{DynamicResource IosCardRadius}" ClipToBounds="True" TextElement.Foreground="White">
+                            <Panel>
+                                <Image Source="{Binding GameImage}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                <!-- Phần dưới nhoè và tối dần: chữ in sẵn trên bìa không đụng tên game -->
+                                <ios:BlurredCover Source="{Binding GameImage}" Blur="34" Dim="0.08">
+                                    <ios:BlurredCover.OpacityMask><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0.5" Color="#00000000" /><GradientStop Offset="0.76" Color="#FF000000" /></LinearGradientBrush></ios:BlurredCover.OpacityMask>
+                                </ios:BlurredCover>
+                                <Border>
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                            <GradientStop Offset="0" Color="#4D000000" /><GradientStop Offset="0.3" Color="#00000000" /><GradientStop Offset="0.48" Color="#00000000" /><GradientStop Offset="1" Color="#C7000000" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock Text="{l:T Console.Running}" FontWeight="SemiBold" Margin="20,18" VerticalAlignment="Top" />
+                                <Grid ColumnDefinitions="*,Auto" Margin="20" VerticalAlignment="Bottom">
+                                    <StackPanel VerticalAlignment="Bottom">
+                                        <TextBlock Text="{Binding GameText}" FontFamily="{DynamicResource IosFontTitle}" FontSize="26" LineHeight="32" FontWeight="Bold" LetterSpacing="{DynamicResource IosTrackName26}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding GameText}" />
+                                        <TextBlock Text="{Binding Info?.RunningTitleId}" Opacity="0.8" FontFeatures="tnum" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom" Margin="14,0,0,0">
+                                        <Button Classes="onphoto" Content="{l:T Nav.Cheats}" Click="Cheats_Click" />
+                                        <Button Classes="onphoto" Content="{l:T Console.CloseGame}" Command="{Binding CloseGameCommand}" IsEnabled="{Binding IsIdle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Panel>
+                        </Border>
+                    </ios:Card>
+
+                    <!-- Không có game nào chạy: mời mở game mới nhất -->
+                    <ios:Card Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding !IsGameRunning}">
+                        <Panel>
+                            <TextBlock Text="{l:T Console.NoGame}" FontWeight="SemiBold" Margin="20,18" VerticalAlignment="Top" />
+                            <!-- Máy chưa có game: ba hộp trơn như ở trang Cài game và lối sang trang đó -->
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0" Spacing="20" IsVisible="{Binding HasNoGames}">
+                                <ios:CaseFan />
+                                <TextBlock Classes="ink2" Text="{l:T GamesPage.Empty}" TextAlignment="Center" />
+                                <Button Classes="primary" HorizontalAlignment="Center" MinWidth="140" Content="{l:T Nav.Install}" Click="Install_Click" />
+                            </StackPanel>
+                            <ios:GameCase Width="188" Cover="{Binding Newest?.Cover}" Title="{Binding Newest?.Name}" IsPs4="{Binding Newest?.IsPs4, FallbackValue=False, TargetNullValue=False}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,34" IsVisible="{Binding ShowShelf}" />
+                            <Grid ColumnDefinitions="*,Auto" Margin="20" VerticalAlignment="Bottom" IsVisible="{Binding HasShelf}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="t" Text="{Binding Newest?.Name}" ToolTip.Tip="{Binding Newest?.Name}" />
+                                    <TextBlock Classes="s" Text="{l:T Console.Newest}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="{l:T Common.Launch}" Command="{Binding OpenGameCommand}" CommandParameter="{Binding Newest}" IsEnabled="{Binding IsIdle}" />
+                            </Grid>
+                        </Panel>
+                    </ios:Card>
+
+                    <!-- Nhiệt độ -->
+                    <ios:Card Grid.Column="2" Padding="20,18">
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{l:T Console.Temperature}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Classes="s" Text="{Binding ChipText}" ToolTip.Tip="{l:T Console.Fact.Soc}" />
+                            </Grid>
+                            <Panel Grid.Row="1" Width="118" Height="118" Margin="0,-4,0,0">
+                                <ios:ArcGauge Minimum="30" Maximum="95" Value="{Binding CpuValue}" />
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Classes="big" Text="{Binding CpuNumber}" FontSize="36" LetterSpacing="{DynamicResource IosTrackBig36}" HorizontalAlignment="Center" />
+                                    <TextBlock Classes="s" Text="CPU" FontSize="12" HorizontalAlignment="Center" Margin="0,-1,0,0" />
+                                </StackPanel>
+                            </Panel>
+                        </Grid>
+                    </ios:Card>
+
+                    <!-- Quạt: kéo để đổi mức nhiệt độ quạt bắt đầu tăng tốc -->
+                    <ios:Card Grid.Column="3" Padding="20,18">
+                        <Grid RowDefinitions="Auto,*,Auto,Auto">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{l:T Console.Fact.Fan}" FontWeight="SemiBold" />
+                                <Button Grid.Column="1" Classes="link" Content="{l:T Common.Default}" Command="{Binding ResetFanCommand}" IsVisible="{Binding IsFanChanged}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding FanDefaultText}" />
+                            </Grid>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="4" Margin="0,0,0,4">
+                                <TextBlock Classes="big" Text="{Binding FanNumber}" FontSize="46" LetterSpacing="{DynamicResource IosTrackBig40}" />
+                                <TextBlock Classes="s" Text="%" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                            </StackPanel>
+                            <TextBlock Grid.Row="2" Classes="s" Text="{Binding FanLine}" IsVisible="{Binding CanSetFan}" />
+                            <Slider Grid.Row="3" Margin="0,9,0,-3" Minimum="{Binding FanLowest}" Maximum="{Binding FanLimit}" Value="{Binding FanTarget, Mode=TwoWay}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    IsVisible="{Binding CanSetFan}" ToolTip.Tip="{l:T Console.Fan.Hint}" AutomationProperties.Name="{l:T Console.Fan.Title}" />
+                        </Grid>
+                    </ios:Card>
+
+                    <!-- Biểu tượng -->
+                    <ios:Card Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Padding="8,0">
+                        <UniformGrid Name="Apps" Columns="4" RowSpacing="5" VerticalAlignment="Center">
+                            <ios:AppIcon Glyph="{StaticResource IconGamepad}" From="#5B62FF" To="#2B23D4" Text="{l:T Nav.Games}" Tag="{x:Static shell:AppPage.Games}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconFolder}" From="#4CC2FF" To="#0A84FF" Text="{l:T Nav.Files}" Tag="{x:Static shell:AppPage.Files}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconSave}" From="#4FD675" To="#1FA84A" Text="{l:T Nav.Saves}" Tag="{x:Static shell:AppPage.Saves}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconCheat}" From="#FFD046" To="#FF9F0A" Text="{l:T Nav.Cheats}" Tag="{x:Static shell:AppPage.Cheats}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconBolt}" From="#4A4A50" To="#1C1C1F" Text="{l:T Nav.Payloads}" Tag="{x:Static shell:AppPage.Payloads}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconAccount}" From="#5FE0D0" To="#12A594" Text="{l:T Nav.Accounts}" Tag="{x:Static shell:AppPage.Accounts}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconBackup}" From="#FF7D6B" To="#F0392B" Text="{l:T Nav.Backup}" Tag="{x:Static shell:AppPage.Backup}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconBroom}" From="#B4B9C4" To="#7B8190" Text="{l:T Nav.Cleanup}" Tag="{x:Static shell:AppPage.Cleanup}" Click="App_Click" />
+                        </UniformGrid>
+                    </ios:Card>
+                </Grid>
+
+                <!-- Các ổ và chính máy PS5 -->
+                <ItemsControl ItemsSource="{Binding Widgets}" Margin="0,22,0,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[UserControl].((vm:ConsoleViewModel)DataContext).VolumeColumns}" ColumnSpacing="22" RowSpacing="22" UseLayoutRounding="False" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="vm:ConsoleViewModel" x:DataType="vm:ConsoleViewModel">
+                            <ios:Card Height="150" UseLayoutRounding="True">
+                                <Button Classes="bare" CornerRadius="26" Padding="0" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" VerticalContentAlignment="Stretch" Click="Machine_Click" ToolTip.Tip="{Binding SystemText}" AutomationProperties.Name="{Binding FactsText}">
+                                    <Border CornerRadius="26" ClipToBounds="True">
+                                        <Panel>
+                                            <ios:ConsolePortrait Model="{Binding Model}" />
+                                            <Grid RowDefinitions="Auto,*,Auto" Margin="20,18,82,18">
+                                                <TextBlock Text="{Binding ModelName}" FontWeight="SemiBold" />
+                                                <!-- Chữ "Firmware" nằm trên con số: đứng cạnh thì đè lên hình máy khi thẻ hẹp -->
+                                                <StackPanel Grid.Row="1" VerticalAlignment="Bottom" Margin="0,0,0,8">
+                                                    <TextBlock Classes="s" Text="{l:T Console.Firmware}" />
+                                                    <TextBlock Classes="big" Text="{Binding FirmwareText}" FontSize="40" LetterSpacing="{DynamicResource IosTrackBig40}" Margin="0,-4,0,0" />
+                                                </StackPanel>
+                                                <!-- Bốn thẻ một hàng thì hẹp: câu dài xuống dòng hai -->
+                                                <TextBlock Grid.Row="2" Classes="s" Text="{Binding UpText}" TextWrapping="Wrap" MaxLines="2" LineHeight="17" Margin="0,-5,0,-2" />
+                                            </Grid>
+                                        </Panel>
+                                    </Border>
+                                </Button>
+                            </ios:Card>
+                        </DataTemplate>
+                        <DataTemplate DataType="vm:VolumeRow" x:DataType="vm:VolumeRow">
+                            <ios:Card Height="150" UseLayoutRounding="True">
+                                <Button Classes="bare" CornerRadius="26" Padding="20,18" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" VerticalContentAlignment="Stretch" Click="Volume_Click" ToolTip.Tip="{Binding Detail}" AutomationProperties.Name="{Binding Name}">
+                                    <Grid RowDefinitions="Auto,*,Auto">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" LineHeight="18" />
+                                            <TextBlock Grid.Column="1" Classes="s" Text="{Binding TotalText}" Margin="10,0,0,0" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom" Margin="0,0,0,8">
+                                            <TextBlock Classes="big" Text="{Binding FreeNumber}" FontSize="40" LetterSpacing="{DynamicResource IosTrackBig40}" />
+                                            <TextBlock Classes="s" Text="{Binding FreeUnit}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                        </StackPanel>
+                                        <ios:StackBar Grid.Row="2" Height="12" Parts="{Binding Parts}" TrackBrush="{DynamicResource IosFill}" />
+                                    </Grid>
+                                </Button>
+                            </ios:Card>
+                        </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                </ItemsControl>
+
+                <!-- Game mới cài -->
+                <StackPanel Margin="0,22,0,0" IsVisible="{Binding ShowShelf}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="lab" Text="{l:T Console.Shelf}" />
+                        <Button Grid.Column="1" Classes="link" Content="{Binding ShelfText}" Click="Shelf_Click" Margin="6,0,6,8" />
+                    </Grid>
+                    <Panel>
+                    <!-- Đang đọc danh sách: tám hộp trơn giữ chỗ -->
+                    <UniformGrid Columns="8" ColumnSpacing="20" IsVisible="{Binding IsShelfLoading}" Opacity="0.6">
+                        <ios:GameCase VerticalAlignment="Top" Margin="0,0,0,29" /><ios:GameCase VerticalAlignment="Top" /><ios:GameCase VerticalAlignment="Top" /><ios:GameCase VerticalAlignment="Top" />
+                        <ios:GameCase VerticalAlignment="Top" /><ios:GameCase VerticalAlignment="Top" /><ios:GameCase VerticalAlignment="Top" /><ios:GameCase VerticalAlignment="Top" />
+                    </UniformGrid>
+                    <ItemsControl ItemsSource="{Binding Shelf}">
+                        <ItemsControl.ItemsPanel><!-- Không làm tròn từng cột: màn hình 100% thì tám lần làm tròn đẩy hàng lố ra ngoài mép thẻ. Trong ô thì vẫn làm tròn. --><ItemsPanelTemplate><UniformGrid Columns="8" ColumnSpacing="20" UseLayoutRounding="False" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GameRow">
+                                <Button Classes="bare game" UseLayoutRounding="True" VerticalAlignment="Top" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Command="{Binding $parent[UserControl].((vm:ConsoleViewModel)DataContext).SeeGameCommand}" CommandParameter="{Binding}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{l:T Common.Launch}" Command="{Binding $parent[UserControl].((vm:ConsoleViewModel)DataContext).OpenGameCommand}" CommandParameter="{Binding}" />
+                                            <MenuItem Header="{l:T Console.Shelf.Details}" Command="{Binding $parent[UserControl].((vm:ConsoleViewModel)DataContext).SeeGameCommand}" CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <StackPanel>
+                                        <ios:GameCase Cover="{Binding Cover}" Title="{Binding Name}" IsPs4="{Binding IsPs4}" />
+                                        <TextBlock Classes="m" Text="{Binding Name}" FontSize="13" Margin="0,9,0,0" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    </Panel>
+                </StackPanel>
+
+                <!-- Máy và helper -->
+                <c:Group Header="{l:T Console.Machine}" Margin="0,26,0,0">
+                    <c:RowStack>
+                        <c:Row Header="{Binding ModelText}" Value="{Binding SystemText}" />
+                        <c:Row Header="Helper" Value="{Binding HelperText}">
+                            <Button Classes="small" Content="{l:T Console.Helper.Restart}" Command="{Binding RestartHelperCommand}" IsEnabled="{Binding IsIdle}" Margin="14,0,0,0" />
+                        </c:Row>
+                        <views:HelperPageView DataContext="{Binding Hub.Page}" IsVisible="{Binding IsKnown}" />
+                        <c:Row Header="{l:T Console.Power}">
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsIdle}">
+                                <Button Classes="small" Content="{l:T Console.Power.Rest}" Command="{Binding RestCommand}" />
+                                <Button Classes="small" Content="{l:T Console.Power.Restart}" Command="{Binding RestartCommand}" />
+                                <Button Classes="small red" Content="{l:T Console.Power.ShutDown}" Command="{Binding ShutDownCommand}" />
+                            </StackPanel>
+                        </c:Row>
+                    </c:RowStack>
+                </c:Group>
+            </StackPanel>
+        </c:PageScroll>
+        <ios:ScrollHint Ground="{DynamicResource IosGround}" />
+        </Panel>
+    </c:ConsoleGate>
+</UserControl>

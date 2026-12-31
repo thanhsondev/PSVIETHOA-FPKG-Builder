@@ -8,8 +8,7 @@ namespace PsViethoa.FpkgBuilder.Core.Ps4;
 
 /// <summary>
 /// Chạy orbis-pub-cmd và suy tiến độ như bản Studio: lúc ghi gói theo dung lượng PKG đang lớn dần, lúc digest / kiểm tra theo số
-/// byte tiến trình đã đọc (Windows: GetProcessIoCounters, Linux: /proc/&lt;pid&gt;/io, macOS: proc_pid_rusage). PKG đầu ra luôn được giữ
-/// nguyên kể cả khi engine báo lỗi.
+/// byte tiến trình đã đọc (GetProcessIoCounters). PKG đầu ra luôn được giữ nguyên kể cả khi engine báo lỗi. Chỉ dùng trên Windows.
 /// </summary>
 internal static class Ps4NativeRunner
 {
@@ -25,7 +24,6 @@ internal static class Ps4NativeRunner
     }
 
     internal static async Task RunAsync(
-        Ps4Runtime runtime,
         string tool,
         IEnumerable<string> arguments,
         Ps4JobContext job,
@@ -35,7 +33,7 @@ internal static class Ps4NativeRunner
         bool fast = false,
         bool readsReferencePackage = false)
     {
-        using var process = new Process { StartInfo = Ps4Engine.StartInfo(runtime, tool, arguments) };
+        using var process = new Process { StartInfo = Ps4Engine.StartInfo(tool, arguments) };
         var phase = verify ? Phase.Integrity : Phase.Preparing;
         var detail = Loc.T("Ps4.Run.Engine");
         long phaseReadStart = 0;
@@ -174,12 +172,6 @@ internal static class Ps4NativeRunner
             {
             }
 
-            // wineserver dùng chung: tiến trình khác còn chạy tác vụ PS4 thì không tắt, nếu không engine của nó chết giữa chừng.
-            if (!runtime.UsesWine || !Ps4DriveLease.AnyHeldByAnotherProcess(runtime.WinePrefix!))
-            {
-                Ps4Engine.StopWineServer(runtime);
-            }
-
             try
             {
                 await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
@@ -210,9 +202,6 @@ internal static class Ps4NativeRunner
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
 
-    [DllImport("libproc", EntryPoint = "proc_pid_rusage")]
-    private static extern int ProcPidRusage(int pid, int flavor, byte[] buffer);
-
     /// <summary>Byte tiến trình đã đọc; 0 nếu hệ điều hành không cho biết.</summary>
     private static long ReadBytes(Process process)
     {
@@ -221,27 +210,6 @@ internal static class Ps4NativeRunner
             if (OperatingSystem.IsWindows())
             {
                 return GetProcessIoCounters(process.Handle, out var counters) ? checked((long)counters.ReadBytes) : 0;
-            }
-
-            if (OperatingSystem.IsLinux())
-            {
-                // rchar gồm cả đọc từ bộ nhớ đệm, giống ReadTransferCount của Windows.
-                foreach (var line in File.ReadLines($"/proc/{process.Id}/io"))
-                {
-                    if (line.StartsWith("rchar:", StringComparison.Ordinal) && long.TryParse(line[6..].Trim(), out var value))
-                    {
-                        return value;
-                    }
-                }
-
-                return 0;
-            }
-
-            if (OperatingSystem.IsMacOS())
-            {
-                // rusage_info_v2: 16 byte uuid rồi 18 số uint64; ri_diskio_bytesread là số thứ 17 (offset 144).
-                var buffer = new byte[256];
-                return ProcPidRusage(process.Id, 2, buffer) == 0 ? BitConverter.ToInt64(buffer, 16 + 16 * 8) : 0;
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException or System.ComponentModel.Win32Exception)

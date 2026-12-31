@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- .NET biên dịch mã ngay lúc chạy. Chỉ dùng khi ký bằng chứng chỉ Developer ID (Apple bắt buộc bật "hardened runtime"). -->
+  <key>com.apple.security.cs.allow-jit</key><true/>
+</dict>
+</plist>

@@ -15,7 +15,7 @@ public sealed record SonySdkImageResult(int ExitCode, IReadOnlyList<string> Erro
 }
 
 /// <summary>
-/// Chạy prospero-pub-cmd.exe (trực tiếp trên Windows, qua Wine nơi khác), chuyển nhật ký "[Info]/[Warn]/[Error]" của SDK
+/// Chạy prospero-pub-cmd.exe (chỉ trên Windows), chuyển nhật ký "[Info]/[Warn]/[Error]" của SDK
 /// sang nhật ký ứng dụng và đọc thanh tiến trình của SDK theo từng ký tự: SDK in thước "|____.____|…" rồi thêm dần 51 dấu "="
 /// ngay cả khi đầu ra bị chuyển hướng (không có ký tự xuống dòng cho tới khi xong).
 /// </summary>
@@ -23,63 +23,6 @@ public static class SonySdkRunner
 {
     /// <summary>Số dấu "=" của thanh tiến trình đầy (thước "0 … 100" rộng 51 cột).</summary>
     public const int ProgressBarWidth = 51;
-
-    /// <summary>Tạo WINEPREFIX riêng nếu chưa có (lần đầu mất ~20-30 giây). Không làm gì trên Windows.</summary>
-    public static async Task EnsureWinePrefixAsync(SonySdkRuntime runtime, Action<LogEntry> log, CancellationToken cancellationToken)
-    {
-        if (!runtime.UsesWine || runtime.WinePrefix == null)
-        {
-            return;
-        }
-
-        if (WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
-        {
-            return;
-        }
-
-        // Nhiều lượt tạo gói chạy song song (hàng chờ): chỉ một lượt tạo WINEPREFIX, các lượt khác chờ rồi dùng chung.
-        await PrefixGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (WinePrefixRevision.IsReady(runtime.WinePrefix, runtime.WinePath))
-            {
-                return;
-            }
-
-            // Prefix tạo bằng bản Wine kèm theo cũ: dựng lại cho gọn. Không xoá được thì vẫn dùng tiếp prefix đó.
-            if (WinePrefixRevision.IsStale(runtime.WinePrefix, runtime.WinePath))
-            {
-                log(new LogEntry(LogLevel.Info, Loc.T("Sdk.WinePrefixRefresh")));
-                StopWineServer(runtime);
-                if (!WinePrefixRevision.Reset(runtime.WinePrefix) && File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
-                {
-                    return;
-                }
-            }
-
-            log(new LogEntry(LogLevel.Info, Loc.F("Sdk.WinePrefixCreating", runtime.WinePrefix)));
-            Directory.CreateDirectory(runtime.WinePrefix);
-            var watch = Stopwatch.StartNew();
-            var exit = await RunAsync(runtime, ["wineboot.exe", "--init"], runtime.WinePrefix, _ => { }, null, cancellationToken, wineCommand: true)
-                .ConfigureAwait(false);
-            if (exit != 0 || !File.Exists(Path.Combine(runtime.WinePrefix, "system.reg")))
-            {
-                throw new InvalidOperationException(Loc.F("Sdk.WinePrefixFailed", exit));
-            }
-
-            WinePrefixRevision.Mark(runtime.WinePrefix, runtime.WinePath);
-            log(new LogEntry(LogLevel.Info, Loc.F("Sdk.WinePrefixCreated", Formatters.Duration(watch.Elapsed))));
-        }
-        finally
-        {
-            PrefixGate.Release();
-        }
-    }
-
-    private static readonly SemaphoreSlim PrefixGate = new(1, 1);
-
-    /// <summary>Số tiến trình SDK đang chạy trong tiến trình này — huỷ một lượt chỉ được tắt wineserver khi không còn lượt nào khác.</summary>
-    private static int _activeRuns;
 
     /// <summary>
     /// <c>img_create --oformat nwonly [--compression_level N] project.gp5 raw.pkg</c>. Không ném lỗi theo mã thoát: người gọi xem
@@ -165,7 +108,7 @@ public static class SonySdkRunner
         parser.Flush();
 
         var result = new SonySdkImageResult(exit, errors, string.Join(' ', arguments.Select(Quote)));
-        if (result.Succeeded && !File.Exists(rawPackagePath))
+        if (result.Succeeded && (!File.Exists(rawPackagePath) || new FileInfo(rawPackagePath).Length == 0))
         {
             result = result with { Errors = [Loc.T("Sdk.NoOutput")] };
         }
@@ -181,7 +124,7 @@ public static class SonySdkRunner
     }
 
     /// <summary>
-    /// Chạy một chương trình khác của bộ công cụ (prospero-dds2png.exe…) với cùng môi trường (Wine trên macOS); trả về mã thoát
+    /// Chạy một chương trình khác của bộ công cụ (prospero-dds2png.exe…); trả về mã thoát
     /// và toàn bộ đầu ra.
     /// </summary>
     public static async Task<(int ExitCode, string Output)> RunToolAsync(SonySdkRuntime runtime, string executable, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -213,7 +156,7 @@ public static class SonySdkRunner
             _ => string.Empty,
         };
 
-    /// <summary>Phân loại một dòng đầu ra; null = bỏ qua (tiếng ồn của Wine/MoltenVK, dòng trống, thước tiến trình).</summary>
+    /// <summary>Phân loại một dòng đầu ra; null = bỏ qua (dòng lạ, dòng trống, thước tiến trình).</summary>
     public static LogEntry? Classify(string line)
     {
         var text = line.Trim();
@@ -250,12 +193,6 @@ public static class SonySdkRunner
             return new LogEntry(LogLevel.Info, "SDK: " + text);
         }
 
-        // Wine in lỗi nạp thư viện / chương trình theo dạng "wine: …" hoặc "0024:err:…".
-        if (text.StartsWith("wine:", StringComparison.OrdinalIgnoreCase) || text.Contains(":err:", StringComparison.Ordinal))
-        {
-            return new LogEntry(LogLevel.Warning, text);
-        }
-
         return null;
     }
 
@@ -283,7 +220,6 @@ public static class SonySdkRunner
         Action<string> onStderrLine,
         OutputParser? stdoutParser,
         CancellationToken cancellationToken,
-        bool wineCommand = false,
         string? executable = null,
         string? temporaryFolder = null,
         Func<int>? threads = null,
@@ -300,32 +236,15 @@ public static class SonySdkRunner
             WorkingDirectory = workingDirectory,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
+            FileName = executable,
         };
 
-        if (runtime.UsesWine)
+        // Như -TemporaryDirectory của build-from-folder.ps1 (fix6): Publishing Tools ghi tạm vào %TEMP%; trỏ sang thư mục tạm
+        // của lượt này để người dùng chọn được ổ (mặc định là ổ C:).
+        if (!string.IsNullOrEmpty(temporaryFolder))
         {
-            info.FileName = runtime.WinePath!;
-            if (!wineCommand)
-            {
-                info.ArgumentList.Add(runtime.ToolPath(executable));
-            }
-
-            info.Environment["WINEPREFIX"] = runtime.WinePrefix!;
-            info.Environment["WINEDEBUG"] = "-all";
-            // Không cài Mono/Gecko, không tạo lối tắt / liên kết tệp của Wine trên máy người dùng.
-            info.Environment["WINEDLLOVERRIDES"] = "mscoree,mshtml=;winemenubuilder.exe=d";
-            info.Environment["MVK_CONFIG_LOG_LEVEL"] = "0";
-        }
-        else
-        {
-            info.FileName = executable;
-            // Như -TemporaryDirectory của build-from-folder.ps1 (fix6): Publishing Tools ghi tạm vào %TEMP%; trỏ sang thư mục tạm
-            // của lượt này để người dùng chọn được ổ (mặc định là ổ C:).
-            if (!string.IsNullOrEmpty(temporaryFolder))
-            {
-                info.Environment["TEMP"] = temporaryFolder;
-                info.Environment["TMP"] = temporaryFolder;
-            }
+            info.Environment["TEMP"] = temporaryFolder;
+            info.Environment["TMP"] = temporaryFolder;
         }
 
         foreach (var argument in arguments)
@@ -336,7 +255,6 @@ public static class SonySdkRunner
         using var process = new Process { StartInfo = info };
         process.Start();
         process.StandardInput.Close();
-        Interlocked.Increment(ref _activeRuns);
         // Publishing Tools tạo một luồng nén cho mỗi nhân và không có tuỳ chọn số luồng: giới hạn từ bên ngoài, đổi được giữa chừng.
         using var limiter = threads == null
             ? null
@@ -378,43 +296,11 @@ public static class SonySdkRunner
             {
             }
 
-            // wineserver -k tắt MỌI tiến trình Windows trong prefix — khi hàng chờ đang chạy lượt khác thì chỉ giết cây tiến trình này.
-            if (runtime.UsesWine && Interlocked.Decrement(ref _activeRuns) == 0)
-            {
-                StopWineServer(runtime);
-            }
-            else if (!runtime.UsesWine)
-            {
-                Interlocked.Decrement(ref _activeRuns);
-            }
-
             throw;
         }
 
-        Interlocked.Decrement(ref _activeRuns);
         await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
         return process.ExitCode;
-    }
-
-    /// <summary>Dừng mọi tiến trình Windows còn chạy trong WINEPREFIX của ứng dụng (sau khi huỷ).</summary>
-    private static void StopWineServer(SonySdkRuntime runtime)
-    {
-        try
-        {
-            var server = Path.Combine(Path.GetDirectoryName(runtime.WinePath!)!, "wineserver");
-            if (!File.Exists(server))
-            {
-                return;
-            }
-
-            var info = new ProcessStartInfo(server, "-k") { UseShellExecute = false, CreateNoWindow = true };
-            info.Environment["WINEPREFIX"] = runtime.WinePrefix!;
-            using var process = Process.Start(info);
-            process?.WaitForExit(10_000);
-        }
-        catch (Exception)
-        {
-        }
     }
 
     /// <summary>Ghép đầu ra theo ký tự: đếm dấu "=" sau thước tiến trình, gom phần còn lại thành dòng.</summary>

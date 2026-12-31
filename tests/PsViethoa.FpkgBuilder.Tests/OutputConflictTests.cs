@@ -53,6 +53,27 @@ public sealed class OutputConflictTests : IDisposable
         Assert.Empty(OutputConflict.Find(_root, string.Empty));
     }
 
+    /// <summary>Bản đã giữ ở lần trước không bao giờ trùng tên với gói mới: không hỏi về nó và không đổi tên nó lần nữa.</summary>
+    [Fact]
+    public void Find_LeavesAlreadyKeptCopiesAlone()
+    {
+        var folder = Directory.CreateTempSubdirectory("psv-kept-").FullName;
+        try
+        {
+            var name = ContentId + "-A0100-V0100";
+            foreach (var file in (string[])[name + ".pkg", name + " (1).pkg", name + " (12).pkg"])
+            {
+                File.WriteAllText(Path.Combine(folder, file), file);
+            }
+
+            Assert.Equal([name + ".pkg"], OutputConflict.Find(folder, ContentId).Select(path => Path.GetFileName(path)));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     [Fact]
     public void KeepExisting_RenamesAndNeverLosesAFile()
     {

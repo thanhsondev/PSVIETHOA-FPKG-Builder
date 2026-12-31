@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.FilePaneView"
+             x:DataType="files:FilePane">
+    <UserControl.Styles>
+        <Style Selector="Button.crumb">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <!-- Khung hẹp: bỏ cột ngày cùng tên của nó -->
+        <Style Selector=":is(UserControl).narrow :is(Control).date"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="ListBoxItem.droprow, ListBoxItem.droprow:pointerover"><Setter Property="Background" Value="{DynamicResource IosTintSoft}" /></Style>
+        <!-- Hàng: nút hiện khi rê chuột, đè lên cột ngày và dung lượng nên danh sách không nhảy -->
+        <Style Selector="StackPanel.rowactions"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="ListBoxItem:pointerover StackPanel.rowactions"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="ListBoxItem:pointerover StackPanel.facts"><Setter Property="Opacity" Value="0" /></Style>
+        <Style Selector="ListBox.files ListBoxItem"><Setter Property="MinHeight" Value="47.75" /></Style>
+        <Style Selector="ListBox.files ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource IosTintSoft}" /><Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        </Style>
+        <Style Selector="ListBox.files ListBoxItem:selected TextBlock.s"><Setter Property="Foreground" Value="{DynamicResource IosInk2}" /></Style>
+        <Style Selector="ListBox.files ListBoxItem:selected PathIcon.ink2"><Setter Property="Foreground" Value="{DynamicResource IosInk2}" /></Style>
+        <Style Selector="Border.dropframe"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector=":is(UserControl).dropping Border.dropframe"><Setter Property="IsVisible" Value="True" /></Style>
+    </UserControl.Styles>
+
+    <ios:Card Name="Frame">
+        <Panel>
+            <Grid RowDefinitions="Auto,Auto,Auto,*">
+                <!-- Đường dẫn: mỗi đoạn bấm được, bút chì thành ô gõ -->
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Height="52" Margin="10,0,14,0">
+                    <Button Classes="icon" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}" ToolTip.Tip="{l:T Files.Up}" AutomationProperties.Name="{l:T Files.Up}"><PathIcon Classes="sm" Data="{StaticResource IconArrowUp}" /></Button>
+                    <Button Grid.Column="1" Classes="icon" Command="{Binding HomeCommand}" ToolTip.Tip="{l:T Files.Home}" AutomationProperties.Name="{l:T Files.Home}"><PathIcon Classes="sm" Data="{StaticResource IconHome}" /></Button>
+                    <Button Grid.Column="2" Name="PlaceButton" Classes="crumb" IsVisible="{Binding !IsConsole}" ToolTip.Tip="{l:T Files.Places}" AutomationProperties.Name="{l:T Files.Places}"><StackPanel Classes="btn"><TextBlock Name="PlaceText" /><PathIcon Classes="sm" Data="{StaticResource IconChevronDown}" /></StackPanel></Button>
+                    <Panel Grid.Column="3" Name="PathArea" Background="Transparent" Margin="2,0,10,0">
+                        <!-- DockPanel căn trái: đường dẫn ngắn thì nút bút đứng sát tên cuối; đường dẫn dài thì bút giữ chỗ bên phải, không đè lên "Gần đây". -->
+                        <DockPanel IsVisible="{Binding !IsEditing}" HorizontalAlignment="Left">
+                            <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding EditCommand}" ToolTip.Tip="{l:T Files.Path}" AutomationProperties.Name="{l:T Files.Path}"><PathIcon Classes="sm" Data="{StaticResource IconPencil}" /></Button>
+                            <ScrollViewer Name="CrumbScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding Parts}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="files:PathPart">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Classes="ink3" Text="/" VerticalAlignment="Center" IsVisible="{Binding !IsFirst}" />
+                                                <Button Classes="crumb" Tag="{Binding Path}" Command="{Binding $parent[UserControl].((files:FilePane)DataContext).GoCommand}" CommandParameter="{Binding Path}"><TextBlock Text="{Binding Name}" /></Button>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                        <TextBox Name="PathBox" Text="{Binding PathText, Mode=TwoWay}" IsVisible="{Binding IsEditing}" Height="34" Padding="14,0" AutomationProperties.Name="{l:T Files.Path}" />
+                    </Panel>
+                    <Button Grid.Column="4" Name="RecentButton" Classes="col" IsVisible="{Binding IsConsole}"><StackPanel Classes="btn"><TextBlock Text="{l:T Files.Recents}" /><PathIcon Classes="sm" Data="{StaticResource IconChevronDown}" /></StackPanel></Button>
+                </Grid>
+                <Border Height="0.5" VerticalAlignment="Bottom" Background="{DynamicResource IosLine}" Margin="18,0" />
+
+                <!-- Đang xem kết quả tìm -->
+                <Border Grid.Row="1" Background="{DynamicResource IosFill}" CornerRadius="16" Padding="16,4,6,4" Margin="10,8,10,0" IsVisible="{Binding IsSearching}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="s" Text="{Binding SearchTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Command="{Binding CloseSearchCommand}" ToolTip.Tip="{l:T Common.Close}" AutomationProperties.Name="{l:T Common.Close}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                    </Grid>
+                </Border>
+
+                <!-- Chọn tất cả và tên các cột: cùng cột với các hàng bên dưới, bấm để xếp, bấm lần nữa để đảo -->
+                <Grid Grid.Row="2" ColumnDefinitions="Auto,40,9,*,Auto" Height="46" Margin="18,0">
+                    <CheckBox Classes="round" Name="AllBox" IsThreeState="True" IsChecked="{Binding AllSelected, Mode=TwoWay}" AutomationProperties.Name="{l:T Files.SelectAll}" />
+                    <Grid Grid.Column="3" ColumnDefinitions="Auto,*">
+                        <Button Classes="col" Classes.on="{Binding SortsByName}" Margin="-10,0" Content="{Binding NameHeader}" Command="{Binding SortByCommand}" CommandParameter="{x:Static files:FileSort.Name}" />
+                        <TextBlock Grid.Column="1" Classes="s" Text="{Binding Summary}" VerticalAlignment="Center" Margin="22,0,12,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <Panel Grid.Column="4" MinWidth="176"><StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Panel Classes="date" Width="96"><Button Classes="col end" Classes.on="{Binding SortsByDate}" Content="{Binding DateHeader}" Command="{Binding SortByCommand}" CommandParameter="{x:Static files:FileSort.Date}" /></Panel>
+                        <Panel Width="108"><Button Classes="col end" Classes.on="{Binding SortsBySize}" Content="{Binding SizeHeader}" Command="{Binding SortByCommand}" CommandParameter="{x:Static files:FileSort.Size}" /></Panel>
+                    </StackPanel></Panel>
+                </Grid>
+
+                <Panel Grid.Row="3" Margin="6,0,6,6">
+                    <ListBox Name="List" Classes="files" Focusable="True" FocusAdorner="{x:Null}" ItemsSource="{Binding Items}" Selection="{Binding Selection}" SelectionMode="Multiple" AutomationProperties.Name="{l:T Nav.Files}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="files:FileItem">
+                                <Grid ColumnDefinitions="Auto,40,9,*,Auto">
+                                    <ProgressBar Grid.Column="3" Grid.ColumnSpan="2" Classes="thin" Value="{Binding IncomingPercent}" IsVisible="{Binding IsIncoming}" VerticalAlignment="Bottom" Margin="0,0,0,-9" />
+                                    <CheckBox Classes="round" IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=TwoWay}" Focusable="False" />
+                                    <Image Grid.Column="1" Source="{StaticResource FolderImage}" Width="28" Height="28" IsVisible="{Binding IsFolder}" />
+                                    <PathIcon Grid.Column="1" Classes="ink2" Data="{Binding Icon}" IsVisible="{Binding !IsFolder}" />
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                        <TextBlock Classes="s" Text="{Binding Location}" IsVisible="{Binding HasLocation}" TextTrimming="PrefixCharacterEllipsis" />
+                                    </StackPanel>
+                                    <Panel Grid.Column="4" MinWidth="176">
+                                        <StackPanel Classes="facts" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Classes="s date" Text="{Binding ShortDate}" Width="96" TextAlignment="{DynamicResource UiEnd}" ToolTip.Tip="{Binding DateText}" />
+                                            <TextBlock Classes="s" Text="{Binding SizeOrKind}" Width="108" TextAlignment="{DynamicResource UiEnd}" />
+                                        </StackPanel>
+                                        <StackPanel Classes="rowactions" Orientation="Horizontal" IsEnabled="{Binding IsSettled}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <Button Classes="icon" Tag="install" ToolTip.Tip="{l:T Files.Install}" AutomationProperties.Name="{l:T Files.Install}"><Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsPackage" /><Binding Path="$parent[UserControl].((files:FilePane)DataContext).IsConsole" /></MultiBinding></Button.IsVisible><PathIcon Classes="sm" Data="{StaticResource IconPackageDown}" /></Button>
+                                            <Button Classes="icon" Tag="unpack" ToolTip.Tip="{l:T Files.UnpackHere}" AutomationProperties.Name="{l:T Files.UnpackHere}"><Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsArchive" /><Binding Path="$parent[UserControl].((files:FilePane)DataContext).IsConsole" /></MultiBinding></Button.IsVisible><PathIcon Classes="sm" Data="{StaticResource IosIconUnbox}" /></Button>
+                                            <Button Classes="icon" Tag="send" IsVisible="{Binding IsPayload}" ToolTip.Tip="{l:T Payload.Send}" AutomationProperties.Name="{l:T Payload.Send}"><PathIcon Classes="sm" Data="{StaticResource IconBolt}" /></Button>
+                                            <Button Classes="icon" Tag="download" IsVisible="{Binding $parent[UserControl].((files:FilePane)DataContext).IsConsole}" ToolTip.Tip="{l:T Files.Download}" AutomationProperties.Name="{l:T Files.Download}"><PathIcon Classes="sm" Data="{StaticResource IconDownload}" /></Button>
+                                            <Button Classes="icon" Tag="rename" ToolTip.Tip="{l:T Files.Rename}" AutomationProperties.Name="{l:T Files.Rename}"><PathIcon Classes="sm" Data="{StaticResource IconPencil}" /></Button>
+                                            <Button Classes="icon" Tag="properties" ToolTip.Tip="{l:T Files.Properties}" AutomationProperties.Name="{l:T Files.Properties}"><PathIcon Classes="sm" Data="{StaticResource IconInfo}" /></Button>
+                                            <Button Classes="icon" Tag="delete" IsVisible="{Binding $parent[UserControl].((files:FilePane)DataContext).IsConsole}" ToolTip.Tip="{l:T Common.Delete}" AutomationProperties.Name="{l:T Common.Delete}"><PathIcon Classes="sm" Data="{StaticResource IconTrash}" /></Button>
+                                        </StackPanel>
+                                    </Panel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <c:EmptyState Text="{l:T Files.Empty}" IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" />
+                    <c:EmptyState Icon="{StaticResource IconAlertCircle}" Text="{Binding Error}" IsVisible="{Binding HasError}"><Button Content="{l:T Common.Retry}" Command="{Binding RefreshCommand}" /></c:EmptyState>
+                    <ProgressBar Classes="thin" IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="14,0" />
+                </Panel>
+            </Grid>
+
+            <!-- Đang kéo tệp trên khung: nói sẽ chép vào đâu -->
+            <Border Classes="dropframe" Margin="6" CornerRadius="21" Background="{DynamicResource IosTintSoft}" BorderBrush="{DynamicResource IosTint}" BorderThickness="2" IsHitTestVisible="False">
+                <Border Background="{DynamicResource IosTint}" CornerRadius="99" Height="44" Padding="22,0" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock Name="DropText" Foreground="{DynamicResource IosOnTint}" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
+            </Border>
+        </Panel>
+    </ios:Card>
+</UserControl>

@@ -118,7 +118,7 @@ public static class MetadataRestore
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or
+        catch (Exception ex) when (ex is HttpRequestException or System.Net.Sockets.SocketException or IOException or InvalidDataException or UnauthorizedAccessException or
                                        System.Text.Json.JsonException or System.Xml.XmlException or UriFormatException or TimeoutException or
                                        OperationCanceledException or InvalidOperationException or ArgumentException or
                                        System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException)

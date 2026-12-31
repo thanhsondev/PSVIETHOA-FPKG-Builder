@@ -1,0 +1,133 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.InstallView"
+             x:DataType="vm:InstallViewModel">
+    <c:ConsoleGate IsOpen="{Binding HasItems}" Note="{l:T Connect.Drop}">
+        <Panel>
+            <!-- Chưa có gì: ba hộp game xoè ra, một câu, một thanh dán link -->
+            <StackPanel Name="Empty" Background="Transparent" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40,24,40,100">
+                <ios:CaseFan Name="Fan" Width="360" Height="214" HorizontalAlignment="Center" Margin="0,0,0,34" Covers="{Binding FanCovers}" />
+                <TextBlock Classes="h1" Text="{l:T InstallPage.Drop.Title}" TextAlignment="Center" />
+                <TextBlock Classes="ink2 wrap" FontSize="15" LineHeight="22" Text="{l:T InstallPage.Drop.Text}" TextAlignment="Center" Margin="0,8,0,24" />
+                <ios:Card Name="LinkBar" CornerRadius="99" Padding="8" Width="640">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <PathIcon Classes="ink3" Data="{StaticResource IconLink}" Margin="16,0,2,0" />
+                        <TextBox Grid.Column="1" Name="EmptyLinkBox" Classes="bare" Margin="2,0,0,0" Text="{Binding LinkText, Mode=TwoWay}" Watermark="{l:T InstallPage.LinkHint}" AutomationProperties.Name="{l:T InstallPage.LinkHint}" />
+                        <Button Grid.Column="2" Content="{l:T InstallPage.PickFiles}" Command="{Binding PickFilesCommand}" />
+                        <Button Grid.Column="3" Content="{l:T InstallPage.PickFolder}" Command="{Binding PickFolderCommand}" />
+                        <Button Grid.Column="4" Content="{l:T InstallPage.OnConsole.Short}" Command="{Binding PickOnConsoleCommand}" ToolTip.Tip="{l:T InstallPage.OnConsole}" />
+                    </Grid>
+                </ios:Card>
+                <Panel Margin="0,12,0,0" MinHeight="28">
+                    <TextBlock Classes="s red" Text="{l:T InstallPage.LinkBad}" IsVisible="{Binding IsBadLink}" TextAlignment="Center" />
+                    <TextBlock Classes="s" Text="{l:T InstallPage.Reading}" IsVisible="{Binding IsReading}" TextAlignment="Center" />
+                    <Button Classes="link" Height="28" Padding="8,0" HorizontalAlignment="Center" AutomationProperties.Name="{l:T BrowserPage.Link}" Command="{Binding Browser?.OpenCommand}" IsVisible="{Binding ShowBrowserLink}">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{l:T BrowserPage.Link}" /><TextBlock Classes="s" Text="{Binding Browser?.StateText}" /></StackPanel>
+                    </Button>
+                </Panel>
+            </StackPanel>
+
+            <c:PageScroll IsVisible="{Binding HasItems}">
+                <Grid ColumnDefinitions="*,22,316">
+                    <StackPanel>
+                        <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" ActionText="{Binding NoticeAction}" ActionCommand="{Binding LaunchLatestCommand}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,14" />
+                        <c:Group Header="{l:T InstallPage.Queue}" Note="{Binding Summary}">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10">
+                                    <Border Classes="field">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <PathIcon Data="{StaticResource IconLink}" />
+                                            <TextBox Grid.Column="1" Name="LinkBox" Margin="2,0,0,0" Text="{Binding LinkText, Mode=TwoWay}" Watermark="{l:T InstallPage.LinkHint}" AutomationProperties.Name="{l:T InstallPage.LinkHint}" />
+                                        </Grid>
+                                    </Border>
+                                    <Button Grid.Column="1" Classes="primary" Command="{Binding AddLinkCommand}" IsVisible="{Binding HasLinkText}">
+                                        <StackPanel Classes="btn"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{l:T Common.Add}" /></StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1" IsVisible="{Binding !HasLinkText}">
+                                        <StackPanel Classes="btn"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{l:T Common.Add}" /></StackPanel>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="{l:T InstallPage.PickFiles}" Command="{Binding PickFilesCommand}" />
+                                                <MenuItem Header="{l:T InstallPage.PickFolder}" Command="{Binding PickFolderCommand}" />
+                                                <MenuItem Header="{l:T InstallPage.OnConsole}" Command="{Binding PickOnConsoleCommand}" />
+                                                <Separator />
+                                                <MenuItem Header="{l:T BrowserPage.Link}" Command="{Binding Browser?.OpenCommand}" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Classes="s red" Text="{l:T InstallPage.LinkBad}" IsVisible="{Binding IsBadLink}" Margin="26,-2,26,8" />
+
+                                <!-- Theo thứ tự cài; mỗi hàng nói sẽ làm gì với nó và cho đổi -->
+                                <ItemsControl Name="List" ios:RowMotion.IsOn="True" ItemsSource="{Binding Items}" Margin="0,0,0,6">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack Inset="80" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:InstallItem">
+                                            <Grid Classes="hoverrow" ColumnDefinitions="46,15,*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="18,12" Background="Transparent">
+                                                <Panel VerticalAlignment="Center">
+                                                    <ios:GameCase Width="46" Cover="{Binding Icon}" Title="{Binding Title}" IsPs4="{Binding IsPs4}" IsComplete="{Binding IsDone}" IsVisible="{Binding IsGame}" />
+                                                    <PathIcon Classes="ink2" Width="26" Height="26" Margin="0,8" Data="{StaticResource IconFile}" IsVisible="{Binding !IsGame}" />
+                                                </Panel>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Classes="t" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" />
+                                                    <DockPanel>
+                                                        <TextBlock Classes="s" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                                                        <Button Classes="link" Margin="10,0,0,0" FontSize="13" HorizontalAlignment="Left" Content="{Binding TargetText}" IsVisible="{Binding ShowTarget}" ToolTip.Tip="{l:T InstallPage.ChangeTarget}"
+                                                                Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).ChooseTargetCommand}" CommandParameter="{Binding}" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                                <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Classes="s red wrap" Margin="0,4,0,0" Text="{Binding Error}" IsVisible="{Binding IsFailed}" />
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,15,0">
+                                                    <ComboBox Height="32" MaxWidth="300" ItemsSource="{Binding ActionTexts}" SelectedIndex="{Binding ActionIndex, Mode=TwoWay}" IsVisible="{Binding HasChoice}" AutomationProperties.Name="{l:T InstallPage.WhatToDo}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLocked}">
+                                                        <TextBlock Classes="s red" Text="{l:T InstallPage.WrongPassword}" IsVisible="{Binding IsWrongPassword}" VerticalAlignment="Center" />
+                                                        <TextBox Width="150" Height="32" Padding="14,0" PasswordChar="•" Text="{Binding Password, Mode=TwoWay}" Watermark="{l:T InstallPage.Password}" AutomationProperties.Name="{l:T InstallPage.Password}">
+                                                            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).UnlockCommand}" CommandParameter="{Binding}" /></TextBox.KeyBindings>
+                                                        </TextBox>
+                                                        <Button Classes="small" Content="{l:T InstallPage.Unlock}" Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).UnlockCommand}" CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                    <Border Classes="tag" IsVisible="{Binding IsLink}"><TextBlock Text="Link" /></Border>
+                                                    <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding ShowStatus}">
+                                                        <c:StatusDot Kind="{Binding Dot}" />
+                                                        <TextBlock Classes="s" Text="{Binding StatusText}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <Button Classes="small" Content="{l:T Common.Launch}" IsVisible="{Binding CanLaunch}" Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).LaunchCommand}" CommandParameter="{Binding}" />
+                                                    <Button Classes="small" Content="{l:T Common.Retry}" IsVisible="{Binding CanRetry}" Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).RetryCommand}" CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                                <Panel Grid.Column="4" Width="28" VerticalAlignment="Center">
+                                                    <Button Classes="icon onhover" Width="28" Height="28" IsVisible="{Binding CanRemove}" ToolTip.Tip="{l:T InstallPage.Remove}" AutomationProperties.Name="{l:T InstallPage.Remove}"
+                                                            Command="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconClose}" /></Button>
+                                                </Panel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </c:Group>
+                    </StackPanel>
+
+                    <!-- Sẵn sàng / đang cài / vừa xong -->
+                    <views:ConnectView Grid.Column="2" IsCompact="True" DataContext="{Binding Hub.Connect}" IsVisible="{Binding $parent[UserControl].((vm:InstallViewModel)DataContext).ShowConnect}" c:Sticky.IsOn="True" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top" IsVisible="{Binding !ShowConnect}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="lab" Text="{Binding StageLabel}" />
+                            <TextBlock Grid.Column="1" Classes="lab" Text="{Binding StageNote}" />
+                        </Grid>
+                        <c:JobCard Name="Stage" Cover="{Binding Featured?.Icon}" IsPs4="{Binding Featured?.IsPs4, FallbackValue=False, TargetNullValue=False}" Title="{Binding Featured?.Title}" IsRunning="{Binding IsInstalling}" IsDone="{Binding IsAllDone}"
+                                   Caption="{Binding StageCaption}" Amount="{Binding StageAmount}" StartText="{Binding StageButton}" StartCommand="{Binding StageCommand}" Note="{Binding StageHint}"
+                                   Percent="{Binding Featured?.Percent, FallbackValue=0, TargetNullValue=0}" Line="{Binding StageLine}" Detail="{Binding StageDetail}" StopCommand="{Binding StopCommand}" CanStop="{Binding CanStop}">
+                            <Button HorizontalAlignment="Stretch" Margin="0,22,0,0" Content="{l:T InstallPage.ClearDone}" Command="{Binding ClearFinishedCommand}" IsVisible="{Binding CanClear}" />
+                        </c:JobCard>
+                        <!-- Kho tệp nào cũng có giới hạn riêng: người dùng tự chọn số luồng, đổi được cả khi đang tải -->
+                        <c:Group Margin="0,14,0,0" IsVisible="{Binding HasLinks}"><c:Row Header="{l:T Link.Threads}" Info="{l:T Link.Threads.Hint}"><NumericUpDown Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding LinkConnections, Mode=TwoWay}" AutomationProperties.Name="{l:T Link.Threads}" /></c:Row></c:Group>
+                    </StackPanel>
+                </Grid>
+            </c:PageScroll>
+        </Panel>
+    </c:ConsoleGate>
+</UserControl>

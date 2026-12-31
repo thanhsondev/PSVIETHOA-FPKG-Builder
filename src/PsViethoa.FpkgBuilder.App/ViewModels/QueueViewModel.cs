@@ -14,8 +14,7 @@ namespace PsViethoa.FpkgBuilder.App.ViewModels;
 /// Hàng chờ tạo gói: nhiều game xếp hàng, chạy song song tối đa N lượt (mỗi lượt là một <see cref="BuildEngine.BuildAsync"/> độc lập
 /// với nhật ký, tiến trình và huỷ riêng). Thiết lập tạo gói (SDK Sony, DRM, nén…) lấy từ tab Tạo gói tại lúc lượt bắt đầu qua
 /// <c>requestFactory</c>; thư mục xuất theo quy tắc "tự đặt theo nguồn" của tab đó.
-/// Xung đột khi chạy song song đã tính: WINEPREFIX tạo một lần (SonySdkRunner), huỷ một lượt không tắt wineserver của lượt khác,
-/// bí danh/gương/tệp tạm mang tên ngẫu nhiên riêng, hai mục cùng Content ID + cùng thư mục xuất không được chạy cùng lúc.
+/// Xung đột khi chạy song song đã tính: bí danh/gương/tệp tạm mang tên ngẫu nhiên riêng, hai mục cùng Content ID + cùng thư mục xuất không được chạy cùng lúc.
 /// </summary>
 public sealed partial class QueueViewModel : ObservableObject
 {
@@ -38,11 +37,16 @@ public sealed partial class QueueViewModel : ObservableObject
         _mainLog = mainLog;
         ConcurrencyIndex = Math.Clamp(settings.QueueConcurrency, 1, MaxConcurrency) - 1;
         RefreshConcurrencyOptions();
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Tick());
-        Loc.Current.PropertyChanged += (_, _) => OnLanguageChanged();
+        _timer = Timers.Idle(200, Tick);
+        Loc.Current.LanguageChanged += (_, _) => OnLanguageChanged();
+        // Chuỗi rỗng = mọi thuộc tính: các câu ghép lúc đọc (tên nút, chú thích, trạng thái) đều theo ngôn ngữ mới.
+        Loc.Current.LanguageChanged += (_, _) => OnPropertyChanged(string.Empty);
     }
 
     public ObservableCollection<QueueItemViewModel> Items { get; } = new();
+
+    /// <summary>Hỏi khung chính xem thư mục này có phải game PS4 không; true = đã lo xong, đừng thêm vào đây.</summary>
+    public Func<string, Task<bool>>? BelongsElsewhere { get; set; }
 
     [ObservableProperty] private QueueItemViewModel? _selectedItem;
 
@@ -54,8 +58,6 @@ public sealed partial class QueueViewModel : ObservableObject
     /// <summary>Đang nhận việc mới từ hàng chờ (bấm Bắt đầu). Tạm dừng = để các lượt đang chạy xong nhưng không bắt đầu lượt mới.</summary>
     [ObservableProperty] private bool _isDispatching;
 
-    [ObservableProperty] private int _waitingCount;
-
     [ObservableProperty] private int _runningCount;
 
     [ObservableProperty] private int _doneCount;
@@ -63,8 +65,6 @@ public sealed partial class QueueViewModel : ObservableObject
     [ObservableProperty] private int _failedCount;
 
     [ObservableProperty] private double _overallPercent;
-
-    [ObservableProperty] private string _summaryText = string.Empty;
 
     [ObservableProperty] private string _headlineText = string.Empty;
 
@@ -80,8 +80,6 @@ public sealed partial class QueueViewModel : ObservableObject
 
     public bool HasItems => Items.Count > 0;
 
-    public bool IsEmpty => Items.Count == 0;
-
     public bool HasSelection => SelectedItem != null;
 
     public bool HasFinished => Items.Any(item => item.IsFinished);
@@ -89,8 +87,6 @@ public sealed partial class QueueViewModel : ObservableObject
     public bool CanStart => !IsDispatching && Items.Any(item => item.IsWaiting);
 
     public bool CanPause => IsDispatching;
-
-    public bool CanCancelAll => Items.Any(item => item.CanCancel);
 
     public string SelectedLogTitle => SelectedItem == null ? Loc.T("Queue.LogEmpty") : Loc.F("Queue.LogTitle", SelectedItem.Title);
 
@@ -130,6 +126,11 @@ public sealed partial class QueueViewModel : ObservableObject
 
     // ===================== Thêm mục =====================
 
+    /// <summary>Lần thêm vừa rồi không có gì hợp: nói ngay trên thẻ, trước đây chỉ ghi vào nhật ký.</summary>
+    [ObservableProperty] private string? _addProblem;
+
+    public static IReadOnlyList<string> Accepts => SourceFormats.Build;
+
     [RelayCommand]
     private async Task AddFolderAsync()
     {
@@ -160,11 +161,19 @@ public sealed partial class QueueViewModel : ObservableObject
     public async Task<int> AddPathsAsync(IEnumerable<string> paths)
     {
         var candidates = new List<string>();
+        var elsewhere = false;
         foreach (var raw in paths)
         {
             var path = Path.TrimEndingDirectorySeparator(raw.Trim());
             if (string.IsNullOrEmpty(path))
             {
+                continue;
+            }
+
+            // Thư mục game PS4 lẫn vào: chỉ hỏi một lần cho cả lượt thả.
+            if (!elsewhere && BelongsElsewhere is { } check && await check(path))
+            {
+                elsewhere = true;
                 continue;
             }
 
@@ -206,6 +215,7 @@ public sealed partial class QueueViewModel : ObservableObject
             _ = LoadMetadataAsync(item);
         }
 
+        AddProblem = added > 0 || elsewhere ? null : candidates.Count > 0 ? Loc.F("Queue.Duplicate", SourceFormats.NameOf(candidates[0])) : Loc.T("Queue.AddedNone.Card");
         if (added > 0)
         {
             _mainLog(LogLevel.Info, Loc.F("Queue.Added", added));
@@ -262,6 +272,14 @@ public sealed partial class QueueViewModel : ObservableObject
     private static bool PathsEqual(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Đọc tên, ảnh, phiên bản và dung lượng của một nguồn mà không đưa vào hàng chờ (trang Cài PKG).</summary>
+    public async Task<QueueItemViewModel> DescribeAsync(string source)
+    {
+        var item = new QueueItemViewModel(source);
+        await LoadMetadataAsync(item);
+        return item;
+    }
+
     private async Task LoadMetadataAsync(QueueItemViewModel item)
     {
         item.MetadataCancellation?.Cancel();
@@ -287,6 +305,7 @@ public sealed partial class QueueViewModel : ObservableObject
             var stats = await Task.Run(() => FolderScanner.Scan(item.SourcePath, token), token);
             if (!token.IsCancellationRequested)
             {
+                item.Bytes = stats.TotalBytes;
                 item.SizeText = Loc.F("Queue.SizeFiles", Formatters.Size(stats.TotalBytes), Formatters.Count(stats.FileCount));
             }
         }
@@ -297,13 +316,13 @@ public sealed partial class QueueViewModel : ObservableObject
         {
             item.MetadataWarning = true;
             item.SizeText = string.Empty;
-            item.ErrorText = ex.Message;
+            item.ErrorText = Faults.Say(ex, item.SourcePath);
         }
     }
 
     // ===================== Điều phối =====================
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStart))]
     private void Start()
     {
         IsDispatching = true;
@@ -542,14 +561,19 @@ public sealed partial class QueueViewModel : ObservableObject
                 item.EnqueueLog(new LogEntry(LogLevel.Warning, Loc.F("Build.Warning", warning)));
             }
 
-            item.WarningCount = outcome.Warnings.Count;
             item.ResultPath = outcome.OutputPath;
-            item.ResultSize = Formatters.Size(outcome.Verification.Length);
+            item.ResultSize = Formatters.Size(outcome.Verification.Length + outcome.Dlc.Sum(dlc => dlc.Size));
             item.EnqueueLog(new LogEntry(LogLevel.Success, Loc.F("Build.Success", Formatters.Duration(outcome.Elapsed), outcome.OutputPath)));
             item.Percent = 100;
             item.PhaseText = Loc.T("Phase.Done");
             item.EtaText = string.Empty;
+            if (outcome.Dlc.FirstOrDefault(dlc => !dlc.Success && !dlc.IsSkipped) is { } broken)
+            {
+                throw new InvalidOperationException(Loc.F("Dlc.Failed", broken.Entry.ContentId, broken.Error));
+            }
+
             item.Status = QueueItemStatus.Done;
+            _ = PackageDone?.Invoke(outcome.Packages);
             _mainLog(LogLevel.Success, Loc.F("Queue.ItemDone", item.Title, Formatters.Duration(outcome.Elapsed), outcome.OutputPath));
         }
         catch (OperationCanceledException)
@@ -563,7 +587,7 @@ public sealed partial class QueueViewModel : ObservableObject
         catch (Exception ex)
         {
             item.EnqueueLog(new LogEntry(LogLevel.Error, Loc.F("Build.Error", ex.Message)));
-            item.ErrorText = ex.Message;
+            item.ErrorText = Faults.Say(ex, item.SourcePath);
             item.PhaseText = Loc.T("Phase.Stopped");
             item.EtaText = string.Empty;
             item.Status = QueueItemStatus.Failed;
@@ -623,11 +647,9 @@ public sealed partial class QueueViewModel : ObservableObject
 
     private void RefreshSummary()
     {
-        WaitingCount = Items.Count(item => item.IsWaiting);
         RunningCount = Items.Count(item => item.IsRunning);
         DoneCount = Items.Count(item => item.IsDone);
         FailedCount = Items.Count(item => item.IsFailed || item.IsCanceled || item.IsSkipped);
-        SummaryText = Loc.F("Queue.Summary", WaitingCount, RunningCount, DoneCount, FailedCount);
         HeadlineText = Items.Count == 0
             ? Loc.T("Queue.HeadlineEmpty")
             : IsBusy
@@ -639,10 +661,12 @@ public sealed partial class QueueViewModel : ObservableObject
 
     private void RefreshCommandStates()
     {
-        foreach (var name in new[] { nameof(IsRunning), nameof(IsBusy), nameof(HasItems), nameof(IsEmpty), nameof(HasFinished), nameof(CanStart), nameof(CanPause), nameof(CanCancelAll) })
+        foreach (var name in new[] { nameof(IsRunning), nameof(IsBusy), nameof(HasItems), nameof(HasFinished), nameof(CanStart), nameof(CanPause) })
         {
             OnPropertyChanged(name);
         }
+
+        StartCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Đóng ứng dụng: huỷ mọi lượt đang chạy.</summary>
@@ -659,5 +683,56 @@ public sealed partial class QueueViewModel : ObservableObject
         }
 
         _timer.Stop();
+    }
+
+    // ───────── Cài lên PS5 khi xong ─────────
+
+    /// <summary>Trang Tạo PKG: mục hàng chờ lấy thiết lập của nó đúng lúc bắt đầu chạy.</summary>
+    [ObservableProperty] private MainViewModel? _build;
+
+    /// <summary>Công tắc chung của mọi trang đóng gói; MainViewModel giữ giá trị và lo việc cài.</summary>
+    public Func<bool>? ReadInstallWhenDone { get; set; }
+
+    public Action<bool>? WriteInstallWhenDone { get; set; }
+
+    /// <summary>Gói vừa tạo xong.</summary>
+    public Func<IReadOnlyList<string>, Task>? PackageDone { get; set; }
+
+    public bool InstallWhenDone
+    {
+        get => ReadInstallWhenDone?.Invoke() == true;
+        set => WriteInstallWhenDone?.Invoke(value);
+    }
+
+    public void RaiseInstallWhenDone() => OnPropertyChanged(nameof(InstallWhenDone));
+
+    // ───────── Trang Hàng chờ ─────────
+
+    /// <summary>"4 game".</summary>
+    public string CountText => Items.Count == 0 ? string.Empty : Loc.Count("Queue.Count", Items.Count);
+
+    /// <summary>Game ở cột phải: đang tạo, không thì đang chọn, không thì mục đầu.</summary>
+    public QueueItemViewModel? Lead => Items.FirstOrDefault(item => item.IsRunning) ?? SelectedItem ?? Items.FirstOrDefault();
+
+    public string ResultLabel => Loc.T(IsBusy ? "Build.Now" : "Common.Result");
+
+    /// <summary>"1", "2", "3" cho thanh chọn số gói chạy cùng lúc.</summary>
+    public IReadOnlyList<string> ConcurrencySteps => Enumerable.Range(1, ConcurrencyOptions.Count).Select(count => count.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        string[] names = e.PropertyName switch
+        {
+            nameof(HasItems) => [nameof(CountText), nameof(Lead)],
+            nameof(SelectedItem) or nameof(RunningCount) => [nameof(Lead), nameof(ResultLabel)],
+            nameof(IsBusy) => [nameof(ResultLabel)],
+            nameof(ConcurrencyOptions) => [nameof(ConcurrencySteps)],
+            _ => [],
+        };
+        foreach (var name in names)
+        {
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(name));
+        }
     }
 }

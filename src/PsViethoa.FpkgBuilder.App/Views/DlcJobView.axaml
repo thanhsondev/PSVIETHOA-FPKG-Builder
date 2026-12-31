@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.DlcJobView"
+             x:DataType="vm:MainViewModel">
+    <Grid ColumnDefinitions="*,26,330">
+        <StackPanel>
+            <c:Group Header="{l:T Build.CpuCores}" IsVisible="{Binding DlcJob.CanSetCoresNow}">
+                <c:Row Header="{l:T Build.CpuCoresLive}"><NumericUpDown Minimum="1" Maximum="{Binding ProcessorCount}" Increment="1" FormatString="0" Value="{Binding Threads, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.CpuCores}" /></c:Row>
+            </c:Group>
+            <views:JobPanelView DataContext="{Binding DlcJob.Job}" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="lab" Text="{Binding DlcJob.ResultLabel}" /><TextBlock Grid.Column="1" Classes="lab" Text="PS5" IsVisible="{Binding DlcJob.IsBusy}" /></Grid>
+            <!-- Xong DLC thì việc kế tiếp thường là gói game: nút chính là nút của nó -->
+            <c:JobCard Cover="{Binding ResultCover}" HasGame="{Binding HasResultCover}" Title="{Binding MetaTitle}" IsRunning="{Binding DlcJob.IsBusy}" IsDone="{Binding DlcJob.IsDone}" IsFailed="{Binding DlcJob.IsFailed}" Caption="{Binding DlcJob.ResultCaption}" Amount="{Binding DlcJob.ResultAmount}" Note="{Binding DlcJob.ResultNote}"
+                       StartText="{Binding BuildButtonText}" StartCommand="{Binding BuildCommand}" Percent="{Binding DlcJob.Percent}" Line="{Binding DlcJob.Line}" Packed="{Binding DlcJob.PackedText}" Detail="{Binding DlcJob.MetricsText}" StopCommand="{Binding DlcJob.StopCommand}">
+                <StackPanel Spacing="8" IsVisible="{Binding DlcJob.HasPackages}" Margin="0,8,0,0">
+                    <Button HorizontalAlignment="Stretch" Content="{Binding DlcJob.InstallText}" Command="{Binding DlcJob.InstallCommand}" />
+                    <Button HorizontalAlignment="Stretch" Content="{l:T Build.OpenOutput}" Command="{Binding DlcJob.OpenOutputCommand}" />
+                </StackPanel>
+            </c:JobCard>
+            <c:Group Margin="0,14,0,0"><c:Row Header="{l:T Job.Logs}" Value="{Binding DlcJob.Job.LastText}" Command="{Binding DlcJob.Job.OpenHistoryCommand}" IsEnabled="{Binding DlcJob.Job.HasHistory}" /></c:Group>
+            <views:ComputerCard Margin="0,14,0,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>

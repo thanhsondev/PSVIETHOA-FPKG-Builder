@@ -126,6 +126,10 @@ public static class BuildPreparer
                 {
                     errors.Add(new ValidationError(FieldSource, Loc.T("Val.SourceNoSceSys")));
                 }
+                else if (Path.Combine(normalized.SourcePath, "sce_sys", "param.json") is var param && File.Exists(param) && SourceHealth.ParamProblem(param) is { } broken)
+                {
+                    errors.Add(new ValidationError(FieldSource, broken));
+                }
 
                 break;
             case SourceKind.ExFatImage:

@@ -10,7 +10,7 @@ using PsViethoa.FpkgBuilder.Core.Models;
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
 /// <summary>Bọc LibProsperoPkg: chuẩn bị nguồn (thư mục hoặc ảnh exFAT), tạo gói, theo dõi tiến trình, kiểm tra kết quả.</summary>
-public sealed class BuildEngine
+public sealed partial class BuildEngine
 {
     public static string LibraryVersion =>
         typeof(ProsperoPackageBuilder).Assembly.GetName().Version?.ToString(3) ?? "?";
@@ -39,11 +39,65 @@ public sealed class BuildEngine
         Func<string, bool>? diskFullRetry = null,
         Func<IReadOnlyList<string>, OutputConflictChoice>? onOutputConflict = null)
     {
+        try
+        {
+            return await BuildGameAndDlcAsync(request, log, progress, cancellationToken, diskFullRetry, onOutputConflict).ConfigureAwait(false);
+        }
+        catch (UnauthorizedAccessException ex) when (ex.InnerException is not UnauthorizedAccessException && ex.Message.Split('\'') is { Length: > 2 } parts)
+        {
+            throw new UnauthorizedAccessException(Loc.F("Build.NoAccess", SourceFileOf(parts[1], request)), ex);
+        }
+    }
+
+    /// <summary>Engine cũ đọc nguồn qua thư mục gương trong thư mục tạm: người dùng cần biết tệp thật của họ, không phải đường dẫn trong gương.</summary>
+    private static string SourceFileOf(string path, BuildRequest request)
+    {
+        var mirrored = System.Text.RegularExpressions.Regex.Match(path, @"[\\/]mirror-[0-9a-f]{8}[\\/](.+)$");
+        return mirrored.Success && Path.Combine(request.SourcePath, mirrored.Groups[1].Value) is var original && File.Exists(original) ? original : path;
+    }
+
+    private async Task<BuildOutcome> BuildWithBestEngineAsync(
+        BuildRequest request,
+        Action<LogEntry> log,
+        IProgress<BuildProgress>? progress,
+        CancellationToken cancellationToken,
+        Func<string, bool>? diskFullRetry,
+        Func<IReadOnlyList<string>, OutputConflictChoice>? onOutputConflict)
+    {
         var normalized = BuildPreparer.Normalize(request);
         var errors = BuildPreparer.Validate(normalized);
         if (errors.Count > 0)
         {
             throw new BuildValidationException(errors);
+        }
+
+        await Task.Run(() => LookAtSource(normalized, log), cancellationToken).ConfigureAwait(false);
+
+        // macOS và Linux: "chuẩn SDK Sony" luôn là engine của ứng dụng, kể cả khi lựa chọn được lưu từ bản cũ hay nơi gọi không nói gì.
+        if (!SonySdkToolchain.IsSupported && normalized.UseSonySdk && normalized.NativeEngine == NativeEngineMode.Off)
+        {
+            normalized.NativeEngine = NativeEngineMode.Automatic;
+        }
+
+        // Engine của ứng dụng: cả lượt chạy trong BuildEngine.Native.cs; null = lượt này đi đường bên dưới.
+        if (normalized.NativeEngine != NativeEngineMode.Off &&
+            await TryBuildNativeAsync(normalized, log, progress, cancellationToken, diskFullRetry, onOutputConflict).ConfigureAwait(false) is { } nativeOutcome)
+        {
+            return nativeOutcome;
+        }
+
+        if (!SonySdkToolchain.IsSupported)
+        {
+            // Từ đây chỉ còn engine cũ, và nó không làm được bản cập nhật.
+            normalized.UseSonySdk = false;
+            if (!string.IsNullOrWhiteSpace(normalized.SdkReferencePackage))
+            {
+                throw new InvalidOperationException(Loc.T("Patch.NeedsEngine"));
+            }
+        }
+        else if (normalized.InstalledUpdates.Count > 0 && !string.IsNullOrWhiteSpace(normalized.SdkReferencePackage))
+        {
+            return await BuildOnAssembledStateAsync(normalized, log, progress, cancellationToken, diskFullRetry, onOutputConflict).ConfigureAwait(false);
         }
 
         var source = await Task.Run(() => SourceLocator.Resolve(normalized.SourcePath), cancellationToken).ConfigureAwait(false);
@@ -57,11 +111,11 @@ public sealed class BuildEngine
         // Thư viện luôn ghi đè tệp trùng tên — hỏi trước để người dùng giữ được bản cũ.
         // Chạy trên luồng nền: người gọi chờ đồng bộ hộp thoại trên luồng giao diện, nếu chỗ này đang ở luồng giao diện
         // thì hai bên chờ nhau và ứng dụng treo cứng.
-        await Task.Run(() => ResolveOutputConflict(normalized.OutputFolder, normalized.ContentId, onOutputConflict, log, cancellationToken, normalized.SdkReferencePackage), cancellationToken)
+        await Task.Run(() => ResolveOutputConflict(normalized.OutputFolder, normalized.ContentId, onOutputConflict, log, cancellationToken, normalized.SdkReferencePackage, normalized.KeepFiles), cancellationToken)
             .ConfigureAwait(false);
 
-        // SDK Sony (chuẩn mới, mặc định bật): chỉ gói ứng dụng lớp ngoài không mã hoá dựng từ thư mục/ảnh. Không dùng được
-        // (thiếu bộ công cụ / Wine / Rosetta, hoặc loại gói khác) thì ghi lý do và tạo bằng engine tích hợp như trước.
+        // SDK Sony trên Windows (mặc định bật): chỉ gói ứng dụng lớp ngoài không mã hoá dựng từ thư mục/ảnh. Không dùng được
+        // (thiếu bộ công cụ, hoặc loại gói khác) thì ghi lý do và tạo bằng engine tích hợp như trước.
         SonySdkRuntime? sdkRuntime = null;
         string? sdkUnavailable = null;
         var sdkNotApplicable = false;
@@ -136,7 +190,7 @@ public sealed class BuildEngine
         }
         else
         {
-            log(new LogEntry(LogLevel.Info, Loc.T("Sdk.PlanOff")));
+            log(new LogEntry(LogLevel.Info, Loc.T(SonySdkToolchain.IsSupported ? "Sdk.PlanOff" : "Native.PlanOlderEngine")));
         }
         progress?.Report(tracker.Current);
 
@@ -250,45 +304,9 @@ public sealed class BuildEngine
             if (sdkRuntime != null && patchMerge != null)
             {
                 // Nguồn thiếu tệp so với gói gốc ("thư mục update"): ghép nguồn lên nội dung gói gốc (thư mục game gốc, hoặc các tệp thiếu giải nén từ gói gốc).
-                var updateFolder = sourceFolder;
-                string baseFolder;
-                if (!string.IsNullOrWhiteSpace(normalized.SdkPatchBaseFolder))
-                {
-                    baseFolder = Path.GetFullPath(normalized.SdkPatchBaseFolder);
-                    if (!File.Exists(Path.Combine(baseFolder, "sce_sys", "param.json")))
-                    {
-                        throw new InvalidDataException(Loc.F("Patch.BaseFolderInvalid", baseFolder));
-                    }
-
-                    if (PathsOverlap(baseFolder, updateFolder))
-                    {
-                        throw new InvalidDataException(Loc.F("Patch.BaseFolderIsSource", baseFolder));
-                    }
-
-                    log(new LogEntry(LogLevel.Info, Loc.F("Patch.BaseFolderUsed", baseFolder)));
-                }
-                else
-                {
-                    patchBase = Path.Combine(normalized.TemporaryFolder, "patch-base-" + StagingName(normalized.SdkReferencePackage!) + "-" + Environment.ProcessId.ToString("x"));
-                    TryDeleteDirectory(patchBase);
-                    baseFolder = patchBase;
-                    var showProgress = exFatPhase == PhaseCatalog.Extract && !source.IsExFat && !source.IsUfs;
-                    if (showProgress)
-                    {
-                        progress?.Report(tracker.EnterPhase(PhaseCatalog.Extract));
-                    }
-
-                    await Task.Run(
-                        () => ExtractPatchBase(normalized, patchMerge, patchBase, log, showProgress ? percent => progress?.Report(tracker.UpdatePhasePercent(percent)) : null, cancellationToken),
-                        cancellationToken).ConfigureAwait(false);
-                }
-
-                var overlayPlan = await Task.Run(() => PlanSonySdkSource(normalized, baseFolder, log, updateFolder), cancellationToken).ConfigureAwait(false) with
-                {
-                    OverlayRoot = updateFolder,
-                    OverlayBasePaths = patchMerge.FromPackage ? patchMerge.BasePaths : null,
-                };
-                log(new LogEntry(LogLevel.Info, Loc.F("Patch.OverlayMode", updateFolder)));
+                patchBase = PatchBaseFolder(normalized);
+                var showProgress = exFatPhase == PhaseCatalog.Extract && !source.IsExFat && !source.IsUfs;
+                var (baseFolder, overlayPlan) = await OverlayPatchBaseAsync(normalized, patchMerge, sourceFolder, patchBase, showProgress ? tracker : null, log, progress, cancellationToken).ConfigureAwait(false);
                 return await BuildWithSonySdkAsync(normalized, sdkRuntime, baseFolder, overlayPlan, tracker, stopwatch, log, progress, cancellationToken).ConfigureAwait(false);
             }
 
@@ -349,7 +367,7 @@ public sealed class BuildEngine
             // Dự án GP5: thư viện đọc danh sách tệp từ chính tệp .gp5, nên bản sửa được ghi ra một tệp .gp5 mới trong thư mục tạm
             // (tệp của người dùng chỉ được đọc) và thư viện được trỏ sang bản đó.
             using var gp5Project = source.IsGp5
-                ? Gp5ProjectRedirect.Create(normalized, source, project?.RootFolder, mirror?.Path, log)
+                ? Gp5ProjectRedirect.Create(normalized, source, project?.RootFolder, mirror?.Path, log, mirror?.Pictures)
                 : null;
             if (gp5Project != null)
             {
@@ -452,7 +470,7 @@ public sealed class BuildEngine
         var baseDirectories = new List<string>();
         var significant = 0;
         long bytes = 0;
-        using (var reader = PackageReader.Open(Path.GetFullPath(request.SdkReferencePackage!), request.Passcode, request.TemporaryFolder, cancellationToken))
+        using (var reader = PackageReader.OpenInstalled(Path.GetFullPath(request.SdkReferencePackage!), request.InstalledUpdates, request.Passcode, request.TemporaryFolder, cancellationToken))
         {
             foreach (var entry in reader.Entries)
             {
@@ -524,7 +542,7 @@ public sealed class BuildEngine
 
         log(new LogEntry(LogLevel.Info, Loc.F("Patch.BaseExtracting", merge.MissingFiles, Formatters.Size(merge.MissingBytes), target)));
         Directory.CreateDirectory(target);
-        using (var reader = PackageReader.Open(package, request.Passcode, request.TemporaryFolder, cancellationToken))
+        using (var reader = PackageReader.OpenInstalled(package, request.InstalledUpdates, request.Passcode, request.TemporaryFolder, cancellationToken))
         {
             var wanted = reader.Entries.Where(entry => !entry.IsDirectory && merge.MissingPaths.Contains(entry.Path.Replace('\\', '/').TrimStart('/'))).ToList();
             if (wanted.Count > 0)
@@ -551,8 +569,66 @@ public sealed class BuildEngine
             }
         }
 
-        PackageReader.ExportSceSys(package, target, request.Passcode, cancellationToken);
+        PackageReader.ExportSceSys(package, request.InstalledUpdates, target, request.Passcode, cancellationToken);
         log(new LogEntry(LogLevel.Info, Loc.F("Patch.BaseExtracted", Formatters.Duration(watch.Elapsed))));
+    }
+
+    /// <summary>Thư mục tạm cho phần giải nén từ gói gốc; null khi người dùng chỉ sẵn thư mục game gốc.</summary>
+    private static string? PatchBaseFolder(BuildRequest request) => string.IsNullOrWhiteSpace(request.SdkPatchBaseFolder)
+        ? Path.Combine(request.TemporaryFolder, "patch-base-" + StagingName(request.SdkReferencePackage!) + "-" + Environment.ProcessId.ToString("x"))
+        : null;
+
+    /// <summary>
+    /// Ghép thư mục update lên nội dung gói gốc: thư mục game gốc người dùng chỉ ra, hoặc đúng những tệp nguồn thiếu giải nén từ gói gốc vào
+    /// <paramref name="extractTo"/>. <paramref name="tracker"/> null = không báo tiến độ giải nén.
+    /// </summary>
+    private static async Task<(string BaseFolder, SonySdkSourcePlan Plan)> OverlayPatchBaseAsync(
+        BuildRequest request,
+        PatchMerge merge,
+        string updateFolder,
+        string? extractTo,
+        ProgressTracker? tracker,
+        Action<LogEntry> log,
+        IProgress<BuildProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        string baseFolder;
+        if (extractTo == null)
+        {
+            baseFolder = Path.GetFullPath(request.SdkPatchBaseFolder!);
+            if (!File.Exists(Path.Combine(baseFolder, "sce_sys", "param.json")))
+            {
+                throw new InvalidDataException(Loc.F("Patch.BaseFolderInvalid", baseFolder));
+            }
+
+            if (PathsOverlap(baseFolder, updateFolder))
+            {
+                throw new InvalidDataException(Loc.F("Patch.BaseFolderIsSource", baseFolder));
+            }
+
+            log(new LogEntry(LogLevel.Info, Loc.F("Patch.BaseFolderUsed", baseFolder)));
+        }
+        else
+        {
+            TryDeleteDirectory(extractTo);
+            baseFolder = extractTo;
+            if (tracker != null)
+            {
+                progress?.Report(tracker.EnterPhase(PhaseCatalog.Extract));
+            }
+
+            await Task.Run(
+                () => ExtractPatchBase(request, merge, extractTo, log, tracker == null ? null : percent => progress?.Report(tracker.UpdatePhasePercent(percent)), cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        var plan = await Task.Run(() => PlanSonySdkSource(request, baseFolder, log, updateFolder), cancellationToken).ConfigureAwait(false) with
+        {
+            OverlayRoot = updateFolder,
+            OverlayBasePaths = merge.FromPackage ? merge.BasePaths : null,
+        };
+        log(new LogEntry(LogLevel.Info, Loc.F("Patch.OverlayMode", updateFolder)));
+        return (baseFolder, plan);
     }
 
     /// <summary>IProgress gọi thẳng (không qua SynchronizationContext như Progress&lt;T&gt;).</summary>
@@ -566,7 +642,8 @@ public sealed class BuildEngine
     /// bộ playgo*, ampr_emu.index và hai module giả lập trong fakelib vì script gốc (fixdss3) tự loại; param.json được script
     /// chuẩn hoá (DRM standard) rồi công cụ áp thêm các sửa đổi tuỳ chọn. Thư mục nguồn chỉ được đọc.
     /// </summary>
-    private static SonySdkSourcePlan PlanSonySdkSource(BuildRequest request, string appFolder, Action<LogEntry> log, string? overlayFolder = null, MetadataOverlay? metadata = null)
+    /// <param name="ownPlayGo">Chunk và kịch bản do dự án .gp5 của người dùng khai báo: dùng thẳng, không đọc bảng của nguồn.</param>
+    private static SonySdkSourcePlan PlanSonySdkSource(BuildRequest request, string appFolder, Action<LogEntry> log, string? overlayFolder = null, MetadataOverlay? metadata = null, PlayGoStructure? ownPlayGo = null)
     {
         // Giữ bộ giả lập DLC: thư mục gắn DLC rỗng phải được khai báo trong GP5 (script chỉ liệt kê tệp) — xem DlcEmuInspector.FindMounts.
         var keepDirectories = PlanDlcEmu(request, appFolder, overlayFolder, log);
@@ -589,8 +666,8 @@ public sealed class BuildEngine
 
         var playgo = PlayGoCleanup.ListFolder(metadata?.Root ?? appFolder);
         // Metadata khôi phục: bản sao sce_sys đầy đủ trong thư mục tạm (bảng PlayGo của gói gốc có thể chỉ có ở đó).
-        var structure = ReadPlayGoStructure(metadata?.Root ?? appFolder, request, log);
-        if (playgo.Count > 0)
+        var structure = ownPlayGo ?? ReadPlayGoStructure(metadata?.Root ?? appFolder, request, log);
+        if (playgo.Count > 0 && ownPlayGo == null)
         {
             // Bảng playgo* của nguồn không bao giờ đưa thẳng vào gói (SDK từ chối); SDK tạo lại theo cấu trúc giữ trong GP5.
             log(new LogEntry(LogLevel.Info, structure == null
@@ -617,7 +694,7 @@ public sealed class BuildEngine
     /// </summary>
     private static IReadOnlyList<string> PlanDlcEmu(BuildRequest request, string appFolder, string? overlayFolder, Action<LogEntry> log)
     {
-        if (!request.KeepDlcEmu)
+        if (!request.HoldsDlcEmu)
         {
             return Array.Empty<string>();
         }
@@ -652,7 +729,7 @@ public sealed class BuildEngine
     /// </summary>
     private static IReadOnlyList<string>? ExpectedDlcEmuPaths(BuildRequest request, string appFolder, string? overlayFolder = null)
     {
-        if (!request.KeepDlcEmu)
+        if (!request.HoldsDlcEmu)
         {
             return null;
         }
@@ -799,7 +876,8 @@ public sealed class BuildEngine
             plan,
             log,
             (phase, percent, detail) => progress?.Report(tracker.Report(phase, percent, detail)),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            tracker.SetSizes).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (result.RemasteredPath != null)
         {
@@ -895,6 +973,7 @@ public sealed class BuildEngine
                     cancellationToken,
                     normalized.FullVerify ? percent => progress?.Report(tracker.UpdatePhasePercent(percent)) : null),
                 cancellationToken).ConfigureAwait(false);
+            contents = await Task.Run(() => ExcuseBrokenNpbind(normalized, outputPath, contents, log), cancellationToken).ConfigureAwait(false);
             foreach (var check in contents.Checks)
             {
                 log(new LogEntry(LogLevel.Info, Loc.F("Plan.VerifyCheck", check)));
@@ -924,9 +1003,70 @@ public sealed class BuildEngine
     }
 
     /// <summary>
+    /// npbind.dat không đọc được ngay từ nguồn (bản dump lỗi): gói vẫn đúng như nguồn, trước nay vẫn đóng được, nên chỉ cảnh báo. Nguồn đọc được mà gói
+    /// không đọc được thì vẫn là lỗi.
+    /// </summary>
+    private static ContentVerification ExcuseBrokenNpbind(BuildRequest request, string packagePath, ContentVerification contents, Action<LogEntry> log)
+    {
+        if (contents.Issues.All(issue => issue.Stage != PackageVerifier.ProtectedEntryStage))
+        {
+            return contents;
+        }
+
+        var excused = Native.ProtectedEntries.FindUnreadable(packagePath, request.Passcode, out _)
+            .Where(name => name.EndsWith("npbind.dat", StringComparison.Ordinal) && ReadSourceFile(request.SourcePath, "sce_sys/" + name) is { } data && !Native.ProtectedEntries.IsNpbind(data))
+            .ToList();
+        foreach (var name in excused)
+        {
+            log(new LogEntry(LogLevel.Warning, Loc.F("Plan.NpbindBroken", name)));
+        }
+
+        var messages = excused.Select(name => Loc.F("Verify.ProtectedEntry", name)).ToHashSet();
+        return contents with { Issues = contents.Issues.Where(issue => issue.Stage != PackageVerifier.ProtectedEntryStage || !messages.Contains(issue.Message)).ToArray() };
+    }
+
+    /// <summary>Đọc một tệp nhỏ của nguồn (thư mục hoặc ảnh đĩa); null khi không có hoặc không đọc được.</summary>
+    private static byte[]? ReadSourceFile(string sourcePath, string relative)
+    {
+        try
+        {
+            var source = SourceLocator.Resolve(sourcePath);
+            if (source.IsExFat)
+            {
+                using var image = ExFatImage.Open(source.Path);
+                return image.Find(relative, SourceLocator.ResolveAppRoot(image, source)) is { IsDirectory: false } entry ? image.ReadAllBytes(entry) : null;
+            }
+
+            if (source.IsUfs)
+            {
+                using var image = UfsImage.Open(source.Path);
+                return image.Find(relative, SourceLocator.ResolveAppRoot(image, source)) is { IsDirectory: false } entry ? image.ReadAllBytes(entry) : null;
+            }
+
+            var path = Path.Combine(source.Path, relative.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Nguồn phải có sce_sys/keystone đúng 96 byte — bộ công cụ SDK dừng hẳn khi thiếu (giống build-from-folder.ps1). Kiểm tra
     /// trước khi giải nén/gắn ảnh để khỏi chờ vô ích; ảnh không đọc được ở đây thì để bước tạo GP5 kiểm tra lại.
     /// </summary>
+    /// <summary>Ảnh bị cụt thì dừng ngay; tệp trông hỏng mà vẫn đóng gói được thì ghi vào nhật ký.</summary>
+    private static void LookAtSource(BuildRequest request, Action<LogEntry> log)
+    {
+        var source = SourceLocator.Resolve(request.SourcePath);
+        SourceHealth.RequireWhole(source);
+        if (source is { IsExFat: false, IsUfs: false, IsGp5: false } && SourceHealth.Damaged(source.Path) is { Count: > 0 } damaged)
+        {
+            log(new LogEntry(LogLevel.Warning, Loc.F("Source.Damaged", string.Join(", ", damaged))));
+        }
+    }
+
     private static void RequireKeystone(SourceInfo source)
     {
         long? length = null;
@@ -962,7 +1102,7 @@ public sealed class BuildEngine
             var message = length == null
                 ? Loc.F("Sdk.KeystoneMissing", SonySdkProject.KeystonePath)
                 : Loc.F("Sdk.KeystoneLength", length, SonySdkProject.KeystoneLength);
-            throw new BuildValidationException([new ValidationError(BuildPreparer.FieldSource, message + " " + Loc.T("Sdk.KeystoneHint"))]);
+            throw new BuildValidationException([new ValidationError(BuildPreparer.FieldSource, message + " " + Loc.T(SonySdkToolchain.IsSupported ? "Sdk.KeystoneHint" : "Native.KeystoneHint"))]);
         }
     }
 
@@ -1002,7 +1142,7 @@ public sealed class BuildEngine
     }
 
     /// <summary>Gói cùng Content ID đã có trong thư mục xuất: hỏi ghi đè / giữ bản cũ / huỷ.</summary>
-    internal static void ResolveOutputConflict(string outputFolder, string contentId, Func<IReadOnlyList<string>, OutputConflictChoice>? ask, Action<LogEntry> log, CancellationToken cancellationToken = default, string? patchReference = null)
+    internal static void ResolveOutputConflict(string outputFolder, string contentId, Func<IReadOnlyList<string>, OutputConflictChoice>? ask, Action<LogEntry> log, CancellationToken cancellationToken = default, string? patchReference = null, IReadOnlyCollection<string>? keep = null)
     {
         if (ask == null)
         {
@@ -1011,7 +1151,7 @@ public sealed class BuildEngine
 
         // Bản vá ghi ra UPDATE_<contentId>-….pkg: chỉ bản vá cũ cùng tên mới là trùng; gói gốc (thường nằm ngay trong thư mục xuất) không bao giờ bị hỏi ghi đè.
         var patch = !string.IsNullOrWhiteSpace(patchReference);
-        var existing = OutputConflict.Find(outputFolder, contentId, patch ? SonySdkBuilder.PatchPrefix : string.Empty, patch ? patchReference : null);
+        var existing = OutputConflict.Find(outputFolder, contentId, patch ? SonySdkBuilder.PatchPrefix : string.Empty, patch ? patchReference : null, keep);
         if (existing.Count == 0)
         {
             return;
@@ -1035,6 +1175,8 @@ public sealed class BuildEngine
     private static readonly string[] EmuFolders = { "fakelib", "fakelib2" };
 
     private static readonly HashSet<string> DlcEmuSet = new(DlcEmuInspector.Candidates(), StringComparer.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> AmprSet = new(AmprInspector.LeftoverCandidates(), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Dựng thư mục gương cho lượt tạo gói: bỏ những tệp không được vào gói và thay param.json bằng bản đã sửa, tất cả nằm trong
@@ -1111,6 +1253,7 @@ public sealed class BuildEngine
             skip.RemoveAll(path => path.Equals(relative, StringComparison.OrdinalIgnoreCase));
         }
 
+        using var pictures = PictureFiles.Create(request, appFolder, project, metadata, add, log);
 
         // Thư viện tự ghi vào thư mục nó đọc trong hai trường hợp: sinh sce_sys/param.json khi thiếu, và ghi
         // sce_sys/pfs-region-hints.json khi bật phân tích shuffle. Cả hai đều phải xảy ra trong gương, không phải trong nguồn.
@@ -1153,7 +1296,13 @@ public sealed class BuildEngine
         }
 
         LogCleanup(cleanup, Array.Empty<string>(), log);
-        return SourceMirror.CreateInAny(appFolder, MirrorWorkFolders(request.TemporaryFolder), plan, log, force: true);
+        var mirror = SourceMirror.CreateInAny(appFolder, MirrorWorkFolders(request.TemporaryFolder), plan, log, force: true);
+        if (mirror != null)
+        {
+            mirror.Pictures = pictures.Encoded;
+        }
+
+        return mirror;
     }
 
     /// <summary>
@@ -1243,7 +1392,8 @@ public sealed class BuildEngine
         var playgo = hidden.Where(PlayGoCleanup.IsCandidate).ToList();
         var dlc = hidden.Where(DlcEmuSet.Contains).ToList();
         var dump = hidden.Where(DumpLeftoverInspector.LooksLikeCandidate).Except(playgo, StringComparer.OrdinalIgnoreCase).Except(dlc, StringComparer.OrdinalIgnoreCase).ToList();
-        var ampr = hidden.Except(playgo, StringComparer.OrdinalIgnoreCase).Except(dlc, StringComparer.OrdinalIgnoreCase).Except(dump, StringComparer.OrdinalIgnoreCase).ToList();
+        var ampr = hidden.Where(AmprSet.Contains).ToList();
+        var data = hidden.Except([.. playgo, .. dlc, .. dump, .. ampr], StringComparer.OrdinalIgnoreCase).ToList();
         if (dump.Count > 0)
         {
             log(new LogEntry(LogLevel.Info, Loc.F("Plan.DumpLeftoversRemoved", string.Join(", ", dump.Select(folder => folder + "/")))));
@@ -1264,6 +1414,11 @@ public sealed class BuildEngine
             log(new LogEntry(LogLevel.Warning, Loc.F("Plan.DlcEmuRemoved", string.Join(", ", dlc))));
         }
 
+        if (data.Count > 0)
+        {
+            log(new LogEntry(LogLevel.Info, Loc.F("Plan.DlcDataLeftOut", string.Join(", ", data.Select(folder => folder + "/")))));
+        }
+
         if (emptyFolders.Count > 0)
         {
             log(new LogEntry(LogLevel.Info, Loc.F("Plan.EmptyFolderDropped", string.Join(", ", emptyFolders))));
@@ -1279,9 +1434,9 @@ public sealed class BuildEngine
             paths.AddRange(AmprInspector.LeftoverCandidates());
         }
 
-        if (!request.KeepDlcEmu)
+        if (!request.HoldsDlcEmu)
         {
-            paths.AddRange(DlcEmuInspector.Candidates());
+            paths.AddRange(request.DlcAsPackages ? DlcEmuInspector.DlcCandidates() : DlcEmuInspector.Candidates());
         }
 
         return paths;
@@ -1301,9 +1456,15 @@ public sealed class BuildEngine
             paths.AddRange(PlayGoCleanup.ListFolder(appFolder));
         }
 
-        if (!request.KeepDlcEmu)
+        if (!request.HoldsDlcEmu)
         {
-            paths.AddRange(DlcEmuInspector.Candidates());
+            paths.AddRange(request.DlcAsPackages ? DlcEmuInspector.DlcCandidates() : DlcEmuInspector.Candidates());
+        }
+
+        if (request.DlcAsPackages)
+        {
+            using var tree = GameTree.OfFolder(appFolder);
+            paths.AddRange(DlcPlan.FoldersToLeaveOut(tree));
         }
 
         if (request.RemoveDumpLeftovers)
@@ -1372,6 +1533,14 @@ public sealed class BuildEngine
                 paths.AddRange(invalid);
                 invalidPlayGo.AddRange(invalid);
                 log(new LogEntry(LogLevel.Warning, Loc.F("Plan.PlayGoInvalid", PlayGoCleanup.Describe(invalid))));
+            }
+
+            if (request.DlcAsPackages)
+            {
+                using var tree = GameTree.Open(source.Path);
+                var folders = tree == null ? [] : DlcPlan.FoldersToLeaveOut(tree);
+                paths.AddRange(folders);
+                present.AddRange(folders);
             }
 
             if (request.RemoveDumpLeftovers)

@@ -10,40 +10,15 @@ using PsViethoa.FpkgBuilder.Core.Services;
 namespace PsViethoa.FpkgBuilder.App.ViewModels;
 
 /// <summary>Một dòng game trong cột "FPKG đã cài trên PS5": icon tải dần, tên, PPSA · phiên bản · dung lượng, nơi cài.</summary>
-public sealed partial class RemoteGameRow : ObservableObject
+public sealed class RemoteGameRow(RemoteGame game)
 {
-    public RemoteGameRow(RemoteGame game)
-    {
-        Game = game;
-    }
-
-    public RemoteGame Game { get; }
+    public RemoteGame Game { get; } = game;
 
     public string Title => Game.DisplayTitle;
 
     public string TitleId => Game.TitleId;
 
-    /// <summary>"PPSA03355 · v01.003 · 8 GB".</summary>
-    public string Meta => Game.TitleId + (Game.Version.Length > 0 ? "  ·  v" + Game.Version : string.Empty) + "  ·  " + Formatters.Size(Game.PkgSize);
-
-    /// <summary>"ext1", "usb0" hoặc "Bộ nhớ trong".</summary>
-    public string LocationText => Game.Location == RemoteGame.InternalLocation ? Loc.T("Remote.Internal") : Game.Location;
-
     public bool IsRetail => !Game.IsFake;
-
-    public string Tip => Game.OriginalName.Length > 0 ? Game.PkgPath + "\n" + Loc.F("Remote.OriginalName", Game.OriginalName) : Game.PkgPath;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasIcon))]
-    private Bitmap? _icon;
-
-    public bool HasIcon => Icon != null;
-
-    public void RefreshTexts()
-    {
-        OnPropertyChanged(nameof(LocationText));
-        OnPropertyChanged(nameof(Tip));
-    }
 }
 
 /// <summary>
@@ -92,22 +67,6 @@ public sealed partial class RemoteFileRow : ObservableObject
     }
 
     public string SizeText => Formatters.Size(Entry.Size);
-
-    public Geometry? Icon
-    {
-        get
-        {
-            var kind = Kind;
-            if (Geometries[kind] == null && Avalonia.Application.Current?.TryGetResource(Kinds[kind].IconKey, null, out var value) == true)
-            {
-                Geometries[kind] = value as Geometry;
-            }
-
-            return Geometries[kind];
-        }
-    }
-
-    public IBrush IconBrush => Brushes[Kind];
 
     public bool IsChecked
     {

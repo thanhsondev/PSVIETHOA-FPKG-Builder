@@ -28,6 +28,7 @@ public sealed class PackageReader : IDisposable
 
     private readonly string _packagePath;
     private readonly string? _decryptedOuterPath;
+    private IDisposable? _source;
     private readonly NapsImageReader _image;
     private readonly PfsReader _pfs;
     private readonly Dictionary<string, PfsReader.File> _files;
@@ -78,6 +79,12 @@ public sealed class PackageReader : IDisposable
             throw new FileNotFoundException(Loc.T("Extract.FileMissing"), packagePath);
         }
 
+        if (Delta.DeltaUpdateView.IsUpdateFile(packagePath))
+        {
+            // Bảng tệp của bản mới nằm trong tệp cập nhật nên liệt kê được; nội dung của gói gốc thì phải mở bằng OpenInstalled.
+            return Open(Delta.DeltaPackageStack.OpenAlone(packagePath), packagePath, cancellationToken);
+        }
+
         var type = ProsperoPkgReader.DetectType(packagePath);
         switch (type)
         {
@@ -107,6 +114,7 @@ public sealed class PackageReader : IDisposable
             : PackageImageMode.Native;
 
         string? decrypted = null;
+        OuterBlockGuard? guard = null;
         Func<Stream> outerFactory;
         if (imageMode == PackageImageMode.PlaintextNoAuth)
         {
@@ -115,6 +123,7 @@ public sealed class PackageReader : IDisposable
             // SubStream của thư viện là cửa sổ "không sở hữu" luồng gốc: phải tự đóng FileStream khi kênh giải nén bị huỷ,
             // nếu không mỗi kênh để lại một handle mở trên tệp .pkg (Windows sẽ không cho xoá/đổi tên tệp cho tới khi GC dọn).
             outerFactory = () => new OwnedWindowStream(OpenSequential(packagePath), offset, size);
+            guard = new OuterBlockGuard(() => File.OpenRead(packagePath), (long)offset, (long)size);
         }
         else
         {
@@ -147,7 +156,7 @@ public sealed class PackageReader : IDisposable
         NapsImageReader? image = null;
         try
         {
-            image = new NapsImageReader(outerFactory, map.OuterSuperblockIndex, Math.Max(1, Math.Min(Environment.ProcessorCount, 8)));
+            image = new NapsImageReader(outerFactory, map.OuterSuperblockIndex, Math.Max(1, Math.Min(Environment.ProcessorCount, 8)), guard);
             cancellationToken.ThrowIfCancellationRequested();
 
             var superblock = LocateSuperblock(image, fih);
@@ -162,6 +171,46 @@ public sealed class PackageReader : IDisposable
                 TryDelete(decrypted);
             }
 
+            throw;
+        }
+    }
+
+    /// <summary>Bản cập nhật này có liệt kê được mà không cần gói gốc không.</summary>
+    internal static bool HasOwnFileTable(string updatePath, string passcode, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var reader = Open(updatePath, passcode, null, cancellationToken);
+            return true;
+        }
+        catch (Exception ex) when (ex.GetBaseException() is Delta.DeltaBaseMissingException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Mở trạng thái game trên máy: gói gốc cùng các bản cập nhật đã cài, ghép khi đọc chứ không ghi ra đĩa.</summary>
+    public static PackageReader OpenInstalled(string packagePath, IReadOnlyCollection<string> installedUpdates, string passcode, string? temporaryFolder, CancellationToken cancellationToken)
+    {
+        if (installedUpdates.Count == 0)
+        {
+            return Open(packagePath, passcode, temporaryFolder, cancellationToken);
+        }
+
+        return Open(Delta.DeltaPackageStack.Open(packagePath, installedUpdates), packagePath, cancellationToken);
+    }
+
+    private static PackageReader Open(Delta.DeltaPackageStack stack, string displayPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var reader = Open(stack.OpenStream, displayPath, Environment.ProcessorCount, cancellationToken);
+            reader._source = stack;
+            return reader;
+        }
+        catch
+        {
+            stack.Dispose();
             throw;
         }
     }
@@ -269,6 +318,7 @@ public sealed class PackageReader : IDisposable
     /// <summary>
     /// Giải nén các mục đã chọn (thư mục được tạo, tệp con của thư mục KHÔNG tự động thêm — giao diện tự chọn).
     /// <paramref name="decompress"/> = false giữ nguyên tệp nén PFSC (hiếm gặp trên PS5) ở dạng đã nén.
+    /// <paramref name="check"/> = true so từng khối đọc lên với bảng SHA3-256 trong gói; tệp nằm trên khối sai vào <see cref="ExtractResult.Damaged"/>.
     /// </summary>
     public ExtractResult Extract(
         IEnumerable<PackageEntry> entries,
@@ -276,7 +326,8 @@ public sealed class PackageReader : IDisposable
         IProgress<ExtractProgress>? progress,
         CancellationToken cancellationToken,
         int parallelism = 0,
-        bool decompress = true)
+        bool decompress = true,
+        bool check = false)
     {
         ThrowIfDisposed();
         if (string.IsNullOrWhiteSpace(outputFolder))
@@ -286,6 +337,7 @@ public sealed class PackageReader : IDisposable
 
         var root = Path.GetFullPath(outputFolder);
         Directory.CreateDirectory(root);
+        var isChecked = check && _image.EnableGuard();
         var selected = entries.Distinct().ToList();
         var workers = parallelism <= 0 ? Math.Clamp(Environment.ProcessorCount / 2, 2, 4) : Math.Clamp(parallelism, 1, 32);
         var warnings = new ConcurrentBag<string>();
@@ -408,7 +460,18 @@ public sealed class PackageReader : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         watch.Stop();
         Report(true);
-        return new ExtractResult(root, files.Length, totalBytes, watch.Elapsed, warnings.ToArray());
+        var bad = isChecked ? _image.DamagedRanges() : [];
+        return new ExtractResult(root, files.Length, totalBytes, watch.Elapsed, warnings.ToArray())
+        {
+            Damaged = bad.Count == 0 ? [] : files.Where(file => bad.Any(range => file.Size > 0 && range.Start < file.Offset + file.CompressedSize && range.End > file.Offset)).Select(file => file.Path).Order(StringComparer.Ordinal).ToArray(),
+        };
+    }
+
+    /// <summary>Trong số các mục này đã có tệp nào nằm sẵn ở thư mục đích chưa: có thì trích ra là đè lên nó.</summary>
+    public static bool AnyExists(IEnumerable<PackageEntry> entries, string outputFolder)
+    {
+        var root = Path.GetFullPath(outputFolder);
+        return Directory.Exists(root) && entries.Any(entry => !entry.IsDirectory && File.Exists(SafeTarget(root, entry.Path)));
     }
 
     /// <summary>Giải nén toàn bộ ảnh trong.</summary>
@@ -422,7 +485,7 @@ public sealed class PackageReader : IDisposable
     public static IReadOnlyList<string> ExportCntEntries(string packagePath, string outputFolder, string passcode, CancellationToken cancellationToken)
     {
         ValidatePasscode(passcode);
-        return ExportWithStaging(outputFolder, "psviethoa-cnt-", cancellationToken, target => ProsperoPackageArchive.ExtractCntEntries(packagePath, target, passcode, includeEncrypted: true));
+        return ExportWithStaging(outputFolder, "psviethoa-cnt-", cancellationToken, target => WithContainerOf(packagePath, path => ProsperoPackageArchive.ExtractCntEntries(path, target, passcode, includeEncrypted: true)));
     }
 
     /// <summary>
@@ -461,11 +524,57 @@ public sealed class PackageReader : IDisposable
         }
     }
 
+    /// <summary>Như trên cho gói gốc cùng các bản cập nhật đã cài: CNT nằm trong bản cập nhật cuối.</summary>
+    internal static IReadOnlyList<string> ExportSceSys(string packagePath, IReadOnlyCollection<string> installedUpdates, string outputFolder, string passcode, CancellationToken cancellationToken)
+    {
+        if (installedUpdates.Count == 0)
+        {
+            return ExportSceSys(packagePath, outputFolder, passcode, cancellationToken);
+        }
+
+        using var image = Delta.DeltaPackageImage.Open(packagePath, installedUpdates);
+        return WithContainerFile(image.Cnt, path => ExportSceSys(path, outputFolder, passcode, cancellationToken));
+    }
+
+    /// <summary>Tệp mà thư viện đọc được CNT từ đó: chính gói, hoặc CNT lấy ra từ bản cập nhật.</summary>
+    private static T WithContainerOf<T>(string packagePath, Func<string, T> action)
+    {
+        if (!Delta.DeltaUpdateView.IsUpdateFile(packagePath))
+        {
+            return action(packagePath);
+        }
+
+        using var view = Delta.DeltaUpdateView.Open(packagePath);
+        return WithContainerFile(view.Container, action);
+    }
+
+    /// <summary>Thư viện chỉ đọc CNT từ một tệp: ghi CNT ra thư mục tạm trong lúc chạy <paramref name="action"/>.</summary>
+    internal static T WithContainerFile<T>(byte[] container, Func<string, T> action)
+    {
+        var folder = CreateRealTemporaryDirectory("psviethoa-cnt-");
+        try
+        {
+            var path = Path.Combine(folder, "container.pkg");
+            File.WriteAllBytes(path, container);
+            return action(path);
+        }
+        finally
+        {
+            BuildEngine.TryDeleteDirectory(folder);
+        }
+    }
+
     /// <summary>Tệp CNT nào là dữ liệu sce_sys thật (không phải bảng nội bộ của container).</summary>
     public static bool IsSceSysPayload(string relativePath)
     {
         var name = Path.GetFileName(relativePath);
         if (name.Length == 0 || name[0] == '.')
+        {
+            return false;
+        }
+
+        // Bản cập nhật ghi kèm param.json của gói gốc và của trạng thái trước: không phải tệp của game.
+        if (relativePath is "origin-param.json" or "target-param.json")
         {
             return false;
         }
@@ -617,7 +726,7 @@ public sealed class PackageReader : IDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ProsperoPackageArchive.ExtractCntEntries(packagePath, staging, passcode, includeEncrypted: true);
+            WithContainerOf(packagePath, path => ProsperoPackageArchive.ExtractCntEntries(path, staging, passcode, includeEncrypted: true));
             return staging;
         }
         catch (Exception)
@@ -636,6 +745,7 @@ public sealed class PackageReader : IDisposable
 
         _disposed = true;
         _image.Dispose();
+        _source?.Dispose();
         if (_decryptedOuterPath != null)
         {
             TryDelete(_decryptedOuterPath);
@@ -1014,6 +1124,9 @@ internal sealed class NapsImageReader : IMemoryReader
     private readonly long _outerSuperblockOffset;
     private readonly int _maxChannels;
     private readonly NapsLayoutDocument _layout;
+    private readonly NapsConstantBlocks _constants;
+    private readonly IReadOnlyList<ProsperoNapsSpan> _spans;
+    private readonly OuterBlockGuard? _guard;
     private readonly (long Start, long End)[] _holes;
     private readonly ConcurrentBag<DecodeChannel> _idle = new();
     private readonly List<DecodeChannel> _all = new();
@@ -1024,9 +1137,10 @@ internal sealed class NapsImageReader : IMemoryReader
     private long _decodes;
     private bool _disposed;
 
-    public NapsImageReader(Func<Stream> outerFactory, int outerSuperblockIndex, int maxChannels)
+    public NapsImageReader(Func<Stream> outerFactory, int outerSuperblockIndex, int maxChannels, OuterBlockGuard? guard = null)
     {
-        _outerFactory = outerFactory;
+        _guard = guard;
+        _outerFactory = guard == null ? outerFactory : () => guard.Wrap(outerFactory());
         _outerSuperblockOffset = (long)outerSuperblockIndex * 65536L;
         _maxChannels = Math.Max(1, maxChannels);
         _channelSlots = new SemaphoreSlim(_maxChannels, _maxChannels);
@@ -1035,6 +1149,8 @@ internal sealed class NapsImageReader : IMemoryReader
         var first = new DecodeChannel(_outerFactory(), _outerSuperblockOffset, null);
         _layout = first.ReadLayout();
         first.Layout = _layout;
+        _spans = ProsperoNapsImage.BuildPlan(_layout).Spans;
+        _constants = new NapsConstantBlocks(_spans);
         _all.Add(first);
         _idle.Add(first);
 
@@ -1056,6 +1172,29 @@ internal sealed class NapsImageReader : IMemoryReader
 
     /// <summary>Số lần giải nén khối (thống kê).</summary>
     public long Decodes => Interlocked.Read(ref _decodes);
+
+    /// <summary>Từ đây mọi khối đọc lên được so với bảng SHA3-256 của gói. False: gói không so được.</summary>
+    public bool EnableGuard()
+    {
+        if (_guard?.Enable() != true)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            // Khối đã giải nén trước lúc bật thì chưa ai so.
+            _cache.Clear();
+            _lru.Clear();
+        }
+
+        return true;
+    }
+
+    /// <summary>Các đoạn của ảnh logic có dữ liệu nằm trên khối sai.</summary>
+    public IReadOnlyList<(long Start, long End)> DamagedRanges() => _guard is not { HasBad: true } guard
+        ? []
+        : _spans.Where(span => guard.IsBad(span.StoredOffset, span.CompressedLength)).Select(span => ((long)span.UncompressedOffset, (long)span.UncompressedOffset + span.UncompressedLength)).ToList();
 
     public void Read(long pos, byte[] buf, int offset, int count)
     {
@@ -1180,12 +1319,45 @@ internal sealed class NapsImageReader : IMemoryReader
         var channel = Rent();
         try
         {
-            return channel.DecompressRange(offset, length);
+            byte[] data;
+            try
+            {
+                data = channel.DecompressRange(offset, length);
+            }
+            catch (Exception ex) when (_guard is { HasBad: true } && ex is not (OperationCanceledException or ObjectDisposedException))
+            {
+                data = DecodeAround(channel, offset, length);
+            }
+
+            _constants.Repair(channel.Image, offset, data);
+            return data;
         }
         finally
         {
             Return(channel);
         }
+    }
+
+    /// <summary>Đoạn này có khối sai nên giải nén cả đoạn không được: giải từng phần, phần nào hỏng thì để 0 để các tệp khác trong cùng đoạn vẫn ra đúng.</summary>
+    private byte[] DecodeAround(DecodeChannel channel, long offset, int length)
+    {
+        var data = new byte[length];
+        foreach (var span in _spans.Where(span => span.UncompressedOffset < offset + length && span.UncompressedOffset + span.UncompressedLength > offset))
+        {
+            var start = Math.Max(span.UncompressedOffset, offset);
+            var end = Math.Min((long)span.UncompressedOffset + span.UncompressedLength, offset + length);
+            try
+            {
+                channel.Reset();
+                channel.DecompressRange(start, (int)(end - start)).CopyTo(data, start - offset);
+            }
+            catch (Exception) when (_guard!.IsBad(span.StoredOffset, span.CompressedLength))
+            {
+            }
+        }
+
+        channel.Reset();
+        return data;
     }
 
     private DecodeChannel Rent()
@@ -1287,6 +1459,9 @@ internal sealed class NapsImageReader : IMemoryReader
             Layout = layout;
         }
 
+        /// <summary>pfs_image.dat: ảnh trong đã nén.</summary>
+        public Stream Image => _image;
+
         private NapsLayoutDocument? _layout;
         private Stream? _logical;
 
@@ -1299,6 +1474,13 @@ internal sealed class NapsImageReader : IMemoryReader
                 _logical?.Dispose();
                 _logical = null;
             }
+        }
+
+        /// <summary>Bỏ luồng giải nén đang dở sau một lỗi.</summary>
+        public void Reset()
+        {
+            _logical?.Dispose();
+            _logical = null;
         }
 
         public NapsLayoutDocument ReadLayout() =>

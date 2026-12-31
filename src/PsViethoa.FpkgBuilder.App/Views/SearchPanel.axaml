@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.SearchPanel"
+             x:DataType="vm:MainViewModel">
+    <Panel>
+        <Border Name="Scrim" Background="{DynamicResource IosScrim}" />
+        <Border Width="520" MaxHeight="520" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,90,0,40" Background="{DynamicResource IosCard}" BorderBrush="{DynamicResource IosLine}" BorderThickness="1"
+                CornerRadius="16" BoxShadow="{DynamicResource IosMenuShadow}" ClipToBounds="False">
+            <Grid RowDefinitions="Auto,Auto,*">
+                <Grid ColumnDefinitions="Auto,*" Margin="18,12,14,10">
+                    <PathIcon Classes="ink2" Data="{StaticResource IconSearch}" />
+                    <TextBox Grid.Column="1" Name="Query" Classes="bare" FontSize="16" Text="{Binding SearchText, Mode=TwoWay}" Watermark="{l:T Shell.Search}" AutomationProperties.Name="{l:T Shell.Search}" />
+                </Grid>
+                <Border Grid.Row="1" Classes="line" />
+                <Panel Grid.Row="2">
+                    <ListBox Name="Hits" Classes="quiet" Margin="6" ItemsSource="{Binding SearchHits}" SelectedIndex="{Binding SearchIndex, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="shell:PageHit">
+                                <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="30">
+                                    <PathIcon Classes="ink2" Data="{Binding Icon}" Width="18" Height="18" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="2" Classes="tag quiet">
+                                        <TextBlock Text="{Binding Zone.Title}" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="s" Margin="20,16" Text="{l:T Shell.NoMatch}" IsVisible="{Binding HasNoHits}" />
+                </Panel>
+            </Grid>
+        </Border>
+    </Panel>
+</UserControl>

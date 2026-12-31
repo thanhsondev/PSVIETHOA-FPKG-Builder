@@ -2,10 +2,17 @@ using System.Globalization;
 
 namespace PsViethoa.FpkgBuilder.Core.Services;
 
-/// <summary>Định dạng dung lượng, thời gian, tốc độ theo kiểu tiếng Việt.</summary>
+/// <summary>Dung lượng, tốc độ, thời gian và phần trăm, viết theo lối của ngôn ngữ đang dùng ("1.4 GB", "1,4 GB", "1,4 Go", "1,4 ГБ").</summary>
 public static class Formatters
 {
-    private static readonly string[] Units = ["B", "KB", "MB", "GB", "TB"];
+    private static readonly string[] Latin = ["B", "KB", "MB", "GB", "TB"];
+    private static readonly string[] French = ["o", "Ko", "Mo", "Go", "To"];
+    private static readonly string[] Russian = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    private static readonly string[] Arabic = ["بايت", "ك.ب", "م.ب", "غ.ب", "ت.ب"];
+
+    private static string Language => Localization.Loc.Current.Language;
+
+    private static string[] Units => Language switch { "fr" => French, "ru" => Russian, "ar" => Arabic, _ => Latin };
 
     public static string Size(long bytes)
     {
@@ -16,21 +23,36 @@ public static class Formatters
 
         double value = bytes;
         var unit = 0;
-        while (value >= 1024 && unit < Units.Length - 1)
+        var units = Units;
+        while (value >= 1024 && unit < units.Length - 1)
         {
             value /= 1024;
             unit++;
         }
 
         return unit == 0
-            ? $"{bytes.ToString("N0", CultureInfo.InvariantCulture)} B"
-            : $"{value.ToString(value >= 100 ? "0" : "0.#", CultureInfo.InvariantCulture)} {Units[unit]}";
+            ? $"{Count(bytes)} {units[0]}"
+            : $"{value.ToString(value >= 100 ? "0" : "0.#", Localization.Loc.Numbers)} {units[unit]}";
+    }
+
+    /// <summary>"18,4 / 204 GB": đã xong trên tổng số, cùng đơn vị của tổng.</summary>
+    public static string Pair(long done, long total)
+    {
+        var text = Size(total);
+        var cut = text.LastIndexOf(' ');
+        var unit = Array.IndexOf(Units, text[(cut + 1)..]);
+        return unit <= 0
+            ? Count(done) + " / " + text
+            : (Math.Clamp(done, 0, total) / Math.Pow(1024, unit)).ToString("0.0", Localization.Loc.Numbers) + " / " + text;
     }
 
     public static string SizeWithBytes(long bytes) =>
-        $"{Size(bytes)} ({bytes.ToString("N0", CultureInfo.InvariantCulture)} byte)";
+        $"{Size(bytes)} ({Count(bytes)} byte)";
 
-    public static string Count(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+    public static string Count(long value) => value.ToString("N0", Localization.Loc.Numbers);
+
+    /// <summary>"34%", hay "34 %" (dấu cách không ngắt dòng) ở những tiếng viết như vậy.</summary>
+    public static string Percent(double value) => value.ToString("0", CultureInfo.InvariantCulture) + (Language is "ru" or "fr" or "de" or "es" ? "\u00A0%" : "%");
 
     /// <summary>Đồng hồ mm:ss hoặc h:mm:ss.</summary>
     public static string Clock(TimeSpan span)
@@ -67,5 +89,5 @@ public static class Formatters
     }
 
     public static string Rate(double bytesPerSecond) =>
-        bytesPerSecond <= 0 ? "—" : $"{Size((long)bytesPerSecond)}/s";
+        bytesPerSecond <= 0 ? "—" : Size((long)bytesPerSecond) + (Language switch { "ru" => "/с", "ar" => "/ث", _ => "/s" });
 }

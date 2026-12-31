@@ -1,0 +1,20 @@
+{
+  "Saves.Error.GameRunning": "Cannot overwrite saves while {0} ({1}) is running on the PS5. Close the game and try again.",
+  "Saves.Error.NoSaveFiles": "No save files were found on the console for {0}.",
+  "Saves.Error.SaveChanging": "The game is writing its save for {0}, so a complete backup could not be taken. Wait a few seconds or close the game, then try again.",
+  "Saves.Error.BackupVerifyFailed": "The new backup did not match when it was checked ({0}), so it was not kept. Try again.",
+  "Saves.Error.InvalidBackup": "This file is not a valid save backup ({0}).",
+  "Saves.Error.BackupCorrupt": "The save backup is damaged or does not match its checksum ({0}).",
+  "Saves.Error.InvalidExport": "This file is not a valid exported save archive ({0}).",
+  "Saves.Error.UnsafeZipPath": "The archive contains an unsafe file path: {0}.",
+  "Saves.Error.MissingPart": "The target save for {1} on the console does not contain part \"{0}\".",
+  "Saves.Error.SaveTooSmall": "The target save part \"{0}\" is too small for the new content ({1} bytes needed, {2} bytes container size).",
+  "Saves.Error.SaveTooSmallOnWrite": "The target save part \"{0}\" ran out of space while writing ({1}).",
+  "Saves.Error.RolledBack": "The operation failed ({0}). The previous save on the console was restored from the automatic backup.",
+  "Saves.Error.RollbackFailed": "The operation failed ({0}), and restoring the previous save also failed ({1}). Your automatic backup is kept at: {2}",
+  "Saves.Error.RollbackFailedNoBackup": "The operation failed ({0}), and cleaning up the partial write on the console also failed ({1}).",
+  "ConsoleBackup.Error.NoGroups": "Select at least one group to back up or restore.",
+  "ConsoleBackup.Error.InvalidSnapshot": "This folder is not a complete console backup ({0}).",
+  "ConsoleBackup.Error.UnsafeRestorePath": "Refused to restore a file outside the allowed folder for this group: {0}.",
+  "ConsoleBackup.Error.MissingLocalFile": "A file listed in the backup manifest is missing on disk: {0}."
+}

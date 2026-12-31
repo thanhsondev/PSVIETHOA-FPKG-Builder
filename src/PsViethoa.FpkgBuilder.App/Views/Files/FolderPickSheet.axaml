@@ -1,0 +1,51 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.FolderPickSheet" x:DataType="files:FilePane" Width="560" Height="640" IsFixed="True">
+    <!-- Chọn thư mục đích trên PS5: bấm vào thư mục là mở -->
+    <c:SheetBody.Footer>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Click="Cancel_Click" Content="{l:T Common.Cancel}" />
+            <Button Name="OkButton" Classes="primary" MinWidth="120" Click="Ok_Click" />
+        </StackPanel>
+    </c:SheetBody.Footer>
+    <DockPanel>
+        <ItemsControl Name="DriveList" DockPanel.Dock="Top" Margin="0,0,0,12">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="files:FilePlace">
+                    <ios:Card Classes="round"><Button Classes="drive" Tag="{Binding Path}"><StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" /><TextBlock Text="{Binding Name}" /><TextBlock Classes="free" Text="{Binding Detail}" /></StackPanel></Button></ios:Card>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ios:Card>
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="Auto,*,Auto" Height="52" Margin="10,0,14,0">
+                    <Button Classes="icon" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}" ToolTip.Tip="{l:T Files.Up}" AutomationProperties.Name="{l:T Files.Up}"><PathIcon Classes="sm" Data="{StaticResource IconArrowUp}" /></Button>
+                    <TextBlock Grid.Column="1" Classes="t" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" Margin="8,0" />
+                    <Button Grid.Column="2" Classes="small" Content="{l:T Files.NewFolder}" Click="NewFolder_Click" />
+                </Grid>
+                <Border Height="0.5" VerticalAlignment="Bottom" Background="{DynamicResource IosLine}" Margin="18,0" />
+                <Panel Grid.Row="1" Margin="6">
+                    <ListBox Name="List" Classes="quiet" ItemsSource="{Binding Items}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="files:FileItem">
+                                <Grid ColumnDefinitions="30,*" IsEnabled="{Binding IsFolder}" Opacity="{Binding IsFolder, Converter={x:Static views:FolderPickSheet.Fade}}">
+                                    <Image Source="{StaticResource FolderImage}" Width="26" Height="26" IsVisible="{Binding IsFolder}" />
+                                    <PathIcon Classes="ink2" Data="{Binding Icon}" IsVisible="{Binding !IsFolder}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <c:EmptyState Text="{l:T Files.Empty}" IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" />
+                    <c:EmptyState Icon="{StaticResource IconAlertCircle}" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                </Panel>
+            </Grid>
+        </ios:Card>
+    </DockPanel>
+</c:SheetBody>

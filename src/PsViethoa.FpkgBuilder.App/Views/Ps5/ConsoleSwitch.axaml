@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ConsoleSwitch"
+             x:DataType="vm:ConsoleHub">
+    <!-- PS5 đang dùng; bấm để đổi máy, thêm, đổi tên, gỡ, khởi động helper -->
+    <ios:GlassPanel IsStill="True">
+        <Button Name="Open" Classes="capsule plain" ToolTip.Tip="{Binding Current?.StatusText}" AutomationProperties.Name="{l:T Console.Switch}">
+            <Panel>
+                <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding HasConsole}">
+                    <c:ConsoleBadge Dot="{Binding Current?.CapsuleDot, FallbackValue=None, TargetNullValue=None}" />
+                    <TextBlock Name="Words" Text="{Binding Current?.CapsuleText}" FontWeight="{x:Static ios:IosConverters.Strong14}" TextTrimming="CharacterEllipsis" MaxWidth="160" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding !HasConsole}">
+                    <c:ConsoleBadge />
+                    <TextBlock Name="AddWords" Text="{l:T Console.Capsule.None}" FontWeight="{x:Static ios:IosConverters.Strong14}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Panel>
+        </Button>
+    </ios:GlassPanel>
+</UserControl>

@@ -52,6 +52,9 @@ public sealed class SourceMirror : IDisposable
     /// <summary>Thư mục mà thư viện sẽ đọc.</summary>
     public string Path => _root;
 
+    /// <summary>Ảnh DDS của sce_sys do công cụ tự mã hoá thêm vào gương (<see cref="PictureFiles"/>).</summary>
+    public IReadOnlyList<string> Pictures { get; set; } = [];
+
     /// <summary>
     /// Dựng gương cho <paramref name="sourceFolder"/> trong <paramref name="workFolder"/>. Trả về null khi kế hoạch rỗng
     /// (không cần bỏ hay sửa gì, thư viện đọc thẳng nguồn) hoặc khi không dựng được liên kết (người gọi tự quyết định).

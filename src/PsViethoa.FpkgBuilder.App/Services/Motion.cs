@@ -1,121 +1,157 @@
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
-using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using PsViethoa.FpkgBuilder.App.Controls.Ios;
 
 namespace PsViethoa.FpkgBuilder.App.Services;
 
 /// <summary>
-/// Chuyển động ngắn, có mục đích (160–320 ms, ease-out): trang mới hiện lên, huy hiệu bật lên khi đổi nhóm. Tắt hẳn khi người dùng
-/// tắt "Hiệu ứng chuyển động" hoặc khi chụp màn hình tự động (ảnh không bắt được khung hình dở dang).
+/// Chuyển động của ứng dụng: ngắn, chỉ ở chỗ vừa có gì xảy ra, lúc nào cũng ngắt được và không bao giờ chặn chuột. Hệ điều hành xin bớt chuyển động, hay người
+/// dùng tắt "Hiệu ứng chuyển động", thì chỉ còn mờ dần, không còn gì di chuyển. Chụp màn hình tự động thì đứng yên hẳn. Việc bắt đầu từ bàn phím không có
+/// chuyển động. Đứng yên thì không có gì chạy.
 /// </summary>
 public static class Motion
 {
-    /// <summary>Người dùng tắt hiệu ứng (cài đặt) hoặc đang chụp màn hình tự động.</summary>
-    public static bool Suppressed { get; set; }
+    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(120);
+    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(180);
+    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(260);
 
-    public static bool Enabled => !Suppressed;
+    public static readonly Easing EaseOut = new SplineEasing(0.23, 1, 0.32, 1);
+    public static readonly Easing EaseInOut = new SplineEasing(0.77, 0, 0.175, 1);
+    public static readonly Easing EaseDrawer = new SplineEasing(0.32, 0.72, 0, 1);
 
-    /// <summary>Nội dung vào khung nhìn: mờ → rõ và trồi lên vài điểm ảnh.</summary>
-    public static void Enter(Visual? target, double rise = 12, int milliseconds = 240)
+    /// <summary>Lò xo không nảy, gần đúng.</summary>
+    public static readonly Easing EaseSoft = new SplineEasing(0.22, 1, 0.36, 1);
+
+    /// <summary>Đang chụp màn hình tự động: ảnh không bắt được khung hình dở dang.</summary>
+    public static bool Suppressed
     {
-        if (target == null)
-        {
-            return;
-        }
+        get => MotionSettings.Suppressed;
+        set => MotionSettings.Suppressed = value;
+    }
 
+    /// <summary>Được phép di chuyển, phóng, trượt.</summary>
+    public static bool Moves => MotionSettings.Moves;
+
+    /// <summary>Được phép mờ dần.</summary>
+    public static bool Fades => !MotionSettings.Suppressed;
+
+    /// <summary>Công tắc "Chuyển động" trong Cài đặt.</summary>
+    public static void SetUserReduced(bool reduced) => MotionSettings.UserReduceMotion = reduced;
+
+    // ───────── Dùng chung ─────────
+
+    /// <summary>Trang vừa đổi: chỉ mờ → rõ, không nhúc nhích.</summary>
+    public static void FadeIn(Visual target, TimeSpan? duration = null)
+    {
         target.Opacity = 1;
-        if (!Enabled)
+        if (Fades)
+        {
+            Run(target, duration ?? Fast, EaseOut, TimeSpan.Zero, (Visual.OpacityProperty, 0d, 1d));
+        }
+    }
+
+    /// <summary>Hàng vừa thả vào danh sách: rõ dần và trồi lên 8 px. Năm hàng đầu cách nhau 40 ms, các hàng sau đi cùng hàng thứ năm.</summary>
+    public static void Land(Visual target, int index)
+    {
+        if (!Fades)
         {
             return;
         }
 
-        // Animation của TranslateTransform.Y phải chạy trên chính control: TransformAnimator của Avalonia tự tìm transform trong
-        // RenderTransform. Chạy trên đối tượng TranslateTransform sẽ ném InvalidCastException trong Task — Task đó không ai đọc,
-        // bị bộ thu gom rác ném lại và hiện thành "Lỗi bất ngờ" lúc nào đó sau này (ví dụ ngay khi đóng gói xong).
-        EnsureTranslate(target);
-        Observe(new Animation
+        var delay = TimeSpan.FromMilliseconds(40 * Math.Clamp(index, 0, 4));
+        if (Moves)
         {
-            Duration = TimeSpan.FromMilliseconds(milliseconds),
-            Easing = new CubicEaseOut(),
-            FillMode = FillMode.None,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, 0d), new Setter(TranslateTransform.YProperty, rise) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 1d), new Setter(TranslateTransform.YProperty, 0d) } },
-            },
-        }.RunAsync(target));
+            EnsureTranslate(target);
+            Run(target, Base, EaseOut, delay, (Visual.OpacityProperty, 0d, 1d), (TranslateTransform.YProperty, 8d, 0d));
+        }
+        else
+        {
+            Run(target, Base, EaseOut, delay, (Visual.OpacityProperty, 0d, 1d));
+        }
     }
 
-    /// <summary>Bật lên kiểu lò xo từ 70 %.</summary>
-    public static void Pop(Visual? target, double from = 0.7, int milliseconds = 320)
+    /// <summary>Đổi trang trong một vùng: nội dung trượt vào từ phía ô nền của thanh chọn vừa trượt tới.</summary>
+    public static void Slide(Visual target, double from)
     {
-        if (target == null || !Enabled)
+        if (Moves)
+        {
+            EnsureTranslate(target);
+            Run(target, TimeSpan.FromMilliseconds(380), EaseSoft, TimeSpan.Zero, (Visual.OpacityProperty, 0d, 1d), (TranslateTransform.XProperty, from, 0d));
+        }
+        else
+        {
+            FadeIn(target);
+        }
+    }
+
+    /// <summary>Trượt lên từ mép dưới (dải hoạt động).</summary>
+    public static void SlideUp(Visual target, double distance)
+    {
+        if (Moves)
+        {
+            EnsureTranslate(target);
+            Run(target, Slow, EaseDrawer, TimeSpan.Zero, (TranslateTransform.YProperty, distance, 0d));
+        }
+        else
+        {
+            FadeIn(target);
+        }
+    }
+
+    /// <summary>Mờ dần rồi mới gỡ khỏi màn hình. Không có chuyển động thì trả về ngay.</summary>
+    public static async Task FadeOutAsync(Visual target, TimeSpan duration)
+    {
+        if (!Fades)
         {
             return;
         }
 
-        EnsureScale(target);
-        var animation = new Animation
+        try
         {
-            Duration = TimeSpan.FromMilliseconds(milliseconds),
-            Easing = new BackEaseOut(),
-            Children =
+            await new Animation
             {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(ScaleTransform.ScaleXProperty, from), new Setter(ScaleTransform.ScaleYProperty, from) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(ScaleTransform.ScaleXProperty, 1d), new Setter(ScaleTransform.ScaleYProperty, 1d) } },
-            },
-        };
-        Observe(animation.RunAsync(target));
+                Duration = duration,
+                Easing = EaseOut,
+                FillMode = FillMode.Forward,
+                Children = { new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, target.Opacity) } }, new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 0d) } } },
+            }.RunAsync(target);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("Motion: " + ex.Message);
+        }
     }
 
-    /// <summary>Hiệu ứng chỉ để trang trí: lỗi của nó được ghi chẩn đoán rồi bỏ qua, không bao giờ thành lỗi của ứng dụng.</summary>
-    private static void Observe(Task task)
+    private static void Run(Visual target, TimeSpan duration, Easing easing, TimeSpan delay, params (AvaloniaProperty Property, double From, double To)[] values)
     {
-        if (task.IsCompleted)
+        // Animation của TranslateTransform.Y phải chạy trên chính control: TransformAnimator của Avalonia tự tìm transform trong RenderTransform. Chạy trên đối
+        // tượng TranslateTransform sẽ ném InvalidCastException trong một Task không ai đọc, về sau hiện thành "Lỗi bất ngờ".
+        var first = new KeyFrame { Cue = new Cue(0) };
+        var last = new KeyFrame { Cue = new Cue(1) };
+        foreach (var (property, from, to) in values)
         {
-            if (task.IsFaulted)
-            {
-                DebugLog.Write("Motion: " + task.Exception?.GetBaseException().Message);
-            }
-
-            return;
+            first.Setters.Add(new Setter(property, from));
+            last.Setters.Add(new Setter(property, to));
         }
 
-        task.ContinueWith(
-            t => DebugLog.Write("Motion: " + t.Exception?.GetBaseException().Message),
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        Observe(new Animation { Duration = duration, Delay = delay, Easing = easing, FillMode = FillMode.Backward, Children = { first, last } }.RunAsync(target));
     }
 
-    private static TranslateTransform EnsureTranslate(Visual target)
+    /// <summary>Chuyển động chỉ để trang trí: lỗi của nó được ghi chẩn đoán rồi bỏ qua, không bao giờ thành lỗi của ứng dụng.</summary>
+    private static void Observe(Task task) => task.ContinueWith(
+        t => DebugLog.Write("Motion: " + t.Exception?.GetBaseException().Message),
+        CancellationToken.None,
+        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+        TaskScheduler.Default);
+
+    private static void EnsureTranslate(Visual target)
     {
-        switch (target.RenderTransform)
+        if (target.RenderTransform is not TranslateTransform)
         {
-            case TranslateTransform translate:
-                return translate;
-            case TransformGroup group when group.Children.OfType<TranslateTransform>().FirstOrDefault() is { } inner:
-                return inner;
+            target.RenderTransform = new TranslateTransform();
         }
-
-        var fresh = new TranslateTransform();
-        target.RenderTransform = fresh;
-        return fresh;
-    }
-
-    private static ScaleTransform EnsureScale(Visual target)
-    {
-        if (target.RenderTransform is ScaleTransform scale)
-        {
-            return scale;
-        }
-
-        target.RenderTransformOrigin = RelativePoint.Center;
-        var fresh = new ScaleTransform(1, 1);
-        target.RenderTransform = fresh;
-        return fresh;
     }
 }

@@ -102,6 +102,20 @@ internal static class Ps4Commands
             return 1;
         }
 
+        // --engine auto|native|sony, hoặc đường dẫn một orbis-pub-cmd.exe riêng (như trước nay). Ngoài Windows mọi lựa chọn đều là engine của ứng dụng.
+        var engine = (arguments.Get("engine") ?? string.Empty).Trim();
+        var (engineKind, customTool) = engine.ToLowerInvariant() switch
+        {
+            "" or "auto" => (Ps4EngineKind.Automatic, string.Empty),
+            "native" => (Ps4EngineKind.Native, string.Empty),
+            "sony" => (Ps4EngineKind.Sony, string.Empty),
+            _ => (Ps4EngineKind.Sony, engine),
+        };
+        if (engineKind == Ps4EngineKind.Sony && kind != Ps4JobKind.Extract && !OperatingSystem.IsWindows())
+        {
+            Console.WriteLine(Loc.F("Ps4.Cli.OwnEngineOnly", engine));
+        }
+
         var request = new Ps4JobRequest(
             kind,
             Path.GetFullPath(source),
@@ -111,11 +125,12 @@ internal static class Ps4Commands
             arguments.Get("version") ?? string.Empty,
             arguments.Has("verify"),
             arguments.Has("gp4-only"),
-            arguments.Get("engine") ?? string.Empty,
+            customTool,
             arguments.GetAll("only").ToArray() is { Length: > 0 } only ? only : null,
             arguments.Get("entitlement-key") ?? string.Empty,
             arguments.Get("base-passcode") ?? string.Empty,
-            arguments.Get("sfo") ?? string.Empty);
+            arguments.Get("sfo") ?? string.Empty,
+            engineKind);
 
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (_, e) =>
@@ -168,7 +183,16 @@ internal static class Ps4Commands
         catch (Ps4JobFailureException ex) when (ex.InnerException is OperationCanceledException || cancellation.IsCancellationRequested)
         {
             ClearProgress(ref lastLine);
-            Console.Error.WriteLine(Loc.F("Ps4.Cli.Stopped", ex.Folder));
+            if (Ps4JobRunner.KeepsOnlyLogWhenStopped(request))
+            {
+                Console.Error.WriteLine(ex.Message);
+                Console.Error.WriteLine(Loc.F("Ps4.Cli.Log", Path.Combine(ex.Folder, "job.log")));
+            }
+            else
+            {
+                Console.Error.WriteLine(Loc.F("Ps4.Cli.Stopped", ex.Folder));
+            }
+
             return 3;
         }
         catch (Ps4JobFailureException ex)

@@ -1,0 +1,23 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.DlcSheet"
+             x:DataType="vm:MainViewModel" Width="760" Title="{l:T Dlc.ChooseButton}">
+    <c:SheetBody.Footer>
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="s wrap" Text="{Binding DlcJob.ExpectedText}" VerticalAlignment="Center" Margin="6,0,16,0" />
+            <Button Grid.Column="1" Classes="primary" MinWidth="220" Content="{Binding Dlc.BuildText}" Command="{Binding Dlc.BuildChosenCommand}" />
+        </Grid>
+    </c:SheetBody.Footer>
+    <StackPanel>
+        <TextBlock Classes="s wrap" Text="{Binding DlcSheetNote}" Margin="6,0,6,14" />
+        <ios:PillBar Compact="True" AllowsNone="True" HorizontalAlignment="Left" Margin="0,0,0,14" SelectedIndex="{Binding Dlc.KindIndex, Mode=TwoWay}" IsVisible="{Binding Dlc.HasKinds}" AutomationProperties.Name="{l:T Dlc.ChooseButton}">
+            <ios:PillItem Header="{l:T Dlc.Pick.All}" /><ios:PillItem Header="{l:T Dlc.UnlockOnly}" /><ios:PillItem Header="{l:T Dlc.Pick.Data}" />
+        </ios:PillBar>
+        <ios:Card><views:DlcList DataContext="{Binding Dlc}" /></ios:Card>
+    </StackPanel>
+</c:SheetBody>

@@ -1,0 +1,20 @@
+{
+  "Intake.Error.PathMissing": "Không tìm thấy tệp hoặc thư mục: {0}",
+  "Intake.Error.Unreadable": "Không đọc được mục ({0}): {1}",
+  "Intake.Error.UnsupportedAction": "Hành động này không áp dụng cho {0}.",
+  "Intake.Space.Ok": "{0}: cần {1}, còn trống {2}.",
+  "Intake.Space.Low": "{0}: cần {1}, chỉ còn trống {2} (thiếu {3}).",
+  "Intake.Space.Unknown": "{0}: cần {1}, chưa kiểm tra được dung lượng trống.",
+  "Intake.Space.TempOk": "Thư mục tạm ({0}): cần {1}, còn trống {2}.",
+  "Intake.Space.TempLow": "Không đủ chỗ trống ở thư mục tạm ({0}): cần {1}, chỉ còn trống {2} (thiếu {3}).",
+  "Archive.Error.NotArchive": "Định dạng kho lưu trữ không được hỗ trợ hoặc không nhận diện được: {0}",
+  "Archive.Error.PasswordRequired": "Kho lưu trữ này có mật khẩu.",
+  "Archive.Error.PasswordWrong": "Mật khẩu kho lưu trữ không đúng.",
+  "Archive.Error.MissingPart": "Thiếu phần của kho lưu trữ chia mảnh: {0}",
+  "Archive.Error.UnsafePath": "Mục trong kho lưu trữ trỏ ra ngoài thư mục đích: {0}",
+  "Archive.Error.Corrupt": "Kho lưu trữ bị hỏng hoặc không đầy đủ: {0}",
+  "Archive.Error.Truncated": "Kho lưu trữ bị cụt trước khi đọc đủ dữ liệu ({0}).",
+  "Archive.Error.SizeMismatch": "Mục {0} có kích thước không khớp tiêu đề (báo {1}, thực tế {2}).",
+  "Archive.Error.EntryNotFound": "Không tìm thấy mục {0} trong kho lưu trữ.",
+  "Archive.Error.NoPackages": "Kho lưu trữ này không chứa gói PS4 hay PS5 nào."
+}

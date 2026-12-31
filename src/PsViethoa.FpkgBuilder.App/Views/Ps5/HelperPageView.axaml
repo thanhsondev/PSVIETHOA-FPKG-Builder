@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.HelperPageView"
+             x:DataType="vm:HelperPageViewModel">
+    <!-- PSVIETHOA ngay trên PS5: icon trong Đa phương tiện, mở từ điện thoại, các phiên bản -->
+    <c:RowStack Inset="{Binding $parent[views:HelperPageView].Inset}">
+        <!-- Bản cũ còn chạy vì lần thay vừa rồi không được: nói vì sao, bấm để thử lại -->
+        <StackPanel IsVisible="{Binding HasUpdate}">
+            <c:Row Header="{Binding UpdateTitle}" Detail="{Binding UpdateText}" Padding="{Binding $parent[views:HelperPageView].Pad}" />
+            <Border Padding="{Binding $parent[views:HelperPageView].Pad}">
+                <Button Classes="small" Content="{l:T Page.Old.Update}" Command="{Binding UpdateHelperCommand}" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Left" Margin="0,2,0,12" />
+            </Border>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsKnown}">
+            <c:Row Header="{l:T Page.Tile}" Detail="{Binding TileText}" Info="{l:T Page.Tile.Info}" Padding="{Binding $parent[views:HelperPageView].Pad}">
+                <ToggleSwitch IsChecked="{Binding IsTile, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{l:T Page.Tile}" />
+            </c:Row>
+            <!-- Nằm dưới chữ chứ không cạnh công tắc: danh sách máy hẹp, tiếng nào cũng phải vừa -->
+            <Border Padding="{Binding $parent[views:HelperPageView].Pad}" IsVisible="{Binding CanAgain}">
+                <Button Classes="small" Content="{Binding AgainText}" Command="{Binding AgainCommand}" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Left" Margin="0,2,0,12" />
+            </Border>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsKnown}">
+            <c:Row Header="{l:T Page.Lan}" Info="{l:T Page.Lan.Info}" Padding="{Binding $parent[views:HelperPageView].Pad}">
+                <ToggleSwitch IsChecked="{Binding IsLan, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{l:T Page.Lan}" />
+            </c:Row>
+            <!-- Quét bằng điện thoại, hoặc gõ địa chỉ -->
+            <Grid ColumnDefinitions="Auto,16,*" Margin="{Binding $parent[views:HelperPageView].Pad}" IsVisible="{Binding HasAddress}">
+                <ios:QrView Text="{Binding Link}" Width="{Binding $parent[views:HelperPageView].QrSize}" Height="{Binding $parent[views:HelperPageView].QrSize}" Margin="0,2,0,16" AutomationProperties.Name="{Binding Address}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MaxWidth="280" HorizontalAlignment="Left" Margin="0,0,0,16">
+                    <TextBlock Classes="s wrap" Text="{l:T Page.Lan.Scan}" />
+                    <SelectableTextBlock Classes="num wrap" FontSize="13" Text="{Binding Address}" />
+                    <Button Classes="small" Content="{l:T Page.Lan.Copy}" Command="{Binding CopyAddressCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+        <!-- Payload Manager trên PS5 tự mở helper sau mỗi lần jailbreak -->
+        <c:Row Header="{l:T Page.Boot}" Detail="{Binding BootText}" Info="{l:T Page.Boot.Info}" Padding="{Binding $parent[views:HelperPageView].Pad}" IsVisible="{Binding HasManager}">
+            <ToggleSwitch IsChecked="{Binding IsBoot, Mode=TwoWay}" IsEnabled="{Binding CanBoot}" AutomationProperties.Name="{l:T Page.Boot}" />
+        </c:Row>
+        <TextBlock Classes="s red wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" Margin="{Binding $parent[views:HelperPageView].Pad}" Padding="0,10" />
+        <c:Row Header="{l:T Page.Versions}" Value="{Binding VersionsText}" Command="{Binding ShowVersionsCommand}" Padding="{Binding $parent[views:HelperPageView].Pad}" IsVisible="{Binding $parent[views:HelperPageView].ShowVersions}" />
+    </c:RowStack>
+</UserControl>

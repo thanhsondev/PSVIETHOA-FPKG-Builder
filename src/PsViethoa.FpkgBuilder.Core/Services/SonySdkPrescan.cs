@@ -18,7 +18,7 @@ public sealed record SonySdkPrescanResult(int Files, int Failed, TimeSpan Elapse
 /// </summary>
 public static class SonySdkPrescan
 {
-    /// <summary>Chỉ có ích trên Windows (Defender quét khi mở tệp); Wine trên macOS không có bước quét này.</summary>
+    /// <summary>Chỉ có ích trên Windows (Defender quét khi mở tệp).</summary>
     public static bool Applicable => OperatingSystem.IsWindows();
 
     /// <summary>Số luồng: Defender không nhanh thêm quá ~32 yêu cầu đồng thời (đo 4 → 424, 16 → 698, 32 → 740, 64 → 683 tệp/giây).</summary>

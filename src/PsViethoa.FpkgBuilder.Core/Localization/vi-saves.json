@@ -1,0 +1,20 @@
+{
+  "Saves.Error.GameRunning": "Không thể ghi đè save khi {0} ({1}) đang chạy trên PS5. Đóng game rồi thử lại.",
+  "Saves.Error.NoSaveFiles": "Không tìm thấy tệp save nào trên máy cho {0}.",
+  "Saves.Error.SaveChanging": "Game đang ghi save của {0} nên chưa sao lưu được bản trọn vẹn. Đợi vài giây hoặc đóng game rồi thử lại.",
+  "Saves.Error.BackupVerifyFailed": "Bản sao lưu vừa tạo không khớp khi kiểm tra lại ({0}) nên không được giữ. Thử lại.",
+  "Saves.Error.InvalidBackup": "Tệp này không phải bản sao lưu save hợp lệ ({0}).",
+  "Saves.Error.BackupCorrupt": "Bản sao lưu save bị hỏng hoặc sai mã kiểm tra ({0}).",
+  "Saves.Error.InvalidExport": "Tệp này không phải gói save đã xuất hợp lệ ({0}).",
+  "Saves.Error.UnsafeZipPath": "Gói nén chứa đường dẫn không an toàn: {0}.",
+  "Saves.Error.MissingPart": "Save đích của {1} trên máy không có phần \"{0}\".",
+  "Saves.Error.SaveTooSmall": "Phần save \"{0}\" trên máy quá nhỏ so với dữ liệu nhập ({1} byte cần ghi, cỡ ảnh {2} byte).",
+  "Saves.Error.SaveTooSmallOnWrite": "Phần save \"{0}\" trên máy hết chỗ khi đang ghi dữ liệu mới ({1}).",
+  "Saves.Error.RolledBack": "Thao tác thất bại ({0}). Save cũ trên máy đã được đặt lại từ bản sao lưu tự động.",
+  "Saves.Error.RollbackFailed": "Thao tác thất bại ({0}) và không đặt lại được save cũ ({1}). Bản sao lưu tự động vẫn được giữ tại: {2}",
+  "Saves.Error.RollbackFailedNoBackup": "Thao tác thất bại ({0}) và không dọn được phần đã ghi dở trên máy ({1}).",
+  "ConsoleBackup.Error.NoGroups": "Chọn ít nhất một nhóm dữ liệu để sao lưu hoặc khôi phục.",
+  "ConsoleBackup.Error.InvalidSnapshot": "Thư mục này không phải bản sao lưu máy hoàn chỉnh ({0}).",
+  "ConsoleBackup.Error.UnsafeRestorePath": "Từ chối khôi phục tệp nằm ngoài thư mục cho phép của nhóm: {0}.",
+  "ConsoleBackup.Error.MissingLocalFile": "Thiếu tệp trong bản sao lưu trên máy tính: {0}."
+}

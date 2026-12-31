@@ -1,0 +1,50 @@
+<views:DialogCard xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+        xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+        xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+        xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+        x:Class="PsViethoa.FpkgBuilder.App.Views.PropertiesWindow"
+        x:DataType="files:PropertiesViewModel">
+    <DockPanel Margin="28,24,28,24">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button MinWidth="92" IsCancel="True" Click="Close_Click" Content="{l:T Common.Close}" />
+            <Button Classes="primary" MinWidth="92" Click="Apply_Click" Content="{l:T Common.Apply}" IsVisible="{Binding IsConsole}" />
+        </StackPanel>
+        <SelectableTextBlock DockPanel.Dock="Top" Classes="h2 wrap" Text="{Binding Name}" Margin="0,0,0,16" />
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="-12,0" Padding="12,0">
+            <StackPanel>
+                <c:Group>
+                    <c:RowStack>
+                        <c:Row Header="{l:T Files.Path}"><SelectableTextBlock Classes="s wrap" Text="{Binding Path}" TextAlignment="{DynamicResource UiEnd}" MaxWidth="330" Margin="0,8" /></c:Row>
+                        <c:Row Header="{l:T Files.Col.Type}" Value="{Binding TypeText}" />
+                        <c:Row Header="{l:T Files.Col.Size}" Value="{Binding SizeText}"><Button Classes="small" Margin="10,0,0,0" Content="{l:T Files.Measure}" Command="{Binding MeasureCommand}" IsVisible="{Binding CanMeasure}" /></c:Row>
+                        <c:Row Header="{l:T Files.Col.Date}" Value="{Binding DateText}" />
+                        <c:Row Header="{l:T Files.PointsTo}" Value="{Binding LinkText}" IsVisible="{Binding HasLink}" />
+                    </c:RowStack>
+                </c:Group>
+                <c:Group IsVisible="{Binding IsConsole}">
+                    <StackPanel Margin="20,16" Spacing="12">
+                        <views:ModeGrid DataContext="{Binding Mode}" />
+                        <CheckBox IsChecked="{Binding Recursive, Mode=TwoWay}" Content="{l:T Files.Mode.Recursive}" IsVisible="{Binding IsFolder}" />
+                    </StackPanel>
+                </c:Group>
+                <c:Group Header="{l:T Files.Hash.Title}" Margin="0" IsVisible="{Binding CanHash}">
+                    <StackPanel>
+                        <c:RowStack>
+                            <c:Row Header="CRC32 / SHA-256" IsVisible="{Binding NeedsHash}"><Button Classes="small" Content="{l:T Files.Hash.Run}" Command="{Binding HashCommand}" /></c:Row>
+                            <c:Row Header="CRC32" IsVisible="{Binding HasHashes}"><SelectableTextBlock Classes="s mono" Text="{Binding CrcText}" /></c:Row>
+                            <c:Row Header="SHA-256" IsVisible="{Binding HasHashes}"><SelectableTextBlock Classes="s mono wrap" Text="{Binding ShaText}" TextAlignment="{DynamicResource UiEnd}" MaxWidth="300" Margin="0,8" /></c:Row>
+                            <c:Row Header="{l:T Files.Hash.WithFile}" Command="{Binding CompareFileCommand}" />
+                            <c:Row Header="{l:T Files.Hash.WithCode}" IsVisible="{Binding HasHashes}"><TextBox Classes="value mono" FontSize="12.5" Text="{Binding Expected, Mode=TwoWay}" Watermark="{l:T Files.Hash.Compare}" /></c:Row>
+                        </c:RowStack>
+                        <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding HashPercent}" IsVisible="{Binding IsHashing}" Margin="20,6,20,14" />
+                        <TextBlock Classes="s red rowtext wrap" Text="{Binding HashError}" IsVisible="{Binding HashError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Classes="s ok rowtext" Text="{Binding CompareText}" IsVisible="{Binding IsMatch}" />
+                        <TextBlock Classes="s red rowtext" Text="{Binding CompareText}" IsVisible="{Binding IsMismatch}" />
+                    </StackPanel>
+                </c:Group>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</views:DialogCard>

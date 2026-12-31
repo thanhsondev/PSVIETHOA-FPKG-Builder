@@ -16,6 +16,9 @@ public enum PackageContainerKind
 
     /// <summary>Ảnh FIH debug (chữ ký 0x00) — giải nén được.</summary>
     FullDebug,
+
+    /// <summary>Bản cập nhật PS5 (LIH): chỉ có dữ liệu mới, phần còn lại nằm trong gói gốc. Xem và liệt kê được, giải nén cần gói gốc.</summary>
+    Update,
 }
 
 /// <summary>Cách biểu diễn lớp PFS ngoài của gói đã hoàn thiện.</summary>
@@ -109,6 +112,12 @@ public sealed class PackageParams
 
     public string? ContentVersion { get; init; }
 
+    /// <summary>Bản cập nhật PS5: phiên bản phải đang có trên máy khi cài; null với gói đầy đủ.</summary>
+    public string? TargetContentVersion { get; init; }
+
+    /// <summary>Bản cập nhật PS5: phiên bản của gói gốc đầu tiên.</summary>
+    public string? OriginContentVersion { get; init; }
+
     public string? MasterVersion { get; init; }
 
     public string? SdkVersion { get; init; }
@@ -171,12 +180,19 @@ public sealed class PackageInfo
     /// <summary>Chỉ ảnh FIH debug mới giải nén được.</summary>
     public bool CanExtract => Kind == PackageContainerKind.FullDebug;
 
+    /// <summary>Bản cập nhật mang đủ bảng tệp của bản mới (Publishing Tools đôi khi lấy lại một phần bảng đó từ gói gốc).</summary>
+    public bool HasOwnFileTable { get; init; }
+
+    /// <summary>Liệt kê được các tệp bên trong.</summary>
+    public bool CanList => Kind == PackageContainerKind.FullDebug || HasOwnFileTable;
+
     public bool HasSupplement => Map is { SupplementSize: > 0 };
 
     public string KindLabel => Kind switch
     {
         PackageContainerKind.FullDebug => Loc.T("Container.FullDebug"),
         PackageContainerKind.FullRetail => Loc.T("Container.FullRetail"),
+        PackageContainerKind.Update => Loc.T("Container.Update"),
         PackageContainerKind.Meta => IsDlcWithoutData ? Loc.T("Container.DlcNoData") : Loc.T("Container.Meta"),
         _ => Loc.T("Extract.KindUnknown"),
     };
@@ -194,6 +210,7 @@ public sealed class PackageInfo
         PackageContainerKind.FullDebug => null,
         PackageContainerKind.FullRetail => Loc.T("Extract.RetailBlocked"),
         PackageContainerKind.Meta => Loc.T("Extract.MetaBlocked"),
+        PackageContainerKind.Update => Loc.T("Extract.UpdateNeedsBase"),
         _ => Loc.T("Extract.UnknownBlocked"),
     };
 }
@@ -227,4 +244,8 @@ public sealed record PackageEntry(
 public readonly record struct ExtractProgress(long DoneBytes, long TotalBytes, int DoneFiles, int TotalFiles, string? CurrentFile);
 
 /// <summary>Kết quả một lần giải nén.</summary>
-public sealed record ExtractResult(string OutputFolder, int FileCount, long TotalBytes, TimeSpan Elapsed, IReadOnlyList<string> Warnings);
+public sealed record ExtractResult(string OutputFolder, int FileCount, long TotalBytes, TimeSpan Elapsed, IReadOnlyList<string> Warnings)
+{
+    /// <summary>Tệp có dữ liệu nằm trên khối sai của gói: đã xả ra nhưng nội dung hỏng. Chỉ có khi giải nén kèm kiểm tra.</summary>
+    public IReadOnlyList<string> Damaged { get; init; } = [];
+}

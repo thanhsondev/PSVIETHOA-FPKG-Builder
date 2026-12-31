@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Windows: thư viện C của engine không cần Wine chỉ đi theo bộ kiểm thử, để gói mẫu cũng được đối chiếu ở đó. -->
+    <None Condition="$([MSBuild]::IsOSPlatform('Windows'))" Include="../../src/PsViethoa.FpkgBuilder.Core/Native/fast/prebuilt/fpkgfast-win-x64.dll" Link="fpkgfast-win-x64.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

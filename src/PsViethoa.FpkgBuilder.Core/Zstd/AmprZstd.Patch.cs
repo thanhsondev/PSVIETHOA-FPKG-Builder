@@ -100,7 +100,7 @@ public static partial class AmprZstd
         var loose = info.Loose.ToDictionary(e => e.Path, e => e, StringComparer.OrdinalIgnoreCase);
         var items = new List<PatchItem>(); var skipped = new List<string>();
         var fits = new Dictionary<int, bool>();
-        var src = Walk(patchDir);
+        var src = Walk(patchDir, ct: ct);
         long total = src.Sum(f => f.Size), done = 0;
         using var comps = new ThreadLocal<Dictionary<int, Compressor>>(() => [], true);
         Compressor C(int lv) { var d = comps.Value!; return d.TryGetValue(lv, out var c) ? c : d[lv] = NewCompressor(lv); }
@@ -174,10 +174,36 @@ public static partial class AmprZstd
         public int InPlaceChunks { get; set; }
     }
 
+    /// <summary>Vá thẳng vào game. Dừng giữa chừng thì game được trả về đúng như trước khi vá, và thư mục hoàn tác của lần này được bỏ.</summary>
     public static PatchResult Patch(PatchPlan plan, IProgress<Progress>? progress, CancellationToken ct, Action<string>? log = null, int threads = 0)
     {
+        string? undo = null;
+        try
+        {
+            return Patch(plan, progress, ct, log, threads, folder => undo = folder);
+        }
+        catch (OperationCanceledException) when (undo != null && ct.IsCancellationRequested)
+        {
+            log?.Invoke(Loc.T("Zstd.Core.Restoring"));
+            try
+            {
+                Undo(undo);
+            }
+            catch (Exception ex)
+            {
+                throw new IOException(Loc.F("Zstd.Core.RestoreFailed", undo, ex.Message), ex);
+            }
+
+            Directory.Delete(undo, true);
+            log?.Invoke(Loc.T("Zstd.Core.Restored"));
+            throw;
+        }
+    }
+
+    private static PatchResult Patch(PatchPlan plan, IProgress<Progress>? progress, CancellationToken ct, Action<string>? log, int threads, Action<string> started)
+    {
         var sw = Stopwatch.StartNew();
-        var info = Read(plan.Info.Folder);                         // đọc lại: gói có thể đã đổi từ lúc lập kế hoạch
+        var info = Read(plan.Info.Folder, ct);                     // đọc lại: gói có thể đã đổi từ lúc lập kế hoạch
         if (info.Index == null || info.Problem.Length > 0) throw new InvalidDataException(Loc.T("Zstd.Core.104") + info.Problem);
         if (!info.Index.ArchiveId.AsSpan().SequenceEqual(plan.Info.Index!.ArchiveId) || info.Index.Chunks.Count != plan.Info.Index.Chunks.Count)
             throw new IOException(Loc.T("Zstd.Core.105"));
@@ -191,6 +217,7 @@ public static partial class AmprZstd
         File.Copy(Path.Combine(game, IndexName), Path.Combine(undo, IndexName));
         if (File.Exists(Path.Combine(game, EmuIndexName))) File.Copy(Path.Combine(game, EmuIndexName), Path.Combine(undo, EmuIndexName));
         SaveUndo();
+        started(undo);
         log?.Invoke(Loc.F("Zstd.Core.106", undo));
 
         long total = plan.Items.Sum(i => i.Size) + plan.RewriteCopyBytes, done = 0;
@@ -248,6 +275,7 @@ public static partial class AmprZstd
                         using var fs = new FileStream(it.Source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
                         for (int k = 0; k < rec.ChunkCount; k++)
                         {
+                            ct.ThrowIfCancellationRequested();       // giữa hai khối cũng dừng được: khối nào đã ghi đè đều có bản gốc trong chunks.bin
                             int len = (int)Math.Min(ChunkSize, it.Size - (long)k * ChunkSize);
                             fs.ReadExactly(rb, 0, len);
                             var old = idx.Chunks[rec.FirstChunk + k];
@@ -332,6 +360,7 @@ public static partial class AmprZstd
                             if (fs.Length != it.Size) throw new IOException(it.Path + Loc.T("Zstd.Core.111"));
                             for (long left = it.Size; left > 0;)
                             {
+                                ct.ThrowIfCancellationRequested();
                                 int len = (int)Math.Min(ChunkSize, left);
                                 fs.ReadExactly(raw, 0, len);
                                 int n = CompressChunk(C(plan.Level), raw.AsSpan(0, len), outb);
@@ -345,6 +374,7 @@ public static partial class AmprZstd
                         {
                             for (int k = 0; k < rec.ChunkCount; k++)
                             {
+                                ct.ThrowIfCancellationRequested();
                                 var c = idx.Chunks[rec.FirstChunk + k];
                                 int got = RandomAccess.Read(H(c.Volume), stored.AsSpan(0, c.Stored), c.Offset);
                                 if (got != c.Stored) throw Bad(VolumeName(c.Volume) + Loc.T("Zstd.Core.110"));
@@ -409,10 +439,10 @@ public static partial class AmprZstd
         finally { foreach (var d in comps.Values) foreach (var c in d.Values) c.Dispose(); }
     }
 
-    private static void MoveOrCopy(string from, string to)
+    private static void MoveOrCopy(string from, string to, bool overwrite = false)
     {
-        if (string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase)) File.Move(from, to);
-        else { File.Copy(from, to); File.Delete(from); }
+        if (string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase)) File.Move(from, to, overwrite);
+        else { File.Copy(from, to, overwrite); File.Delete(from); }
     }
 
     /// <summary>ampr_emu.index mới: mọi file rời (trừ file gói) + mọi file trong gói, kích thước hiện tại.</summary>
@@ -437,23 +467,49 @@ public static partial class AmprZstd
             .Where(d => File.Exists(Path.Combine(d, UndoManifest))).OrderByDescending(d => d, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Hoàn tác một lần vá: trả volume cũ, byte gốc của khối ghi đè, file rời gốc, index cũ; xoá file rời đã thêm.</summary>
-    public static void Undo(string undoDir, Action<string>? log = null)
+    /// <summary>
+    /// Hoàn tác một lần vá: trả volume cũ, byte gốc của khối ghi đè, file rời gốc, index cũ; xoá file rời đã thêm.
+    /// <para>
+    /// Chạy lại được bao nhiêu lần cũng được: mỗi thứ đã về chỗ thì không còn nằm trong thư mục hoàn tác, và thứ đang ở trong game khi thư mục hoàn tác không giữ bản nào chính là bản gốc, không bao giờ bị xoá.
+    /// Nhờ vậy một lần vá hay hoàn tác bị cắt ngang ở bất cứ đâu (dừng, hỏng ổ, mất điện) vẫn trả game về được đúng từng byte.
+    /// </para>
+    /// </summary>
+    /// <param name="ct">Chỉ dừng được trước khi game bị đụng tới. Từ đó việc chạy tới hết: gói trả về nửa chừng thì game không đọc được.</param>
+    /// <param name="committing">Gọi đúng lúc qua mốc đó.</param>
+    public static void Undo(string undoDir, Action<string>? log = null, CancellationToken ct = default, Action? committing = null)
     {
         var u = JsonSerializer.Deserialize<UndoInfo>(File.ReadAllText(Path.Combine(undoDir, UndoManifest))) ?? throw new InvalidDataException(Loc.T("Zstd.Core.116"));
         var game = u.Game;
         if (!Directory.Exists(game)) throw new DirectoryNotFoundException(game);
-        var after = Read(game).Index;
+        string Own(string rel) => Path.Combine(game, OsRel(rel));
+        string KeptVolume(int v) => Path.Combine(undoDir, "volumes", VolumeName(v));
+        string KeptLoose(string rel) => Path.Combine(undoDir, "loose", OsRel(rel));
+
+        // Thiếu thứ gì thì nói ngay, khi game còn nguyên.
+        var old = Index.Decode(File.ReadAllBytes(Path.Combine(undoDir, IndexName)));
+        for (int v = Math.Max(0, u.FirstMovedVolume); u.FirstMovedVolume >= 0 && v < u.OldVolumeCount; v++)
+            if (!File.Exists(KeptVolume(v)) && !File.Exists(Own(VolumeName(v)))) throw new FileNotFoundException(Loc.T("Zstd.Core.044") + VolumeName(v), KeptVolume(v));
+        foreach (var rel in u.LooseReplaced)
+            if (!File.Exists(KeptLoose(rel)) && !File.Exists(Own(rel))) throw new FileNotFoundException(Loc.T("Zstd.Core.044") + rel, KeptLoose(rel));
+        ct.ThrowIfCancellationRequested();
+        committing?.Invoke();
+
         if (u.FirstMovedVolume >= 0)
         {
-            int nowCount = after?.VolumeSizes.Count ?? 0;
-            for (int v = u.FirstMovedVolume; v < Math.Max(nowCount, u.OldVolumeCount); v++)
+            for (int v = u.FirstMovedVolume; v < u.OldVolumeCount; v++)
+                if (File.Exists(KeptVolume(v))) MoveOrCopy(KeptVolume(v), Own(VolumeName(v)), overwrite: true);
+            // Volume do lần vá này tạo ra: bỏ từ cuối lên, để bị cắt ngang thì phần còn lại vẫn liền nhau và lượt sau thấy hết.
+            int end = u.OldVolumeCount;
+            while (File.Exists(Own(VolumeName(end)))) end++;
+            while (end > u.OldVolumeCount) File.Delete(Own(VolumeName(--end)));
+            // Các volume đứng trước không bị chuyển đi, nhưng header của chúng ghi số volume mới: ghi lại như cũ.
+            for (int v = 0; v < u.FirstMovedVolume; v++)
             {
-                var p = Path.Combine(game, VolumeName(v));
-                if (File.Exists(p)) File.Delete(p);                    // volume do lần vá này tạo ra
+                using var fs = new FileStream(Own(VolumeName(v)), FileMode.Open, FileAccess.Write, FileShare.None, 1);
+                fs.Write(VolumeHeader(v, old.VolumeSizes.Count, old.ArchiveId, old.VolumeSizes[v] - VolumeHeaderSize));
             }
-            for (int v = u.FirstMovedVolume; v < u.OldVolumeCount; v++) MoveOrCopy(Path.Combine(undoDir, "volumes", VolumeName(v)), Path.Combine(game, VolumeName(v)));
         }
+        // Đọc tới hết tệp chứ không theo con số trong undo.json: lần vá bị cắt ngang chưa kịp ghi con số đó, còn khối nào cũng được chép ra đây trước khi bị ghi đè.
         var cb = Path.Combine(undoDir, "chunks.bin");
         if (File.Exists(cb))
         {
@@ -462,23 +518,29 @@ public static partial class AmprZstd
             var open = new Dictionary<int, FileStream>();
             try
             {
-                for (int i = 0; i < u.InPlaceChunks; i++)
+                while (r.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length)
                 {
-                    r.ReadExactly(head);
                     int v = BinaryPrimitives.ReadUInt16LittleEndian(head); uint off = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(2)); int len = (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(6));
+                    if (r.Length - r.Position < len) break;                  // chép ra chưa xong thì khối gốc cũng chưa bị ghi đè
                     var data = new byte[len]; r.ReadExactly(data);
-                    if (!open.TryGetValue(v, out var f)) open[v] = f = new FileStream(Path.Combine(game, VolumeName(v)), FileMode.Open, FileAccess.Write, FileShare.None, 1);
+                    if (!open.TryGetValue(v, out var f)) open[v] = f = new FileStream(Own(VolumeName(v)), FileMode.Open, FileAccess.Write, FileShare.None, 1);
                     f.Position = off; f.Write(data);
                 }
             }
             finally { foreach (var f in open.Values) { f.Flush(true); f.Dispose(); } }
         }
-        foreach (var rel in u.LooseAdded) { var p = Path.Combine(game, OsRel(rel)); if (File.Exists(p)) File.Delete(p); }
+        foreach (var rel in u.LooseAdded) if (File.Exists(Own(rel))) File.Delete(Own(rel));
         foreach (var rel in u.DirsCreated.OrderByDescending(d => d.Length))
         { var d = Path.Combine(game, rel); if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
-        foreach (var rel in u.LooseReplaced) File.Copy(Path.Combine(undoDir, "loose", OsRel(rel)), Path.Combine(game, OsRel(rel)), true);
-        File.Copy(Path.Combine(undoDir, IndexName), Path.Combine(game, IndexName), true);
-        if (File.Exists(Path.Combine(undoDir, EmuIndexName))) File.Copy(Path.Combine(undoDir, EmuIndexName), Path.Combine(game, EmuIndexName), true);
+        foreach (var rel in u.LooseReplaced) if (File.Exists(KeptLoose(rel))) MoveOrCopy(KeptLoose(rel), Own(rel), overwrite: true);
+        foreach (var name in new[] { IndexName, EmuIndexName })
+        {
+            if (!File.Exists(Path.Combine(undoDir, name))) continue;
+            File.Copy(Path.Combine(undoDir, name), Own(name + ".vhnew"), true);
+            File.Move(Own(name + ".vhnew"), Own(name), true);
+        }
+        // Tệp đang viết dở của lần vá bị cắt ngang.
+        foreach (var left in Directory.EnumerateFiles(game, "*.vhnew").Where(f => IsPackName(Path.GetFileNameWithoutExtension(f))).ToList()) File.Delete(left);
         var check = Read(game);
         if (check.Problem.Length > 0) throw new InvalidDataException(Loc.T("Zstd.Core.117") + check.Problem);
         File.Move(Path.Combine(undoDir, UndoManifest), Path.Combine(undoDir, UndoManifest + ".done"));

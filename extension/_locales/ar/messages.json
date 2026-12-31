@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · التثبيت على PS5"
+  },
+  "description": {
+    "message": "إرسال روابط الحزم إلى قائمة التثبيت في PSVIETHOA على هذا الكمبيوتر."
+  },
+  "menu": {
+    "message": "التثبيت على PS5 عبر PSVIETHOA"
+  },
+  "connected": {
+    "message": "متصل"
+  },
+  "offline": {
+    "message": "غير متصل"
+  },
+  "connect": {
+    "message": "اتصال"
+  },
+  "pairing": {
+    "message": "وافق على الاتصال في التطبيق…"
+  },
+  "denied": {
+    "message": "رفض التطبيق الاتصال."
+  },
+  "failed": {
+    "message": "افتح PSVIETHOA وفعّل روابط المتصفح."
+  },
+  "enabled": {
+    "message": "التقاط تنزيلات الحزم"
+  },
+  "site": {
+    "message": "الالتقاط في هذا الموقع"
+  },
+  "login": {
+    "message": "استخدام تسجيل دخول هذا الموقع"
+  },
+  "loginHelp": {
+    "message": "السماح للتطبيق على هذا الكمبيوتر باستخدام ملفات تعريف الارتباط لرابط التنزيل عند الحاجة إلى تسجيل الدخول."
+  },
+  "permissionDenied": {
+    "message": "لم يتم منح الإذن. لا يزال بإمكانك إرسال الروابط العامة."
+  },
+  "links": {
+    "message": "الروابط في هذه الصفحة"
+  },
+  "empty": {
+    "message": "لم يتم العثور على روابط حزم."
+  },
+  "restricted": {
+    "message": "الروابط في هذه الصفحة غير متوفرة."
+  },
+  "send": {
+    "message": "إرسال"
+  },
+  "sending": {
+    "message": "جارٍ الإرسال…"
+  },
+  "sent": {
+    "message": "تمت الإضافة"
+  },
+  "opened": {
+    "message": "تم طلب فتح التطبيق"
+  },
+  "retry": {
+    "message": "إعادة المحاولة"
+  },
+  "review": {
+    "message": "راجع القائمة في التطبيق قبل التثبيت."
+  },
+  "pasteLabel": {
+    "message": "لصق رابط PKG"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "هذا ليس رابط ويب."
+  },
+  "pageLink": {
+    "message": "هذه صفحة تنزيل. افتحها واضغط على زر التنزيل فيها؛ وستلتقط الإضافة الملف."
+  },
+  "openPage": {
+    "message": "فتح الصفحة"
+  },
+  "handed": {
+    "message": "تم الإرسال إلى التطبيق."
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · 安装到 PS5"
+  },
+  "description": {
+    "message": "将安装包链接发送到此电脑上 PSVIETHOA 的安装列表。"
+  },
+  "menu": {
+    "message": "用 PSVIETHOA 安装到 PS5"
+  },
+  "connected": {
+    "message": "已连接"
+  },
+  "offline": {
+    "message": "未连接"
+  },
+  "connect": {
+    "message": "连接"
+  },
+  "pairing": {
+    "message": "请在应用中允许连接…"
+  },
+  "denied": {
+    "message": "应用拒绝了连接。"
+  },
+  "failed": {
+    "message": "请打开 PSVIETHOA 并启用浏览器链接。"
+  },
+  "enabled": {
+    "message": "捕获安装包下载"
+  },
+  "site": {
+    "message": "在此网站上捕获"
+  },
+  "login": {
+    "message": "使用此网站的登录状态"
+  },
+  "loginHelp": {
+    "message": "需要登录时，允许此电脑上的应用使用该下载链接的 Cookie。"
+  },
+  "permissionDenied": {
+    "message": "未获得权限。仍可发送公开链接。"
+  },
+  "links": {
+    "message": "此页面上的链接"
+  },
+  "empty": {
+    "message": "未找到安装包链接。"
+  },
+  "restricted": {
+    "message": "无法读取此页面上的链接。"
+  },
+  "send": {
+    "message": "发送"
+  },
+  "sending": {
+    "message": "正在发送…"
+  },
+  "sent": {
+    "message": "已添加"
+  },
+  "opened": {
+    "message": "已请求打开应用"
+  },
+  "retry": {
+    "message": "重试"
+  },
+  "review": {
+    "message": "安装前请在应用中检查列表。"
+  },
+  "pasteLabel": {
+    "message": "粘贴 PKG 链接"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "这不是网页链接。"
+  },
+  "pageLink": {
+    "message": "这是下载页面。请打开它并点击下载按钮，扩展会接管该文件。"
+  },
+  "openPage": {
+    "message": "打开页面"
+  },
+  "handed": {
+    "message": "已发送到应用。"
+  }
+}

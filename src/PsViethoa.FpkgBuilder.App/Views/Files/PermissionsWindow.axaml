@@ -1,0 +1,15 @@
+<views:DialogCard xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+        xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+        xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+        x:Class="PsViethoa.FpkgBuilder.App.Views.PermissionsWindow">
+    <StackPanel Margin="28,24,28,24" Spacing="16">
+        <TextBlock Name="Subject" Classes="h2" TextWrapping="Wrap" />
+        <ios:Card Padding="20,16"><StackPanel Spacing="12"><views:ModeGrid x:Name="Grid" /><CheckBox Name="Recursive" Content="{l:T Files.Mode.Recursive}" /></StackPanel></ios:Card>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button MinWidth="92" IsCancel="True" Click="Cancel_Click" Content="{l:T Common.Cancel}" />
+            <Button Classes="primary" MinWidth="92" IsDefault="True" Click="Apply_Click" Content="{l:T Common.Apply}" />
+        </StackPanel>
+    </StackPanel>
+</views:DialogCard>

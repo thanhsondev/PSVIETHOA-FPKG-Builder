@@ -6,16 +6,21 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosTokens.axaml" />
                 <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Tokens.axaml" />
                 <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Icons.axaml" />
-                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/ControlThemes.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/Flags.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Logos.axaml" />
+                <ResourceInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Pieces.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />
-        <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Controls.axaml" />
+        <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosTheme.axaml" />
+        <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Ios/IosDefaults.axaml" />
+        <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Base.axaml" />
         <StyleInclude Source="avares://PsViethoa.FpkgBuilder.App/Styles/Shell.axaml" />
     </Application.Styles>
 

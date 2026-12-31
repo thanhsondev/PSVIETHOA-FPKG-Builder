@@ -1,0 +1,13 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Vòng tiêu điểm bàn phím: 3 px, màu nhấn 45%, cách mép 2 px. Chỉ hiện khi đi bằng bàn phím. -->
+    <FocusAdornerTemplate x:Key="IosFocusRound">
+        <Border CornerRadius="{StaticResource IosRound}" BorderThickness="3" BorderBrush="{DynamicResource IosFocus}" Margin="-5" />
+    </FocusAdornerTemplate>
+    <FocusAdornerTemplate x:Key="IosFocusRow">
+        <Border CornerRadius="{StaticResource IosRowRadius}" BorderThickness="3" BorderBrush="{DynamicResource IosFocus}" />
+    </FocusAdornerTemplate>
+    <FocusAdornerTemplate x:Key="IosFocusIcon">
+        <Border CornerRadius="16" BorderThickness="3" BorderBrush="{DynamicResource IosFocus}" />
+    </FocusAdornerTemplate>
+</ResourceDictionary>

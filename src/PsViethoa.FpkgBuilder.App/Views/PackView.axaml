@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.PackView"
+             x:DataType="vm:MainViewModel">
+    <c:PageScroll Name="Scroll" Gap="26">
+        <c:PageScroll.Header>
+            <ios:PillBar Name="Switch" Compact="True" HorizontalAlignment="Center" AutomationProperties.Name="{l:T Shell.Pages}" />
+        </c:PageScroll.Header>
+        <Panel Name="Host" />
+    </c:PageScroll>
+</UserControl>

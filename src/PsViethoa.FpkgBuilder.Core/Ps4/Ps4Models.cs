@@ -21,6 +21,19 @@ public enum Ps4JobKind
     Dlc,
 }
 
+/// <summary>Công cụ đóng gói của base, update, DLC và gộp.</summary>
+public enum Ps4EngineKind
+{
+    /// <summary>macOS, Linux: engine tự viết; Windows: orbis-pub-cmd.</summary>
+    Automatic,
+
+    /// <summary>Engine tự viết, không cần chương trình Windows nào.</summary>
+    Native,
+
+    /// <summary>orbis-pub-cmd; chỉ có trên Windows, nơi khác vẫn là engine tự viết.</summary>
+    Sony,
+}
+
 /// <summary>Hằng số dùng chung của PS4 PKG.</summary>
 public static class Ps4Defaults
 {
@@ -42,7 +55,8 @@ public sealed record Ps4JobRequest(
     string[]? ExtractOnly = null,
     string EntitlementKey = "",
     string BasePasscode = "",
-    string CustomParamSfo = "");
+    string CustomParamSfo = "",
+    Ps4EngineKind Engine = Ps4EngineKind.Automatic);
 
 /// <summary>Thông tin đọc từ header + param.sfo của một PKG (hoặc thư mục game).</summary>
 public sealed record Ps4PackageInfo(
@@ -143,9 +157,6 @@ public sealed class Ps4JobContext : IDisposable
 
     /// <summary>Phần trăm bắt đầu của bước đóng gói (gộp từ PKG: 50%, update có base phụ: 10%).</summary>
     public double BuildProgressStart { get; set; }
-
-    /// <summary>Đường dẫn để orbis-pub-cmd mở được tệp: nguyên vẹn trên Windows, ổ Z: của Wine ở macOS/Linux.</summary>
-    public Func<string, string> ToolPath { get; set; } = System.IO.Path.GetFullPath;
 
     public void Log(string message, string level = Ps4LogLevel.Info)
     {

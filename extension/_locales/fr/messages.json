@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · Installer sur PS5"
+  },
+  "description": {
+    "message": "Envoie les liens de paquets vers la liste d’installation de PSVIETHOA sur cet ordinateur."
+  },
+  "menu": {
+    "message": "Installer sur PS5 avec PSVIETHOA"
+  },
+  "connected": {
+    "message": "Connecté"
+  },
+  "offline": {
+    "message": "Non connecté"
+  },
+  "connect": {
+    "message": "Connecter"
+  },
+  "pairing": {
+    "message": "Autorisez la connexion dans l’application…"
+  },
+  "denied": {
+    "message": "L’application a refusé la connexion."
+  },
+  "failed": {
+    "message": "Ouvrez PSVIETHOA et activez les liens du navigateur."
+  },
+  "enabled": {
+    "message": "Intercepter les téléchargements de paquets"
+  },
+  "site": {
+    "message": "Intercepter sur ce site"
+  },
+  "login": {
+    "message": "Utiliser la session de ce site"
+  },
+  "loginHelp": {
+    "message": "Autorise l’application de cet ordinateur à utiliser les cookies du lien quand une connexion est requise."
+  },
+  "permissionDenied": {
+    "message": "Accès non accordé. Les liens publics restent possibles."
+  },
+  "links": {
+    "message": "Liens de cette page"
+  },
+  "empty": {
+    "message": "Aucun lien de paquet trouvé."
+  },
+  "restricted": {
+    "message": "Les liens de cette page sont inaccessibles."
+  },
+  "send": {
+    "message": "Envoyer"
+  },
+  "sending": {
+    "message": "Envoi…"
+  },
+  "sent": {
+    "message": "Ajouté"
+  },
+  "opened": {
+    "message": "Ouverture de l’application demandée"
+  },
+  "retry": {
+    "message": "Réessayer"
+  },
+  "review": {
+    "message": "Vérifiez la liste dans l’application avant d’installer."
+  },
+  "pasteLabel": {
+    "message": "Coller un lien PKG"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "Ce n’est pas un lien web."
+  },
+  "pageLink": {
+    "message": "C’est une page de téléchargement. Ouvrez-la et cliquez sur son bouton : l’extension récupère le fichier."
+  },
+  "openPage": {
+    "message": "Ouvrir la page"
+  },
+  "handed": {
+    "message": "Envoyé à l’application."
+  }
+}

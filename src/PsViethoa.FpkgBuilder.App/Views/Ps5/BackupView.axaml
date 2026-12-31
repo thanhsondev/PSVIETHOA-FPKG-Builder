@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.BackupView"
+             x:DataType="vm:BackupViewModel">
+    <c:PageScroll>
+        <c:PageScroll.Header><c:PageHeader /></c:PageScroll.Header>
+        <c:ConsoleGate>
+            <Grid ColumnDefinitions="*,26,330">
+                <StackPanel>
+                    <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" ActionText="{Binding ProblemsAction}" ActionCommand="{Binding ShowProblemsCommand}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+                    <c:Group Header="{l:T Backup.What}" IsEnabled="{Binding IsIdle}">
+                        <ItemsControl ItemsSource="{Binding Groups}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BackupGroupRow">
+                                    <c:Row Header="{Binding Title}" Detail="{Binding Detail}" MinHeight="60" IsEnabled="{Binding IsAvailable}">
+                                        <StackPanel Orientation="Horizontal" Spacing="14">
+                                            <TextBlock Classes="s" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                                            <ToggleSwitch IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Title}" />
+                                        </StackPanel>
+                                    </c:Row>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:Group>
+                    <c:Group Header="{l:T Backup.Earlier}" IsVisible="{Binding HasSnapshots}" IsEnabled="{Binding IsIdle}">
+                        <ItemsControl ItemsSource="{Binding Snapshots}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SnapshotRow">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="20,11,14,11">
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Classes="m num" Text="{Binding Title}" />
+                                            <TextBlock Classes="s wrap" Text="{Binding Detail}" />
+                                            <Button Classes="link" HorizontalAlignment="Left" Content="{Binding SkippedText}" IsVisible="{Binding HasSkipped}" Command="{Binding Owner.ShowSkippedCommand}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Classes="icon" ToolTip.Tip="{l:T Common.OpenFolder}" AutomationProperties.Name="{l:T Common.OpenFolder}" Command="{Binding Owner.OpenFolderCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconFolder}" /></Button>
+                                            <Button Classes="small" Content="{l:T Common.Restore}" Command="{Binding Owner.RestoreCommand}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:Group>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top">
+                    <TextBlock Classes="lab" Text="{l:T Backup.New}" />
+                    <c:JobCard ShowCase="False" Caption="{l:T Backup.WillSave}" Amount="{Binding TotalSize}" StartText="{Binding BackupText}" StartCommand="{Binding BackupCommand}" IsEnabledStart="{Binding CanBackup}"
+                               Title="{l:T Nav.Backup}" IsRunning="{Binding IsBusy}" Percent="{Binding Percent}" Line="{Binding BusyText}" Detail="{Binding ProgressText}" StopCommand="{Binding StopCommand}" />
+                    <c:Group Header="{l:T SavePage.KeptIn}" Margin="0,22,0,0">
+                        <c:RowStack>
+                            <c:Row Header="{l:T Common.Folder}" Value="{Binding Folder}" Command="{Binding ChangeFolderCommand}" IsEnabled="{Binding IsIdle}" />
+                            <c:Row Header="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" />
+                        </c:RowStack>
+                    </c:Group>
+                </StackPanel>
+            </Grid>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

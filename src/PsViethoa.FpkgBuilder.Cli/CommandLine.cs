@@ -60,7 +60,7 @@ internal sealed class Arguments
                 {
                     result.Set(body[..eq], body[(eq + 1)..]);
                 }
-                else if (i + 1 < list.Count && IsValueToken(list[i + 1]))
+                else if (!body.Equals("yes", StringComparison.OrdinalIgnoreCase) && i + 1 < list.Count && IsValueToken(list[i + 1]))
                 {
                     result.Set(body, list[++i]);
                 }
@@ -97,6 +97,8 @@ internal sealed class Arguments
         token.Length > 1 && double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
     public bool Has(params string[] names) => names.Any(_options.ContainsKey);
+
+    public bool HasOnly(params string[] names) => _options.Keys.All(key => names.Contains(key, StringComparer.OrdinalIgnoreCase));
 
     public string? Get(params string[] names)
     {
@@ -147,6 +149,7 @@ internal static class CommandLine
                 "pkg-list" => PackageCommands.List(arguments),
                 "pkg-extract" => PackageCommands.Extract(arguments),
                 "pkg-dlc-template" => PackageCommands.DlcTemplate(arguments),
+                "ps5-status" or "ps5-send" or "ps5-install" or "ps5-uninstall" => await Ps5Commands.RunAsync(command, arguments),
                 "ps4-info" => Ps4Commands.Info(arguments),
                 "ps4-list" => Ps4Commands.List(arguments),
                 "ps4-extract" => await Ps4Commands.ExtractAsync(arguments),
@@ -239,6 +242,11 @@ internal static class CommandLine
             Console.WriteLine(info.IsNewer
                 ? Loc.F("Update.CliAvailable", info.LatestVersion, current, info.AssetUrl ?? info.ReleaseUrl)
                 : Loc.F("Update.UpToDate", current, info.LatestVersion));
+            if (info.AssetSha256 != null)
+            {
+                Console.WriteLine(Loc.F("Update.CliSha256", info.AssetName, info.AssetSha256));
+            }
+
             return 0;
         }
         catch (Exception ex)
@@ -279,7 +287,8 @@ internal static class CommandLine
             return 1;
         }
 
-        var entries = DlcEmuIni.Read(source, CancellationToken.None);
+        var only = arguments.GetAll("dlc") is { Count: > 0 } chosen ? chosen : null;
+        var entries = DlcEmuIni.Read(source, CancellationToken.None).Where(entry => DlcPlan.IsChosen(entry, only)).ToList();
         if (entries.Count == 0)
         {
             Console.Error.WriteLine(Loc.T("Cli.DlcNeedIni"));
@@ -287,20 +296,58 @@ internal static class CommandLine
         }
 
         var output = arguments.Get("output", "o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source)) ?? ".", "dlc-pkg");
-        var temp = arguments.Get("temp") ?? BuildPreparer.SuggestTemporaryFolder(output);
         Console.WriteLine(Loc.T("Cli.DlcHeader"));
         foreach (var entry in entries)
         {
-            Console.WriteLine($"  - {entry.ContentId} ({entry.DownloadStatus})");
+            Console.WriteLine($"  - {entry.ContentId} ({(entry.DownloadStatus.Length > 0 ? entry.DownloadStatus : entry.Section)})");
         }
 
-        var title = arguments.Get("title", "t");
-        var dlcSource = Directory.Exists(source) ? source : File.Exists(source) && source.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Path.GetFullPath(source)) : null;
-        var imageMode = string.Equals(arguments.Get("image"), "native", StringComparison.OrdinalIgnoreCase) ? OuterImageMode.Native : OuterImageMode.PlaintextNoAuth;
-        var results = DlcPackageBuilder.BuildAll(entries, output, temp, title, e => Console.WriteLine("  " + e.Message), CancellationToken.None, ConflictPrompt(arguments), dlcSource, imageMode);
-        var ok = results.Count(r => r.Success);
-        Console.WriteLine(Loc.F("Cli.DlcSummary", ok, results.Count, Path.GetFullPath(output)));
-        return ok == results.Count ? 0 : 2;
+        // Chỉ có tệp ini: game nằm cùng thư mục với nó.
+        var game = source.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Path.GetFullPath(source))! : source;
+        var metadata = MetadataReader.Read(game, CancellationToken.None);
+        var percent = -1;
+        var results = DlcPackageBuilder.BuildAll(entries, new DlcBuildOptions
+        {
+            OutputFolder = output,
+            TemporaryFolder = arguments.Get("temp") ?? BuildPreparer.SuggestTemporaryFolder(output),
+            GameTitle = arguments.Get("title", "t") ?? (metadata.HasParamJson ? metadata.Title : null),
+            Names = DlcNames(arguments),
+            GameContentId = arguments.Has("keep-content-id") ? null : arguments.Get("content-id") ?? metadata.ContentId,
+            SourcePath = game,
+            ImageMode = string.Equals(arguments.Get("image"), "native", StringComparison.OrdinalIgnoreCase) ? OuterImageMode.Native : OuterImageMode.PlaintextNoAuth,
+            Level = arguments.GetInt("level") ?? BuildRequest.SonyDefaultCompressionLevel,
+            Threads = arguments.GetInt("threads", "j") ?? 0,
+            OutputConflict = ConflictPrompt(arguments),
+            Progress = progress =>
+            {
+                // Mỗi 5% một dòng: DLC có dữ liệu có thể lớn hàng chục GB.
+                var now = progress.TotalBytes > 0 ? (int)(progress.ReadBytes * 20 / progress.TotalBytes) * 5 : 0;
+                if (Interlocked.Exchange(ref percent, now) < now)
+                {
+                    Console.WriteLine(Loc.F("Cli.DlcProgress", now, Math.Min(progress.Done + 1, progress.Total), progress.Total, Formatters.Size(progress.ReadBytes), Formatters.Size(progress.TotalBytes)));
+                }
+            },
+        }, entry => Console.WriteLine("  " + entry.Message), CancellationToken.None);
+        var ok = results.Count(result => result.Success);
+        var wanted = results.Count(result => !result.IsSkipped);
+        Console.WriteLine(Loc.F("Cli.DlcSummary", ok, wanted, Path.GetFullPath(output)));
+        return ok == wanted && ok > 0 ? 0 : 2;
+    }
+
+    /// <summary>--dlc-name &lt;NHÃN&gt;=&lt;tên&gt;, lặp lại được: tên DLC hiện trên PS5.</summary>
+    private static Dictionary<string, string> DlcNames(Arguments arguments)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in arguments.GetAll("dlc-name"))
+        {
+            var eq = pair.IndexOf('=');
+            if (eq > 0 && eq < pair.Length - 1)
+            {
+                names[pair[..eq].Trim()] = pair[(eq + 1)..].Trim();
+            }
+        }
+
+        return names;
     }
 
     /// <summary>Cài driver Dokan kèm theo (Windows) để gắn ảnh .exfat/.ffpfsc không sao chép.</summary>
@@ -406,9 +453,16 @@ internal static class CommandLine
         var output = arguments.Get("output", "o") ?? BuildPreparer.SuggestOutputFolder(source);
         var temp = arguments.Get("temp") ?? BuildPreparer.SuggestTemporaryFolder(output);
         var staging = metadata.IsExFat && !PsViethoa.FpkgBuilder.Core.ExFat.ImageMounter.CanMountPath(source) ? stats.TotalBytes : 0;
-        // Mặc định tạo bằng SDK Sony (không có ảnh trung gian) trừ khi --no-sony-sdk, thiếu bộ công cụ hay nguồn là dự án .gp5.
-        var sonySdk = !arguments.Has("no-sony-sdk") && !metadata.IsGp5 && SonySdkToolchain.Resolve(out _) != null;
-        var disk = DiskSpaceAdvisor.Check(output, temp, stats.TotalBytes, staging, sonySdk);
+        // Mặc định gói được ghi thẳng ra thư mục xuất (engine của ứng dụng hoặc SDK Sony); --no-sony-sdk, thiếu bộ công cụ hay dự án .gp5 thì có ảnh
+        // trung gian.
+        var sonySdk = !arguments.Has("no-sony-sdk") && !metadata.IsGp5 && (BuildRequest.DefaultNativeEngine != NativeEngineMode.Off || SonySdkToolchain.Resolve(out _) != null);
+        var estimate = PackageSizeEstimator.Estimate(source, BuildRequest.SonyDefaultCompressionLevel, null, CancellationToken.None);
+        if (estimate != null)
+        {
+            Console.WriteLine(Loc.F("Cli.Estimate", Formatters.Size(estimate.Bytes)));
+        }
+
+        var disk = DiskSpaceAdvisor.Check(output, temp, stats.TotalBytes, staging, sonySdk, estimate?.SpaceNeeded);
         Console.WriteLine(Loc.F("Cli.Disk", disk.Summary) + (disk.Sufficient ? string.Empty : Loc.T("Cli.DiskLow")));
         return 0;
     }
@@ -430,7 +484,18 @@ internal static class CommandLine
 
         // Kiểm tra nội dung bằng engine: nhanh mặc định, --full giải nén thử mọi tệp trong bộ nhớ.
         var passcode = arguments.Get("passcode") ?? new string('0', BuildRequest.PasscodeLength);
-        var contents = PackageVerifier.VerifyContents(path, passcode, arguments.Has("full"), CancellationToken.None);
+        ContentVerification contents;
+        if (PackageCommands.Installed(arguments, path) is { } chain)
+        {
+            // Bản cập nhật cùng gói gốc: ghép trong bộ nhớ như máy sẽ làm.
+            using var reference = Core.Services.Delta.DeltaReference.Open(chain[0], chain[1..^1]);
+            contents = Core.Services.Delta.DeltaVerifier.Verify(path, reference, passcode, arguments.Has("full"), Environment.ProcessorCount, CancellationToken.None);
+        }
+        else
+        {
+            contents = PackageVerifier.VerifyContents(path, passcode, arguments.Has("full"), CancellationToken.None);
+        }
+
         PrintContents(contents);
         return contents.IsValid ? 0 : 2;
     }
@@ -594,13 +659,36 @@ internal static class CommandLine
             request.ForceStandardDrm = false;
         }
 
-        if (arguments.Has("no-sony-sdk") || arguments.Has("builtin-engine"))
+        // Không nói gì: macOS và Linux dùng engine của ứng dụng, Windows dùng SDK Sony. --no-sony-sdk vẫn là engine cũ như các bản trước.
+        var oldEngine = arguments.Has("no-sony-sdk") || arguments.Has("builtin-engine");
+        var engineChoice = arguments.Get("engine")?.Trim().ToLowerInvariant();
+        if (engineChoice == "sony" && !SonySdkToolchain.IsSupported)
+        {
+            // Kịch bản có sẵn của người dùng vẫn phải chạy: ở đây engine của ứng dụng làm việc của SDK Sony.
+            Console.Error.WriteLine(Loc.T("Cli.EngineSonyHere"));
+            engineChoice = "auto";
+        }
+
+        request.NativeEngine = engineChoice switch
+        {
+            null => oldEngine ? NativeEngineMode.Off : BuildRequest.DefaultNativeEngine,
+            "auto" or "automatic" => NativeEngineMode.Automatic,
+            "native" => NativeEngineMode.Required,
+            "sony" or "builtin" => NativeEngineMode.Off,
+            var other => throw new BuildValidationException([new ValidationError("Engine", Loc.F("Cli.UnknownEngine", other))]),
+        };
+        if (request.NativeEngine != NativeEngineMode.Off && (arguments.Has("level") || arguments.Has("preset")))
+        {
+            request.NativeCompressionLevel = request.KrakenLevel;
+        }
+
+        if (arguments.Has("no-sony-sdk") || arguments.Has("builtin-engine") || string.Equals(arguments.Get("engine"), "builtin", StringComparison.OrdinalIgnoreCase))
         {
             request.UseSonySdk = false;
         }
         else
         {
-            // SDK Sony: Publishing Tools tự quyết mức nén, PFS… — các cờ của engine không có tác dụng, báo để khỏi hiểu lầm. --sdk,
+            // SDK Sony và engine của ứng dụng: Publishing Tools tự quyết mức nén, PFS… — các cờ của engine không có tác dụng, báo để khỏi hiểu lầm. --sdk,
             // --playgo-languages (bộ fix15: --sdk-version, --playgo-languages) và --playgo (số chunk dự phòng) áp dụng cho cả SDK.
             var ignored = new[]
                 {
@@ -610,11 +698,13 @@ internal static class CommandLine
                 .Where(flag => arguments.Has(flag))
                 // --playgo đặt số chunk của PlayGo dự phòng khi có --sdk-playgo-fallback.
                 .Where(flag => !(flag == "playgo" && !arguments.Has("no-sdk-playgo-fallback")))
+                // Engine của ứng dụng nhận mức nén qua --level / --preset.
+                .Where(flag => !(flag is "level" or "preset" && request.NativeEngine != NativeEngineMode.Off))
                 .Select(flag => "--" + flag)
                 .ToList();
             if (ignored.Count > 0)
             {
-                Console.Error.WriteLine(Loc.F("Cli.SdkIgnoredFlags", string.Join(", ", ignored)));
+                Console.Error.WriteLine(Loc.F(request.NativeEngine == NativeEngineMode.Off ? "Cli.SdkIgnoredFlags" : "Cli.NativeIgnoredFlags", string.Join(", ", ignored)));
             }
         }
 
@@ -630,6 +720,8 @@ internal static class CommandLine
             var baseFolder = arguments.Get("sdk-base-folder");
             request.SdkPatchBaseFolder = string.IsNullOrWhiteSpace(baseFolder) ? null : baseFolder;
             request.SdkPatchExactSource = arguments.Has("sdk-patch-exact");
+            // --installed-update <pkg> (lặp lại được): các bản cập nhật đang có trên máy, đứng trên gói gốc này.
+            request.InstalledUpdates = arguments.GetAll("installed-update").Where(path => !string.IsNullOrWhiteSpace(path)).Select(Path.GetFullPath).ToList();
             // --sdk-patch-output update|full|both: giữ lại tệp nào (mặc định both).
             request.SdkPatchOutput = (arguments.Get("sdk-patch-output") ?? "both").Trim().ToLowerInvariant() switch
             {
@@ -643,7 +735,7 @@ internal static class CommandLine
                     // Thư mục update không có param.json: Content ID lấy từ gói gốc.
                     try
                     {
-                        request.ContentId = SonySdkPatchReference.Inspect(sdkReference, request.Passcode, CancellationToken.None).ContentId ?? string.Empty;
+                        request.ContentId = SonySdkPatchReference.Inspect(sdkReference, request.Passcode, CancellationToken.None, request.NativeEngine != NativeEngineMode.Off).ContentId ?? string.Empty;
                     }
                     catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
@@ -746,10 +838,11 @@ internal static class CommandLine
             request.FullVerify = true;
         }
 
-        if (arguments.Has("strip-dlc-emu") || arguments.Has("no-dlc-emu"))
-        {
-            request.KeepDlcEmu = false;
-        }
+        // Như trong app: DLC nằm trong gói game cùng bộ giả lập, như các bản trước. --dlc-packages, hay chọn hoặc đặt tên cho DLC, thì mỗi DLC thành một gói riêng; --strip-dlc-emu chỉ bỏ bộ giả lập.
+        request.KeepDlcEmu = !(arguments.Has("strip-dlc-emu") || arguments.Has("no-dlc-emu"));
+        request.DlcNames = DlcNames(arguments);
+        request.DlcOnly = arguments.GetAll("dlc") is { Count: > 0 } only ? only : null;
+        request.DlcAsPackages = request.KeepDlcEmu && !arguments.Has("keep-dlc-emu") && (arguments.Has("dlc-packages") || request.DlcOnly != null || request.DlcNames is { Count: > 0 });
 
         if (arguments.Has("no-layout-optimization"))
         {
@@ -891,7 +984,16 @@ internal static class CommandLine
         Console.WriteLine();
         Console.WriteLine(Loc.F("Cli.Success", Formatters.Duration(outcome.Elapsed)));
         PrintVerification(outcome.OutputPath, outcome.Verification);
-        return 0;
+        var wanted = outcome.Dlc.Count(result => !result.IsSkipped);
+        if (wanted == 0)
+        {
+            return 0;
+        }
+
+        var made = outcome.Dlc.Count(result => result.Success);
+        Console.WriteLine();
+        Console.WriteLine(Loc.F("Cli.DlcSummary", made, wanted, Path.GetFullPath(Path.GetDirectoryName(outcome.OutputPath)!)));
+        return made == wanted ? 0 : 2;
     }
 
     private static void PrintVerification(string path, PackageVerification verification)
@@ -1007,7 +1109,7 @@ internal sealed class ConsoleProgressRenderer
 
         var p = _latest;
         var eta = p.Eta is { } remaining && !p.IsComplete ? Loc.F("Cli.ProgressEta", Formatters.Clock(remaining)) : string.Empty;
-        var rate = p.Throughput != null && !p.IsComplete ? " · " + p.Throughput : string.Empty;
+        var rate = (p.TotalBytes > 0 && !p.IsComplete ? " · " + Formatters.Pair(p.DoneBytes, p.TotalBytes) : string.Empty) + (p.Throughput != null && !p.IsComplete ? " · " + p.Throughput : string.Empty);
         var text = Loc.F("Cli.Progress", Bar(p.OverallPercent), p.OverallPercent, p.Phase, p.PhasePercent, Formatters.Clock(p.Elapsed), eta + rate);
 
         if (_interactive)

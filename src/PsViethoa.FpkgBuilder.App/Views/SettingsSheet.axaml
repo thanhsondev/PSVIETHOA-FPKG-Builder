@@ -1,0 +1,64 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.SettingsSheet"
+             x:DataType="vm:MainViewModel" Width="680" Title="{l:T Settings.Title}">
+    <StackPanel>
+        <c:Group Header="{l:T Settings.General}">
+            <c:RowStack>
+                <c:Row Header="{l:T Settings.Language}"><Button Name="LanguageButton" Classes="small"><StackPanel Classes="btn"><Image Source="{Binding CurrentLanguage.Flag}" Width="18" Height="18" /><TextBlock Text="{Binding CurrentLanguage.Name}" /></StackPanel></Button></c:Row>
+                <c:Row Header="{l:T Appearance.Theme}"><ios:PillBar Compact="True" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.Theme}"><ios:PillItem Header="{l:T Appearance.Theme.System}" /><ios:PillItem Header="{l:T Appearance.Theme.Light}" /><ios:PillItem Header="{l:T Appearance.Theme.Dark}" /></ios:PillBar></c:Row>
+                <c:Row Header="{l:T Appearance.Animations}"><ToggleSwitch IsChecked="{Binding AnimationsEnabled, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.Animations}" /></c:Row>
+                <c:Row Header="{l:T Appearance.Glass}"><ToggleSwitch IsChecked="{Binding GlassEnabled, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.Glass}" /></c:Row>
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Computer.Title}" IsVisible="{Binding SystemPanelSupported}">
+            <c:RowStack>
+                <c:Row Header="{l:T Appearance.SystemPanel}"><ToggleSwitch IsChecked="{Binding ShowSystemPanel, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.SystemPanel}" /></c:Row>
+                <c:Row Header="{l:T Appearance.SystemPanel.CpuName}" IsVisible="{Binding ShowSystemPanel}"><ToggleSwitch IsChecked="{Binding SystemPanelCpuName, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.SystemPanel.CpuName}" /></c:Row>
+                <c:Row Header="{l:T Appearance.SystemPanel.CpuTemp}" IsVisible="{Binding ShowSystemSensors}"><ToggleSwitch IsChecked="{Binding SystemPanelCpuTemp, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.SystemPanel.CpuTemp}" /></c:Row>
+                <c:Row Header="{l:T Appearance.SystemPanel.Disks}" IsVisible="{Binding ShowSystemSensors}"><ToggleSwitch IsChecked="{Binding SystemPanelDisks, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.SystemPanel.Disks}" /></c:Row>
+                <c:Row Header="{l:T Appearance.SystemPanel.Collapsed}" IsVisible="{Binding ShowSystemSensors}"><ToggleSwitch IsChecked="{Binding SystemPanelCollapsed, Mode=TwoWay}" AutomationProperties.Name="{l:T Appearance.SystemPanel.Collapsed}" /></c:Row>
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Settings.Install}">
+            <c:RowStack>
+                <c:Row Header="{l:T Build.InstallWhenDone}" Info="{l:T Build.InstallWhenDoneHint}"><ToggleSwitch IsChecked="{Binding InstallWhenDone, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.InstallWhenDone}" /></c:Row>
+                <c:Row Header="{l:T Link.Threads}" Info="{l:T Link.Threads.Hint}"><NumericUpDown Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding LinkConnections, Mode=TwoWay}" AutomationProperties.Name="{l:T Link.Threads}" /></c:Row>
+                <c:Row Header="{l:T BrowserPage.Title}" Value="{Binding Browser.StateText}" Command="{Binding Browser.OpenCommand}" />
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Settings.Updates}">
+            <c:RowStack>
+                <c:Row Header="{l:T Advanced.CheckUpdates}"><ToggleSwitch IsChecked="{Binding CheckUpdatesOnStartup, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.CheckUpdates}" /></c:Row>
+                <c:Row Header="{l:T Settings.AutoInstall}" Info="{l:T Settings.AutoInstallHint}"><ToggleSwitch IsChecked="{Binding AutoInstallUpdates, Mode=TwoWay}" AutomationProperties.Name="{l:T Settings.AutoInstall}" /></c:Row>
+                <c:Row Header="{l:T Shell.CheckUpdate}" Value="{Binding AppVersionText}" Command="{Binding CheckUpdateCommand}" />
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Settings.Logs}">
+            <c:RowStack>
+                <c:Row Header="{l:T Settings.DetailedLog}" Info="{l:T Settings.DetailedLogHint}"><ToggleSwitch IsChecked="{Binding DetailedLog, Mode=TwoWay}" AutomationProperties.Name="{l:T Settings.DetailedLog}" /></c:Row>
+                <c:Row Header="{l:T Settings.OpenLogs}" Command="{Binding OpenLogFolderCommand}" />
+                <c:Row Header="{l:T Settings.Bundle}" Value="{Binding BundleText}" Info="{l:T Settings.BundleHint}" Command="{Binding BundleLogsCommand}" />
+            </c:RowStack>
+        </c:Group>
+        <c:Group Header="{l:T Settings.Help}">
+            <c:RowStack>
+                <c:Row Header="{l:T Help.Title}" Value="F1" Command="{Binding ShowHelpCommand}" />
+                <c:Row Header="{l:T Donate.Button}" Command="{Binding OpenDonateCommand}">
+                    <Panel Height="22" HorizontalAlignment="Right" IsHitTestVisible="False">
+                        <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/psviethoa-donate.png" Height="22" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding IsVietnameseUi}" />
+                        <Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/kofi.png" Height="18" RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{Binding !IsVietnameseUi}" />
+                    </Panel>
+                </c:Row>
+                <c:Row Header="{l:T Appearance.Reset}" Command="{Binding ResetAppearanceCommand}" />
+            </c:RowStack>
+        </c:Group>
+        <TextBlock Classes="s wrap" TextAlignment="Center" Text="{Binding CreditsText}" Margin="20,0" />
+        <TextBlock Classes="s wrap" TextAlignment="Center" Text="{l:T Help.Trademark}" Margin="20,6,20,0" />
+    </StackPanel>
+</c:SheetBody>

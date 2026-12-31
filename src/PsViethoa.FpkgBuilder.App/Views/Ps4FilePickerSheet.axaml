@@ -1,0 +1,45 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.Ps4FilePickerSheet" Width="860" Height="680" IsFixed="True" Title="{l:T Ps4.Picker.Heading}">
+    <!-- Chọn từng tệp để xả -->
+    <c:SheetBody.Footer>
+        <Grid ColumnDefinitions="*,Auto,8,Auto,8,Auto">
+            <TextBlock Name="CountText" Classes="s" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="plain" Click="All_Click" Content="{l:T Ps4.Picker.ExtractAll}" />
+            <Button Grid.Column="3" Click="Cancel_Click" Content="{l:T Common.Cancel}" />
+            <Button Grid.Column="5" Classes="primary" MinWidth="160" Click="Accept_Click" IsDefault="True" Content="{l:T Ps4.Picker.ExtractSelected}" />
+        </Grid>
+    </c:SheetBody.Footer>
+    <ios:Card>
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="10,10,10,4">
+                <Border Classes="field"><Grid ColumnDefinitions="Auto,*"><PathIcon Data="{StaticResource IconSearch}" /><TextBox Name="SearchBox" Grid.Column="1" Watermark="{l:T Ps4.Picker.Search}" /></Grid></Border>
+                <Button Grid.Column="1" Margin="8,0,0,0" Click="SelectVisible_Click" Content="{l:T Ps4.Picker.SelectVisible}" />
+                <Button Grid.Column="2" Margin="8,0,0,0" Click="Clear_Click" Content="{l:T Ps4.Picker.Clear}" />
+            </Grid>
+            <Grid Name="Columns" Grid.Row="1" ColumnDefinitions="Auto,*,132,112" Height="40" Margin="18,0">
+                <CheckBox Classes="round" Opacity="0" IsHitTestVisible="False" Focusable="False" AutomationProperties.AccessibilityView="Raw" />
+                <Button Grid.Column="1" Classes="col" Margin="-10,0" Tag="Files.Col.Name" Click="Sort_Click" />
+                <Button Grid.Column="2" Classes="col" Margin="4,0,0,0" Tag="Files.Col.Type" Click="Sort_Click" />
+                <Button Grid.Column="3" Classes="col end" Tag="Files.Col.Size" Click="Sort_Click" />
+            </Grid>
+            <ListBox Name="FileList" Classes="still" Grid.Row="2" Margin="6,0,6,6">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:Ps4PickerRow">
+                        <Grid ColumnDefinitions="Auto,*,132,112" Height="40" Margin="12,0" Background="Transparent">
+                            <CheckBox Classes="round" IsChecked="{Binding Selected, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Path}" TextTrimming="{x:Static c:PathTrimming.Instance}" ToolTip.Tip="{Binding Path}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Classes="s" Text="{Binding Area}" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Classes="s" Text="{Binding SizeText}" TextAlignment="{DynamicResource UiEnd}" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </ios:Card>
+</c:SheetBody>

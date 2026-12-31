@@ -1,6 +1,5 @@
 #!/bin/zsh
-# Đóng gói bản Linux (x64 và arm64): thư mục app + fpkg-cli + sony-sdk trong một tệp .tar.gz, tự chứa .NET.
-# Wine KHÔNG kèm theo (khác macOS): người dùng cài gói wine của distro, ứng dụng tự tìm (/usr/bin/wine, wine64, PATH, PSVIETHOA_WINE).
+# Đóng gói bản Linux (x64 và arm64): thư mục app + fpkg-cli trong một tệp .tar.gz, tự chứa .NET.
 # Cách dùng:  scripts/publish-linux.sh [linux-x64|linux-arm64 ...]
 set -euo pipefail
 
@@ -13,6 +12,8 @@ if [ ${#RIDS[@]} -eq 0 ]; then RIDS=(linux-x64 linux-arm64); fi
 
 for RID in "${RIDS[@]}"; do
   OUT="$ROOT/dist/$RID"
+  BEFORE_BYTES=$(du -sk "$OUT" 2>/dev/null | awk '{print $1}' || true)
+  echo "   bản trước: ${BEFORE_BYTES:-chưa có} KiB"
   echo "==> Publish $RID -> $OUT"
   rm -rf "$OUT"
   mkdir -p "$OUT/app" "$OUT/fpkg-cli"
@@ -27,10 +28,11 @@ for RID in "${RIDS[@]}"; do
     -p:PublishReadyToRun=$R2R -p:DebugType=none \
     -o "$OUT/fpkg-cli"
 
-  # SDK Sony (Publishing Tools 2.79 đã vá, bộ sdk-fpkg279-fixdss3) cạnh app/ và fpkg-cli/: cả hai tìm ở thư mục cha.
-  cp -R "$ROOT/libs/sony-sdk" "$OUT/sony-sdk"
-  # PS4 PKG: PS4 Fake PKG Tools 3.87 (orbis-pub-cmd, 32-bit) — cần Wine của distro có hỗ trợ 32-bit.
-  cp -R "$ROOT/libs/orbis-pub" "$OUT/orbis-pub"
+  # Thư viện nén của engine tích hợp cạnh app và fpkg-cli.
+  for DIR in app fpkg-cli; do
+    cp "$ROOT/src/PsViethoa.FpkgBuilder.Core/Native/fast/prebuilt/libfpkgfast-$RID.so" "$OUT/$DIR/libfpkgfast.so"
+  done
+
   cp "$ROOT/src/PsViethoa.FpkgBuilder.App/Assets/icon-256.png" "$OUT/psviethoa-fpkg-builder.png"
 
   cat > "$OUT/install-desktop-entry.sh" <<'SH'
@@ -44,11 +46,15 @@ cat > "$HOME/.local/share/applications/psviethoa-fpkg-builder.desktop" <<DESKTOP
 Type=Application
 Name=PSVIETHOA FPKG Builder
 Comment=PS5 FPKG · PS4 PKG · PS5 FTP · Save resign
-Exec="$HERE/app/PsViethoa.FpkgBuilder.App"
+Exec="$HERE/app/PsViethoa.FpkgBuilder.App" --protocol %u
+MimeType=x-scheme-handler/psviethoa;
 Icon=$HERE/psviethoa-fpkg-builder.png
 Terminal=false
 Categories=Utility;Development;
 DESKTOP
+if command -v xdg-mime >/dev/null; then
+  xdg-mime default psviethoa-fpkg-builder.desktop x-scheme-handler/psviethoa || true
+fi
 chmod +x "$HERE/app/PsViethoa.FpkgBuilder.App" "$HERE/fpkg-cli/fpkg-cli" 2>/dev/null || true
 echo "Đã thêm vào menu: ~/.local/share/applications/psviethoa-fpkg-builder.desktop"
 SH
@@ -58,12 +64,7 @@ PSVIETHOA FPKG Builder $VERSION — Linux ($RID)
 
 Chạy:        ./app/PsViethoa.FpkgBuilder.App        (giao diện)      ./fpkg-cli/fpkg-cli --help   (dòng lệnh)
 Menu:        ./install-desktop-entry.sh              (thêm vào menu ứng dụng, không cần root)
-Sony SDK:    cần Wine của distro — Debian/Ubuntu: sudo apt install wine64 · Fedora: sudo dnf install wine · Arch: sudo pacman -S wine
-             (hoặc PSVIETHOA_WINE=/đường/dẫn/wine). Lần tạo gói đầu tiên tạo WINEPREFIX riêng ở ~/.local/share/psviethoa-fpkg-builder/wine-prefix.
-             Không có Wine thì ứng dụng dùng engine tích hợp (bỏ tích "Sony SDK").
-PS4 PKG:     đóng gói PS4 chạy orbis-pub-cmd.exe (32-bit) qua Wine có thư viện 32-bit —
-             Debian/Ubuntu: sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32 · Fedora: sudo dnf install wine
-             (xả PKG PS4, FTP và Resign Save không cần Wine).
+Đóng gói:    ứng dụng tự tạo gói PS5 và PS4, không cần cài thêm gì.
 Ảnh .exfat:  được giải nén bằng bộ đọc .NET (không gắn ổ); cần dung lượng trống bằng nội dung ảnh.
 Chống ngủ:   dùng systemd-inhibit nếu có.
 Yêu cầu:     glibc 2.31+ (Ubuntu 20.04+/Debian 11+/Fedora 34+), X11 hoặc XWayland, fontconfig.
@@ -72,7 +73,9 @@ TXT
   find "$OUT" \( -name "*.pdb" -o -name "LibProsperoPkg.xml" \) -delete
   chmod +x "$OUT/app/PsViethoa.FpkgBuilder.App" "$OUT/fpkg-cli/fpkg-cli" "$OUT/install-desktop-entry.sh"
 
-  (cd "$OUT" && rm -f "$APP_NAME-$VERSION-$RID.tar.gz" && tar -czf "$APP_NAME-$VERSION-$RID.tar.gz" app fpkg-cli sony-sdk orbis-pub psviethoa-fpkg-builder.png install-desktop-entry.sh README-Linux.txt)
+  (cd "$OUT" && rm -f "$APP_NAME-$VERSION-$RID.tar.gz" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$APP_NAME-$VERSION-$RID.tar.gz" app fpkg-cli psviethoa-fpkg-builder.png install-desktop-entry.sh README-Linux.txt)
+  AFTER_BYTES=$(du -sk "$OUT" 2>/dev/null | awk '{print $1}')
+  echo "   bản này: ${AFTER_BYTES:-?} KiB"
   echo "   -> $OUT/$APP_NAME-$VERSION-$RID.tar.gz"
 done
 

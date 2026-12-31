@@ -71,8 +71,6 @@ public sealed partial class FtpQueueRow : ObservableObject
 
     public bool IsUpload => Item.Direction == FtpDirection.Upload;
 
-    public string DirectionText => IsUpload ? "PC → PS5" : "PS5 → PC";
-
     public string Target => IsUpload ? Item.RemotePath : Item.LocalPath;
 
     [ObservableProperty] private double _percent;
@@ -139,7 +137,7 @@ public sealed record FtpRecentHost(string Host, int Port, string User, DateTime 
 {
     public string Title => $"{Host}:{Port}";
 
-    public string Subtitle => (User.Length > 0 ? User : "anonymous") + " · " + LastUsed.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    public string Subtitle => (User.Length > 0 ? User : "anonymous") + ", " + LastUsed.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 }
 
 /// <summary>Chọn một cách xử lý khi tệp đích đã có.</summary>
@@ -197,8 +195,8 @@ public sealed partial class FtpViewModel : ObservableObject
         _autoThreads = settings.FtpAutoThreads;
         _statusText = Loc.T("Ftp.Status.Disconnected");
         _remoteStatus = Loc.T("Ftp.Status.Disconnected");
-        _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Tick());
-        _keepAlive = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, async (_, _) => await KeepAliveAsync());
+        _tick = Timers.Idle(250, Tick);
+        _keepAlive = Timers.Idle(30_000, () => _ = KeepAliveAsync());
         BuildExistsOptions();
         SelectedExistsOption = ExistsOptions.FirstOrDefault(o => o.Policy.ToString() == settings.FtpExistsPolicy) ?? ExistsOptions[0];
         LoadRecent();
@@ -242,6 +240,24 @@ public sealed partial class FtpViewModel : ObservableObject
     [ObservableProperty] private string _threadsReason = string.Empty;
     [ObservableProperty] private double _totalPercent;
     [ObservableProperty] private string _overflowText = string.Empty;
+
+    /// <summary>Danh sách tệp đang truyền đang mở (bấm mũi tên ở thanh truyền để thu gọn).</summary>
+    [ObservableProperty] private bool _showQueue = true;
+
+    /// <summary>Có việc truyền nào từ lúc nối không: chưa có thì chỉ hiện một dòng gợi ý.</summary>
+    public bool HasTransfers => PendingRows.Count + FailedRows.Count + DoneRows.Count + _overflow.Count > 0;
+
+    /// <summary>"Đang truyền 12 / 40 tệp, 84 MB/s, còn 03:10", hoặc kết quả khi đã xong.</summary>
+    public string TransferText => !HasTransfers ? Loc.T("Ftp.Queue.Empty")
+        : IsBusy ? Words.Join(Loc.F("Files.Transferring", FilesText), SpeedText, RemainingText is "—" or "" ? null : Loc.F("Files.Left", RemainingText))
+        : FailedRows.Count > 0 ? Loc.F("Files.FinishedErrors", DoneRows.Count, FailedRows.Count) : Loc.F("Files.Finished", DoneRows.Count);
+
+    public bool HasFailed => FailedRows.Count > 0;
+
+    public bool HasDone => DoneRows.Count > 0;
+
+    /// <summary>Còn tệp chờ mà hàng đợi đang đứng (đã bấm Dừng).</summary>
+    public bool CanResume => !IsBusy && PendingRows.Count > 0;
     [ObservableProperty] private bool _showLog;
 
     public ObservableCollection<FtpFileRow> LocalRows { get; } = new();
@@ -268,8 +284,6 @@ public sealed partial class FtpViewModel : ObservableObject
 
     public IReadOnlyList<string> RemoteQuick => RemoteQuickPaths;
 
-    public bool ShowRecent => !IsConnected;
-
     public bool HasRecent => RecentHosts.Count > 0;
 
     public bool ShowPending => QueueTab == 0;
@@ -284,12 +298,8 @@ public sealed partial class FtpViewModel : ObservableObject
 
     public string DoneTabText => Loc.F("Ftp.Tab.Done", DoneRows.Count);
 
-    public string ConnectionTitle => IsConnected && _connection != null ? $"{_connection.Host}:{_connection.Port}" : Loc.T("Ftp.NotConnected");
-
     partial void OnIsConnectedChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowRecent));
-        OnPropertyChanged(nameof(ConnectionTitle));
         ConnectCommand.NotifyCanExecuteChanged();
         DisconnectCommand.NotifyCanExecuteChanged();
     }
@@ -345,7 +355,6 @@ public sealed partial class FtpViewModel : ObservableObject
         OnPropertyChanged(nameof(PendingTabText));
         OnPropertyChanged(nameof(FailedTabText));
         OnPropertyChanged(nameof(DoneTabText));
-        OnPropertyChanged(nameof(ConnectionTitle));
         if (!IsConnected)
         {
             StatusText = Loc.T("Ftp.Status.Disconnected");
@@ -457,11 +466,35 @@ public sealed partial class FtpViewModel : ObservableObject
             return;
         }
 
+        ConnectError = string.Empty;
+        try
+        {
+            await OpenAsync(new FtpConnectionInfo(host, port, User.Trim(), Password));
+            RememberHost(host, port, User.Trim());
+        }
+        catch (Exception ex) when (ex is FtpException or IOException or SocketException or OperationCanceledException)
+        {
+            StatusText = Loc.F("Ftp.Status.ConnectFailed", ex.Message);
+            RemoteStatus = StatusText;
+            ConnectError = StatusText;
+            Log(false, StatusText);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConnectError))]
+    private string _connectError = string.Empty;
+
+    public bool HasConnectError => ConnectError.Length > 0;
+
+    /// <summary>Mở một máy chủ FTP (nhập tay, hoặc FTP của helper) và liệt kê thư mục gốc. Lỗi mạng được ném ra cho nơi gọi.</summary>
+    public async Task OpenAsync(FtpConnectionInfo info)
+    {
         DisconnectCore();
         IsConnecting = true;
+        _tick.Start();
         ConnectCommand.NotifyCanExecuteChanged();
-        StatusText = Loc.F("Ftp.Status.Connecting", host, port);
-        var info = new FtpConnectionInfo(host, port, User.Trim(), Password);
+        StatusText = Loc.F("Ftp.Status.Connecting", info.Host, info.Port);
         var client = NewBrowser();
         try
         {
@@ -472,16 +505,17 @@ public sealed partial class FtpViewModel : ObservableObject
             IsConnected = true;
             _keepAlive.Start();
             _tick.Start();
-            RememberHost(host, port, info.User);
-            StatusText = Loc.F("Ftp.Status.Connected", host, port);
+            StatusText = Loc.F("Ftp.Status.Connected", info.Host, info.Port);
             await LoadRemoteAsync("/");
         }
-        catch (Exception ex) when (ex is FtpException or IOException or SocketException or OperationCanceledException)
+        catch
         {
-            client.Dispose();
-            StatusText = Loc.F("Ftp.Status.ConnectFailed", ex.Message);
-            RemoteStatus = StatusText;
-            Log(false, StatusText);
+            if (_browser != client)
+            {
+                client.Dispose();
+            }
+
+            throw;
         }
         finally
         {
@@ -493,7 +527,7 @@ public sealed partial class FtpViewModel : ObservableObject
     private bool CanDisconnect() => IsConnected;
 
     [RelayCommand(CanExecute = nameof(CanDisconnect))]
-    private void Disconnect()
+    public void Disconnect()
     {
         _queue?.Stop();
         DisconnectCore();
@@ -1275,6 +1309,8 @@ public sealed partial class FtpViewModel : ObservableObject
     {
         Tick();
         IsBusy = false;
+        OnPropertyChanged(nameof(CanResume));
+        OnPropertyChanged(nameof(TransferText));
         _runClock.Stop();
         StatusText = Loc.F("Ftp.Status.Idle", DoneRows.Count, FailedRows.Count);
         LoadLocal(LocalPath);
@@ -1283,6 +1319,11 @@ public sealed partial class FtpViewModel : ObservableObject
 
     private void RaiseTabs()
     {
+        OnPropertyChanged(nameof(HasTransfers));
+        OnPropertyChanged(nameof(HasFailed));
+        OnPropertyChanged(nameof(HasDone));
+        OnPropertyChanged(nameof(CanResume));
+        OnPropertyChanged(nameof(TransferText));
         OnPropertyChanged(nameof(PendingTabText));
         OnPropertyChanged(nameof(FailedTabText));
         OnPropertyChanged(nameof(DoneTabText));
@@ -1358,6 +1399,13 @@ public sealed partial class FtpViewModel : ObservableObject
         if (++_tickCount % 4 == 0)
         {
             UpdateStats();
+            OnPropertyChanged(nameof(TransferText));
+        }
+
+        // Đã ngắt, không còn việc và đã hiện hết nhật ký: thôi chạy tới lần nối sau.
+        if (!IsConnected && !IsConnecting && !IsBusy && _pendingLog.IsEmpty && _added.IsEmpty)
+        {
+            _tick.Stop();
         }
     }
 
@@ -1425,19 +1473,7 @@ public sealed partial class FtpViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleLog() => ShowLog = !ShowLog;
-
-    [RelayCommand]
     private void ClearLog() => LogLines.Clear();
-
-    [RelayCommand]
-    private void SetQueueTab(string? tab)
-    {
-        if (int.TryParse(tab, out var index))
-        {
-            QueueTab = index;
-        }
-    }
 
     private Task<string?> InputDialogAsync(string title, string value, string okLabel) =>
         Views.InputDialog.ShowAsync(_dialogs.Owner, title, string.Empty, value, okLabel, name =>

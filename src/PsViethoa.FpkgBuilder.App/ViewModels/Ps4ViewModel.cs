@@ -128,6 +128,9 @@ public sealed partial class Ps4ViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly DialogService _dialogs;
     private readonly Dictionary<Ps4Mode, string> _sources = new();
+
+    /// <summary>Chỗ lưu đang chọn ở từng trang: đi qua trang khác rồi quay lại thì không bị đặt về cạnh nguồn.</summary>
+    private readonly Dictionary<Ps4Mode, string> _outputs = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<LogEntry> _pendingLog = new();
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _inspectDelay;
@@ -155,14 +158,16 @@ public sealed partial class Ps4ViewModel : ObservableObject
         _fullVerify = settings.Ps4FullVerify;
         _statusText = Loc.T("Ps4.Status.Ready");
         _phaseText = Loc.T("Ps4.Status.Ready");
-        _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => Tick());
-        _inspectDelay = new DispatcherTimer(TimeSpan.FromMilliseconds(450), DispatcherPriority.Background, async (sender, _) =>
+        _tick = Timers.Idle(120, Tick);
+        _inspectDelay = Timers.Idle(450, async () =>
         {
-            (sender as DispatcherTimer)?.Stop();
+            _inspectDelay!.Stop();
             await InspectSourceAsync();
         });
         SfoRows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSfo));
         Loc.Current.LanguageChanged += (_, _) => OnLanguageChanged();
+        // Chuỗi rỗng = mọi thuộc tính: các câu ghép lúc đọc (tên nút, chú thích, trạng thái) đều theo ngôn ngữ mới.
+        Loc.Current.LanguageChanged += (_, _) => OnPropertyChanged(string.Empty);
         _selectionSummary = Loc.T("Ps4.Selection.All");
         ResetInfo();
     }
@@ -193,7 +198,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
     [ObservableProperty] private string _infoTitleId = "—";
     [ObservableProperty] private string _infoVersion = "—";
     [ObservableProperty] private string _infoBadge = string.Empty;
-    [ObservableProperty] private bool _infoOk;
     [ObservableProperty] private bool _infoWarn;
     [ObservableProperty] private Bitmap? _infoIcon;
     [ObservableProperty] private bool _isInspecting;
@@ -256,8 +260,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
 
     public bool ShowBasePasscode => Mode == Ps4Mode.Patch;
 
-    public bool ShowBaseFolderButton => Mode is Ps4Mode.Patch or Ps4Mode.Merge;
-
     public bool ShowVersion => Mode != Ps4Mode.Extract;
 
     public bool ShowRandomPass => Mode != Ps4Mode.Extract;
@@ -267,8 +269,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
     public bool ShowGp4Only => Mode != Ps4Mode.Extract;
 
     public bool ShowSfoTabs => Mode is Ps4Mode.Patch or Ps4Mode.Merge;
-
-    public bool ShowSettingsForm => !ShowSfoTabs || !ShowSfoEditor;
 
     public bool CanToggleVerify => Mode != Ps4Mode.Dlc;
 
@@ -297,17 +297,13 @@ public sealed partial class Ps4ViewModel : ObservableObject
 
     public string StartText => Loc.T(Gp4Only && Mode != Ps4Mode.Extract ? "Ps4.Start.Gp4" : "Ps4.Start." + Mode);
 
-    public string StepSourceTitle => Loc.T("Ps4.Step.Source." + Mode);
-
     public string ModeHint => Loc.T("Ps4.Hint." + Mode);
 
     public string SourceVersionText => SourceVersion.Length > 0 ? Loc.F("Ps4.Version.Current", SourceVersion) : Loc.T("Ps4.Version.Unknown");
 
     public bool PasscodeValid => Regex.IsMatch(Passcode, "^[0-9A-Za-z_-]{32}$");
 
-    public bool CanStart => !IsBusy && SourcePath.Trim().Length > 0 && OutputFolder.Trim().Length > 0;
-
-    public string LogCountText => Loc.F(_logCount == 1 ? "Ps4.LogCountOne" : "Ps4.LogCount", _logCount);
+    public bool CanStart => !IsBusy && SourcePath.Trim().Length > 0 && OutputFolder.Trim().Length > 0 && (!ShowBase || HasBasePath) && !IsBlocked;
 
     public string BusyText => BusyMode is { } busy ? Loc.F("Ps4.BusyBanner", Loc.T("Nav.Ps4" + busy)) : string.Empty;
 
@@ -316,7 +312,9 @@ public sealed partial class Ps4ViewModel : ObservableObject
     partial void OnModeChanged(Ps4Mode oldValue, Ps4Mode newValue)
     {
         _sources[oldValue] = SourcePath;
+        _outputs[oldValue] = OutputFolder;
         _inspection++;
+        IsInspecting = false;
         if (newValue == Ps4Mode.Dlc)
         {
             FullVerify = true;
@@ -327,15 +325,86 @@ public sealed partial class Ps4ViewModel : ObservableObject
         }
 
         ShowSfoEditor = false;
-        SourcePath = _sources.GetValueOrDefault(newValue, string.Empty);
-        ResetVersionState();
-        ResetInfo();
+        if (IsBusy)
+        {
+            // Việc đang chạy giữ nguyên tên và bìa game của nó ở mọi trang PS4; chạy xong mới đọc nguồn của trang đang mở.
+            _isInfoStale = true;
+            SourcePath = _sources.GetValueOrDefault(newValue, string.Empty);
+            OutputFolder = _outputs.GetValueOrDefault(newValue, OutputFolder);
+            RefreshTexts();
+            return;
+        }
+
+        if (newValue != _jobMode)
+        {
+            DismissResult();
+        }
+
+        EnterPage(newValue);
         RefreshTexts();
         if (SourcePath.Trim().Length > 0)
         {
             _inspectDelay.Stop();
             _inspectDelay.Start();
         }
+
+        // Base của trang Gộp phải đúng passcode chung, của trang Update thì theo ô riêng: đổi trang là đọc lại.
+        _ = InspectBaseAsync();
+    }
+
+    private void EnterPage(Ps4Mode mode)
+    {
+        SourcePath = _sources.GetValueOrDefault(mode, string.Empty);
+        // Gán nguồn vừa đặt chỗ lưu về cạnh nguồn: trả lại chỗ người dùng đã chọn ở trang này.
+        if (_outputs.GetValueOrDefault(mode, string.Empty) is { Length: > 0 } output)
+        {
+            OutputFolder = output;
+        }
+
+        ResetVersionState();
+        ResetInfo();
+    }
+
+    /// <summary>Trang của lượt đang chạy hoặc vừa chạy.</summary>
+    private Ps4Mode? _jobMode;
+
+    private string _jobSource = string.Empty;
+
+    /// <summary>Đã đổi trang trong lúc một việc chạy: thông tin đang hiện là của việc đó, không phải của nguồn ở trang này.</summary>
+    private bool _isInfoStale;
+
+    /// <summary>Kết quả của trang khác không theo sang trang này; quay về đúng trang vừa chạy thì vẫn còn.</summary>
+    private void DismissResult()
+    {
+        Succeeded = Failed = _wasStopped = false;
+        Percent = 0;
+        LastFolder = LastLog = LastPackage = DetailText = string.Empty;
+        Job.IsShown = false;
+    }
+
+    /// <summary>Việc vừa chạy xong khi người dùng đang ở trang khác: giờ mới đọc nguồn của trang này.</summary>
+    private void RefreshStaleInfo()
+    {
+        if (!_isInfoStale || IsBusy)
+        {
+            return;
+        }
+
+        _isInfoStale = false;
+        if (Mode == _jobMode)
+        {
+            return;
+        }
+
+        ResetVersionState();
+        ResetInfo();
+        if (Clean(SourcePath).Length > 0)
+        {
+            _inspectDelay.Stop();
+            _inspectDelay.Start();
+        }
+
+        _ = InspectBaseAsync();
     }
 
     partial void OnSourcePathChanged(string value)
@@ -347,6 +416,11 @@ public sealed partial class Ps4ViewModel : ObservableObject
             return;
         }
 
+        if (Mode != _jobMode || Clean(value) != _jobSource)
+        {
+            DismissResult();
+        }
+
         if (Mode == Ps4Mode.Extract && !Clean(value).Equals(_selectionSource, StringComparison.OrdinalIgnoreCase))
         {
             _extractSelection = null;
@@ -354,6 +428,9 @@ public sealed partial class Ps4ViewModel : ObservableObject
         }
 
         _inspection++;
+        IsInspecting = false;
+        _sourceNote = _nextNote;
+        _nextNote = null;
         ResetVersionState();
         ResetInfo();
         AutoOutputFromSource();
@@ -391,13 +468,39 @@ public sealed partial class Ps4ViewModel : ObservableObject
         }
     }
 
-    partial void OnPasscodeChanged(string value) => OnPropertyChanged(nameof(PasscodeValid));
+    partial void OnPasscodeChanged(string value)
+    {
+        OnPropertyChanged(nameof(PasscodeValid));
+        if (IsBusy || !PasscodeValid)
+        {
+            return;
+        }
+
+        // Gói có mở được hay không là do passcode: đổi passcode mà không đọc lại thì thẻ vẫn nói "sai passcode".
+        if (File.Exists(Clean(SourcePath)))
+        {
+            _inspectDelay.Stop();
+            _inspectDelay.Start();
+        }
+
+        if (Mode == Ps4Mode.Merge)
+        {
+            _ = InspectBaseAsync();
+        }
+    }
+
+    partial void OnBasePasscodeChanged(string value)
+    {
+        if (!IsBusy && Mode == Ps4Mode.Patch && Clean(value).Length is 0 or 32)
+        {
+            _ = InspectBaseAsync();
+        }
+    }
 
     partial void OnInfoIconChanged(Bitmap? value) => OnPropertyChanged(nameof(HasIcon));
 
     partial void OnShowSfoEditorChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowSettingsForm));
         if (value && _sfoBaseBytes == null && Clean(SourcePath).Length > 0)
         {
             _ = LoadSfoFromSourceAsync(Clean(SourcePath), Kind, force: false);
@@ -418,8 +521,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowBusyBanner));
     }
 
-    partial void OnLogFilterChanged(string value) => RebuildVisibleLog();
-
     partial void OnSfoQuickTitleChanged(string value) => ApplyQuickTitle();
 
     partial void OnSfoTitleAllLanguagesChanged(bool value) => ApplyQuickTitle();
@@ -428,11 +529,11 @@ public sealed partial class Ps4ViewModel : ObservableObject
     {
         foreach (var name in new[]
                  {
-                     nameof(IsExtract), nameof(ShowBase), nameof(ShowBasePasscode), nameof(ShowBaseFolderButton), nameof(ShowVersion), nameof(ShowRandomPass),
-                     nameof(ShowEntitlement), nameof(ShowGp4Only), nameof(ShowSfoTabs), nameof(ShowSettingsForm), nameof(CanToggleVerify), nameof(SourcePicksFile),
+                     nameof(IsExtract), nameof(ShowBase), nameof(ShowBasePasscode), nameof(ShowVersion), nameof(ShowRandomPass),
+                     nameof(ShowEntitlement), nameof(ShowGp4Only), nameof(ShowSfoTabs), nameof(CanToggleVerify), nameof(SourcePicksFile),
                      nameof(ShowSourceFolderButton), nameof(SourceLabel), nameof(SourceWatermark), nameof(BaseLabel), nameof(PasscodeLabel), nameof(VersionLabel),
-                     nameof(FullVerifyLabel), nameof(FullVerifyTip), nameof(Gp4OnlyLabel), nameof(OutputHint), nameof(StartText), nameof(StepSourceTitle), nameof(ModeHint),
-                     nameof(SourceVersionText), nameof(LogCountText), nameof(BusyText), nameof(ShowBusyBanner), nameof(Kind),
+                     nameof(FullVerifyLabel), nameof(FullVerifyTip), nameof(Gp4OnlyLabel), nameof(OutputHint), nameof(StartText), nameof(ModeHint),
+                     nameof(SourceVersionText), nameof(BusyText), nameof(ShowBusyBanner), nameof(Kind),
                  })
         {
             OnPropertyChanged(name);
@@ -490,15 +591,18 @@ public sealed partial class Ps4ViewModel : ObservableObject
 
     private void ResetInfo()
     {
+        _sourceLook = null;
+        _readError = null;
+        _infoCategory = _infoSize = string.Empty;
         InfoTitle = Loc.T("Ps4.Info.None");
         InfoSubtitle = Loc.T("Ps4.Info.NoneHint");
         InfoContentId = "—";
         InfoTitleId = "—";
         InfoVersion = "—";
-        InfoBadge = Loc.T("Ps4.Info.BadgeOffline");
-        InfoOk = false;
+        InfoBadge = string.Empty;
         InfoWarn = false;
         InfoIcon = null;
+        RaiseCards();
     }
 
     private void ResetVersionState()
@@ -570,25 +674,40 @@ public sealed partial class Ps4ViewModel : ObservableObject
         var generation = ++_inspection;
         var mode = Mode;
         IsInspecting = true;
+        ForgetEstimate();
         InfoSubtitle = Loc.T("Ps4.Info.Reading");
         try
         {
+            if (!await LookAtSourceAsync(path, mode, generation))
+            {
+                return;
+            }
+
             var result = await Task.Run(() => Inspect(path, pass, mode));
             if (generation != _inspection)
             {
                 return;
             }
 
+            _readError = null;
+            _infoCategory = _sourceLook?.Folder?.Category ?? result.Category;
+            _infoSize = result.Bytes > 0 ? Formatters.Size(result.Bytes) : string.Empty;
             InfoTitle = result.Title;
             InfoTitleId = result.TitleId.Length > 0 ? result.TitleId : "—";
             InfoContentId = result.ContentId.Length > 0 ? result.ContentId : "—";
             InfoVersion = result.Version.Length > 0 ? result.Version : "—";
-            InfoSubtitle = Loc.T(File.Exists(path) ? "Ps4.Info.KindPkg" : "Ps4.Info.KindFolder") + "  ·  " + result.Category
-                + (result.Bytes > 0 ? "  ·  " + Formatters.Size(result.Bytes) : string.Empty);
+            InfoSubtitle = Loc.T(File.Exists(path) ? "Ps4.Info.KindPkg" : "Ps4.Info.KindFolder") + ", " + result.Category
+                + (result.Bytes > 0 ? ", " + Formatters.Size(result.Bytes) : string.Empty);
             InfoBadge = result.Badge;
-            InfoOk = result.Ok;
             InfoWarn = !result.Ok;
             InfoIcon = result.Icon is { Length: > 0 } icon ? LoadBitmap(icon) : null;
+            CheckPackageContent();
+            RaiseCards();
+            if (mode is Ps4Mode.Base or Ps4Mode.Dlc && result.Ok && Directory.Exists(path))
+            {
+                _ = EstimateAsync(path);
+            }
+
             if (mode != Ps4Mode.Extract)
             {
                 SourceVersion = result.Version;
@@ -613,6 +732,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
             }
 
             ResetInfo();
+            _readError = SourceFormats.ReadError(path, ex);
             InfoBadge = Loc.T("Ps4.Info.ReadFailed");
             InfoWarn = true;
             InfoSubtitle = ex.Message;
@@ -620,6 +740,8 @@ public sealed partial class Ps4ViewModel : ObservableObject
             {
                 VersionHint = ex.Message;
             }
+
+            RaiseCards();
         }
         finally
         {
@@ -681,7 +803,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
         var path = await _dialogs.PickFileAsync(SourceLabel, null, DialogService.PkgFiles);
         if (path != null)
         {
-            SourcePath = path;
+            await AcceptAsync(path, toBase: false);
         }
     }
 
@@ -691,7 +813,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
         var path = await _dialogs.PickFolderAsync(SourceLabel, null);
         if (path != null)
         {
-            SourcePath = path;
+            await AcceptAsync(path, toBase: false);
         }
     }
 
@@ -701,7 +823,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
         var path = await _dialogs.PickFileAsync(BaseLabel, null, DialogService.PkgFiles);
         if (path != null)
         {
-            BasePath = path;
+            await AcceptAsync(path, toBase: true);
         }
     }
 
@@ -718,7 +840,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
     [RelayCommand]
     private async Task BrowseOutputAsync()
     {
-        var path = await _dialogs.PickFolderAsync(Loc.T("Ps4.Output"), Clean(OutputFolder).Length > 0 && Directory.Exists(Clean(OutputFolder)) ? Clean(OutputFolder) : null);
+        var path = await _dialogs.PickFolderAsync(Loc.T("Ps4.Output"), Clean(OutputFolder));
         if (path != null)
         {
             OutputFolder = path;
@@ -742,16 +864,18 @@ public sealed partial class Ps4ViewModel : ObservableObject
         var path = Clean(SourcePath);
         if (!File.Exists(path))
         {
-            StatusText = Loc.T("Ps4.Selection.PickPkgFirst");
+            Notice = Loc.T("Ps4.Selection.PickPkgFirst");
             return;
         }
 
-        StatusText = Loc.T("Ps4.Selection.Reading");
+        Notice = null;
+        IsReadingFiles = true;
         try
         {
             var passcode = Passcode;
             var files = await Task.Run(() => Ps4PackageReader.ListFiles(path, passcode));
-            var result = await Views.Ps4FilePickerWindow.PickAsync(_dialogs.Owner, files, _extractSelection);
+            IsReadingFiles = false;
+            var result = await Views.Ps4FilePickerSheet.PickAsync(_dialogs.Owner, files, _extractSelection);
             if (result.Accepted)
             {
                 _extractSelection = result.Paths;
@@ -759,12 +883,15 @@ public sealed partial class Ps4ViewModel : ObservableObject
                 SelectionSummary = _extractSelection == null ? Loc.T("Ps4.Selection.All") : Loc.F("Ps4.Selection.Some", _extractSelection.Length.ToString("N0", CultureInfo.InvariantCulture));
             }
 
-            StatusText = Loc.F("Ps4.Selection.Read", files.Count.ToString("N0", CultureInfo.InvariantCulture));
         }
         catch (Exception ex)
         {
-            StatusText = Loc.F("Ps4.Selection.Failed", ex.Message);
+            Notice = Loc.F("Ps4.Selection.Failed", ex.Message);
             AddLog(new LogEntry(LogLevel.Error, ex.Message));
+        }
+        finally
+        {
+            IsReadingFiles = false;
         }
     }
 
@@ -774,7 +901,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
     {
         const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
         Passcode = new string(Enumerable.Range(0, 32).Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]).ToArray());
-        StatusText = Loc.T("Ps4.Passcode.Generated");
     }
 
     [RelayCommand]
@@ -788,10 +914,11 @@ public sealed partial class Ps4ViewModel : ObservableObject
         try
         {
             Version = Ps4AppVersion.Step(Version, delta);
+            Notice = null;
         }
         catch (ArgumentException ex)
         {
-            StatusText = ex.Message;
+            Notice = ex.Message;
         }
     }
 
@@ -809,17 +936,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
     {
         _versionEdited = false;
         await InspectSourceAsync();
-    }
-
-    /// <summary>Phiên bản PS4 dạng "NN.NN": tăng/giảm 0.01, giữ trong 00.00–99.99.</summary>
-    public static string StepVersion(string version, int delta)
-    {
-        var parts = (version ?? string.Empty).Split('.');
-        var value = parts.Length == 2 && int.TryParse(parts[0], out var major) && int.TryParse(parts[1], out var minor) && minor is >= 0 and < 100
-            ? major * 100 + minor
-            : 100;
-        value = Math.Clamp(value + delta, 0, 9999);
-        return $"{value / 100:00}.{value % 100:00}";
     }
 
     // ── Trình sửa param.sfo (Đóng Update / Gộp) ─────────────────────────────────────────────────────────────────────
@@ -1181,7 +1297,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
             mode == Ps4Mode.Extract ? string.Empty : Version.Trim(),
             FullVerify,
             mode != Ps4Mode.Extract && Gp4Only,
-            Clean(EnginePath),
+            ShowEngine ? Clean(EnginePath) : string.Empty,
             ExtractOnly: mode == Ps4Mode.Extract ? _extractSelection : null,
             EntitlementKey: Clean(EntitlementKey),
             BasePasscode: Clean(BasePasscode));
@@ -1198,14 +1314,19 @@ public sealed partial class Ps4ViewModel : ObservableObject
             {
                 ShowSfoEditor = true;
                 SetSfoStatus(ex.Message, error: true);
+                ShowSfoSheet?.Invoke();
                 return;
             }
         }
 
         SettingsService.Save(_settings);
         _cancellation = new CancellationTokenSource();
+        _jobMode = mode;
+        _jobSource = request.Input;
         IsBusy = true;
         BusyMode = mode;
+        _wasStopped = false;
+        _keepsOnlyLog = Ps4JobRunner.KeepsOnlyLogWhenStopped(request);
         Succeeded = false;
         Failed = false;
         LastFolder = string.Empty;
@@ -1214,6 +1335,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
         Percent = 0;
         SpeedText = "—";
         EtaText = "—";
+        PackedText = string.Empty;
         DetailText = string.Empty;
         Estimated = false;
         PhaseText = Loc.T("Ps4.Status.Starting");
@@ -1234,8 +1356,12 @@ public sealed partial class Ps4ViewModel : ObservableObject
             SpeedText = "—";
             EtaText = "00:00";
             Succeeded = true;
-            StatusText = Loc.T(result.Verified ? "Ps4.Status.DoneVerified" : result.Status == "project_ready" ? "Ps4.Status.DoneGp4" : mode == Ps4Mode.Extract ? "Ps4.Status.DoneExtract" : "Ps4.Status.Done");
+            StatusText = Loc.T(mode == Ps4Mode.Extract ? (result.Verified ? "Ps4.Status.DoneExtractVerified" : "Ps4.Status.DoneExtract") : result.Verified ? "Ps4.Status.DoneVerified" : result.Status == "project_ready" ? "Ps4.Status.DoneGp4" : "Ps4.Status.Done");
             AddLog(new LogEntry(LogLevel.Success, Loc.F("Ps4.Log.Result", DetailText)));
+            if (mode != Ps4Mode.Extract && LastPackage.Length > 0)
+            {
+                _ = PackageDone?.Invoke([LastPackage]);
+            }
         }
         catch (Exception ex)
         {
@@ -1247,12 +1373,14 @@ public sealed partial class Ps4ViewModel : ObservableObject
 
             Tick();
             var stopped = _cancellation.IsCancellationRequested;
+            _wasStopped = stopped;
             Failed = true;
-            PhaseText = Loc.T(stopped ? "Ps4.Status.Stopped" : "Ps4.Status.Failed");
+            PhaseText = Loc.T(!stopped ? "Ps4.Status.Failed" : _keepsOnlyLog ? "Ps4.Status.StoppedLogOnly" : "Ps4.Status.Stopped");
             DetailText = ex.Message;
             StatusText = Loc.T(stopped ? "Ps4.Status.StoppedShort" : "Ps4.Status.FailedShort");
             SpeedText = "—";
             EtaText = "—";
+            PackedText = string.Empty;
             AddLog(new LogEntry(stopped ? LogLevel.Warning : LogLevel.Error, Loc.F("Ps4.Log.Result", ex.Message)));
         }
         finally
@@ -1264,6 +1392,8 @@ public sealed partial class Ps4ViewModel : ObservableObject
             _cancellation = null;
             IsBusy = false;
             BusyMode = null;
+            // Sau khi nhật ký của lượt này đã lưu xong dưới đúng tên game.
+            Dispatcher.UIThread.Post(RefreshStaleInfo, DispatcherPriority.ContextIdle);
         }
     }
 
@@ -1273,7 +1403,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
     private void Stop()
     {
         _cancellation?.Cancel();
-        StatusText = Loc.T("Ps4.Status.Stopping");
+        StatusText = Loc.T(_keepsOnlyLog ? "Ps4.Status.StoppingLogOnly" : "Ps4.Status.Stopping");
         StopCommand.NotifyCanExecuteChanged();
     }
 
@@ -1326,6 +1456,7 @@ public sealed partial class Ps4ViewModel : ObservableObject
             Estimated = progress.Estimated;
             SpeedText = progress.BytesPerSecond > 0 ? Formatters.Rate(progress.BytesPerSecond) : "—";
             EtaText = progress.SecondsRemaining is > 0 and < 864000 ? Duration(progress.SecondsRemaining.Value) : "—";
+            PackedText = progress.BytesTotal > 0 ? Loc.F("Job.DoneOf", Formatters.Pair(progress.BytesDone, progress.BytesTotal)) : string.Empty;
         }
 
         ElapsedText = Duration(_elapsed.Elapsed.TotalSeconds);
@@ -1338,7 +1469,6 @@ public sealed partial class Ps4ViewModel : ObservableObject
     {
         Log.AddBatch([entry]);
         _logCount++;
-        OnPropertyChanged(nameof(LogCountText));
         if (MatchesFilter(entry))
         {
             VisibleLog.Add(entry);
@@ -1367,22 +1497,19 @@ public sealed partial class Ps4ViewModel : ObservableObject
         Log.Clear();
         VisibleLog.Clear();
         _logCount = 0;
-        OnPropertyChanged(nameof(LogCountText));
     }
 
     [RelayCommand]
     private async Task CopyLogAsync() =>
         await _dialogs.SetClipboardAsync(string.Join(Environment.NewLine, VisibleLog.Select(entry => $"{entry.TimeText} {entry.Message}")));
 
-    [RelayCommand]
-    private async Task OpenResultAsync()
-    {
-        var target = LastPackage.Length > 0 ? Path.GetDirectoryName(LastPackage)! : LastFolder.Length > 0 ? LastFolder : Clean(OutputFolder);
-        if (target.Length > 0 && Directory.Exists(target))
-        {
-            await _dialogs.OpenFolderAsync(target);
-        }
-    }
+    private string ResultTarget => LastPackage.Length > 0 ? Path.GetDirectoryName(LastPackage)! : LastFolder.Length > 0 ? LastFolder : Clean(OutputFolder);
+
+    /// <summary>Chưa chạy lượt nào thì chưa có kết quả để mở: nút chưa hiện, thẻ không dài ra vô ích.</summary>
+    private bool CanOpenResult => (LastPackage.Length > 0 || LastFolder.Length > 0) && Directory.Exists(ResultTarget);
+
+    [RelayCommand(CanExecute = nameof(CanOpenResult))]
+    private Task OpenResultAsync() => _dialogs.OpenFolderAsync(ResultTarget);
 
     [RelayCommand]
     private async Task OpenLogAsync()
@@ -1391,6 +1518,18 @@ public sealed partial class Ps4ViewModel : ObservableObject
         if (LastLog.Length > 0 && File.Exists(LastLog) && !await _dialogs.OpenFileAsync(LastLog))
         {
             await _dialogs.OpenFolderAsync(Path.GetDirectoryName(LastLog)!);
+        }
+    }
+
+    /// <summary>Hỏi khung chính xem thứ này có thuộc PS5 không; true = đã lo xong, đừng nhận ở đây.</summary>
+    public Func<string, Task<bool>>? BelongsElsewhere { get; set; }
+
+    /// <summary>Tệp / thư mục vừa chọn hoặc thả vào trang.</summary>
+    public async Task AcceptAsync(string path, bool toBase)
+    {
+        if (!IsBusy && (BelongsElsewhere is not { } check || !await check(path)))
+        {
+            DropPath(path, toBase);
         }
     }
 
@@ -1406,14 +1545,27 @@ public sealed partial class Ps4ViewModel : ObservableObject
         {
             BasePath = path;
         }
-        else if (!SourcePicksFile && File.Exists(path))
-        {
-            // Đóng base / update / DLC cần thư mục đã xả; tệp PKG chỉ là nguồn của trang Xả và trang Gộp.
-            StatusText = Loc.T("Ps4.Drop.NeedFolder");
-        }
         else
         {
             SourcePath = path;
         }
     }
+
+    // ───────── Cài lên PS5 khi xong ─────────
+
+    /// <summary>Công tắc chung của mọi trang đóng gói; MainViewModel giữ giá trị và lo việc cài.</summary>
+    public Func<bool>? ReadInstallWhenDone { get; set; }
+
+    public Action<bool>? WriteInstallWhenDone { get; set; }
+
+    /// <summary>Gói vừa tạo xong.</summary>
+    public Func<IReadOnlyList<string>, Task>? PackageDone { get; set; }
+
+    public bool InstallWhenDone
+    {
+        get => ReadInstallWhenDone?.Invoke() == true;
+        set => WriteInstallWhenDone?.Invoke(value);
+    }
+
+    public void RaiseInstallWhenDone() => OnPropertyChanged(nameof(InstallWhenDone));
 }

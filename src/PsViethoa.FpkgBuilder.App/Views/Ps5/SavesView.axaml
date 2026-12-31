@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.SavesView"
+             x:DataType="vm:SavesViewModel">
+    <c:PageScroll>
+        <c:PageScroll.Header>
+            <c:PageHeader>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsReady}" IsEnabled="{Binding IsIdle}">
+                    <Button Content="{l:T SavePage.Restore}" Command="{Binding RestoreCommand}" CommandParameter="{x:Null}" IsVisible="{Binding HasBackups}" />
+                    <Button Classes="primary" Content="{l:T SavePage.BackupAll}" Command="{Binding BackupAllCommand}" IsEnabled="{Binding HasRows}" />
+                </StackPanel>
+            </c:PageHeader>
+        </c:PageScroll.Header>
+        <c:ConsoleGate>
+            <StackPanel>
+                <c:InfoBar Kind="Warning" Text="{Binding OpenSaveText}" ActionText="{l:T Common.Retry}" ActionCommand="{Binding CloseOpenSaveCommand}" Margin="0,0,0,12">
+                    <Button Classes="small plain" Content="{l:T SavePage.Discard}" Command="{Binding DiscardOpenSaveCommand}" />
+                </c:InfoBar>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" ActionText="{Binding FailuresAction}" ActionCommand="{Binding ShowFailuresCommand}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,12" />
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,18">
+                    <ios:Card Classes="field">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <PathIcon Data="{StaticResource IconSearch}" />
+                            <TextBox Grid.Column="1" Text="{Binding Filter, Mode=TwoWay}" Watermark="{l:T SavePage.Search}" />
+                        </Grid>
+                    </ios:Card>
+                    <ios:Card Grid.Column="1" Classes="field pick" Padding="0"><ComboBox Height="44" MinWidth="160" ItemsSource="{Binding UserOptions}" SelectedIndex="{Binding UserIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T SavePage.User}" /></ios:Card>
+                    <ios:Card Grid.Column="2" Classes="field pick" Padding="0"><ComboBox Height="44" MinWidth="150" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T SavePage.Sort}" /></ios:Card>
+                </Grid>
+
+                <!-- Việc đang chạy -->
+                <ios:Card Padding="20,16" Margin="0,0,0,18" IsVisible="{Binding IsBusy}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="8" VerticalAlignment="Center">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="t" Text="{Binding BusyText}" /><TextBlock Grid.Column="1" Classes="s" Text="{Binding ProgressText}" /></Grid>
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="small" Margin="16,0,0,0" Content="{l:T Common.Stop}" Command="{Binding StopCommand}" />
+                    </Grid>
+                </ios:Card>
+
+                <c:EmptyState IsVisible="{Binding IsEmpty}" Icon="{StaticResource IconSave}" Text="{Binding EmptyText}" Margin="0,90,0,80" />
+                <c:Group Header="{Binding Summary}" IsVisible="{Binding HasRows}">
+                    <ListBox Classes="still paged" ItemsSource="{Binding Rows}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SaveRow">
+                                <Panel>
+                                <Border Classes="hair" Margin="117,0,0,0" />
+                                <Grid ColumnDefinitions="Auto,*,Auto,180,Auto" Margin="18,11,14,11">
+                                    <!-- Ảnh save rộng 16:9 -->
+                                    <Border Width="84" Height="48" CornerRadius="9" ClipToBounds="True" Background="{Binding Tone}">
+                                        <Panel>
+                                            <PathIcon Data="{StaticResource IconSave}" Foreground="#99FFFFFF" />
+                                            <Image Source="{Binding Image}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                        </Panel>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="15,0,16,0" VerticalAlignment="Center">
+                                        <TextBlock Classes="t" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" />
+                                        <TextBlock Classes="s" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Classes="s" Text="{Binding UserName}" VerticalAlignment="Center" Margin="0,0,22,0" IsVisible="{Binding $parent[UserControl].((vm:SavesViewModel)DataContext).ShowUser}" />
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,14,0">
+                                        <TextBlock Classes="s" Text="{Binding ChangedText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ChangedText}" />
+                                        <TextBlock Classes="s" Text="{Binding BackupText}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsEnabled="{Binding Owner.IsIdle}">
+                                        <Button Classes="small" Content="{l:T SavePage.Backup}" Command="{Binding Owner.BackupCommand}" CommandParameter="{Binding}" />
+                                        <Button Classes="icon" ToolTip.Tip="{l:T Common.More}" AutomationProperties.Name="{l:T Common.More}">
+                                            <PathIcon Data="{StaticResource IconMore}" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                    <MenuItem Header="{l:T SavePage.RestoreOne}" Command="{Binding Owner.RestoreCommand}" CommandParameter="{Binding}" />
+                                                    <MenuItem Header="{l:T SavePage.CopyTo}" Command="{Binding Owner.CopyCommand}" CommandParameter="{Binding}" />
+                                                    <Separator />
+                                                    <MenuItem Header="{l:T SavePage.ExportMenu}" Command="{Binding Owner.ExportCommand}" CommandParameter="{Binding}" />
+                                                    <MenuItem Header="{l:T SavePage.ImportMenu}" Command="{Binding Owner.ImportCommand}" CommandParameter="{Binding}" />
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                                </Panel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </c:Group>
+                <c:Group Header="{l:T SavePage.KeptIn}">
+                    <c:RowStack>
+                        <c:Row Header="{l:T Common.Folder}" Value="{Binding Folder}" Command="{Binding ChangeFolderCommand}" IsEnabled="{Binding IsIdle}" />
+                        <c:Row Header="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" />
+                        <c:Row Header="{l:T Common.Refresh}" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsIdle}" />
+                    </c:RowStack>
+                </c:Group>
+            </StackPanel>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

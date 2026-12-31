@@ -1,0 +1,103 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Bảng màu, bóng và chữ của giao diện mới. Mọi màu trong app lấy từ đây. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="IosGround">#F2F1EF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosCard">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosCard2">#F7F6F5</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk">#E0000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk2">#85000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk3">#4C000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosLine">#12000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFill">#0E000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFill2">#17000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTint">#2B23D4</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintSoft">#1A2B23D4</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintText">#2B23D4</SolidColorBrush>
+            <SolidColorBrush x:Key="IosOnTint">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosOk">#34C759</SolidColorBrush>
+            <SolidColorBrush x:Key="IosProgress">#FFC21A</SolidColorBrush>
+            <SolidColorBrush x:Key="IosWarn">#FF9500</SolidColorBrush>
+            <SolidColorBrush x:Key="IosRed">#FF3B30</SolidColorBrush>
+            <SolidColorBrush x:Key="IosThumb">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlass">#B8FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlassSolid">#FBFBFA</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlassLine">#E6FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosScrim">#66000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFocus">#732B23D4</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintHover">#352DE6</SolidColorBrush>
+            <SolidColorBrush x:Key="IosMenu">#FAFAF9</SolidColorBrush>
+            <SolidColorBrush x:Key="IosSub">#E4E3E1</SolidColorBrush>
+            <SolidColorBrush x:Key="IosKnob">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosScrollThumb">#40000000</SolidColorBrush>
+            <BoxShadows x:Key="IosCardShadow">0 0 0 0.5 #0D000000, 0 1 2 0 #0A000000, 0 10 30 -6 #12000000</BoxShadows>
+            <BoxShadows x:Key="IosLiftShadow">0 0 0 0.5 #0D000000, 0 2 4 0 #0D000000, 0 20 44 -10 #24000000</BoxShadows>
+            <BoxShadows x:Key="IosGlassShadow">0 0 0 0.5 #12000000, 0 8 28 -6 #24000000</BoxShadows>
+            <BoxShadows x:Key="IosThumbShadow">0 0 0 0.5 #0D000000, 0 2 8 0 #1A000000</BoxShadows>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="IosGround">#0C0C0E</SolidColorBrush>
+            <SolidColorBrush x:Key="IosCard">#1A1A1D</SolidColorBrush>
+            <SolidColorBrush x:Key="IosCard2">#222226</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk">#EDFFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk2">#8FFFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosInk3">#4CFFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosLine">#13FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFill">#13FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFill2">#21FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTint">#6D67FF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintSoft">#2E7D78FF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintText">#AAA6FF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosOnTint">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosOk">#30D158</SolidColorBrush>
+            <SolidColorBrush x:Key="IosProgress">#FFD046</SolidColorBrush>
+            <SolidColorBrush x:Key="IosWarn">#FF9F0A</SolidColorBrush>
+            <SolidColorBrush x:Key="IosRed">#FF453A</SolidColorBrush>
+            <SolidColorBrush x:Key="IosThumb">#3A3A40</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlass">#B826262A</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlassSolid">#26262A</SolidColorBrush>
+            <SolidColorBrush x:Key="IosGlassLine">#1FFFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosScrim">#8C000000</SolidColorBrush>
+            <SolidColorBrush x:Key="IosFocus">#736D67FF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosTintHover">#7F79FF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosMenu">#2A2A2E</SolidColorBrush>
+            <SolidColorBrush x:Key="IosSub">#1B1B1D</SolidColorBrush>
+            <SolidColorBrush x:Key="IosKnob">#FFFFFF</SolidColorBrush>
+            <SolidColorBrush x:Key="IosScrollThumb">#4DFFFFFF</SolidColorBrush>
+            <BoxShadows x:Key="IosCardShadow">inset 0 0.5 0 0 #14FFFFFF, 0 0 0 0.5 #0DFFFFFF, 0 10 30 -6 #80000000</BoxShadows>
+            <BoxShadows x:Key="IosLiftShadow">inset 0 0.5 0 0 #1AFFFFFF, 0 0 0 0.5 #12FFFFFF, 0 20 44 -10 #B3000000</BoxShadows>
+            <BoxShadows x:Key="IosGlassShadow">0 0 0 0.5 #13FFFFFF, 0 8 28 -6 #80000000</BoxShadows>
+            <BoxShadows x:Key="IosThumbShadow">0 0 0 0.5 #1AFFFFFF, 0 2 8 0 #40000000</BoxShadows>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Phông chữ: Inter. Trên macOS thì Controls/Ios/SystemFont.cs đổi các khoá này sang San Francisco tính từ phông của máy, trước khi mở cửa sổ. Chữ thường IosFont, tựa trang (từ 20 px) IosFontTitle, số lớn IosFontBig. Khoảng cách chữ dưới đây bù cho
+         phần Inter rộng hơn San Francisco của bản mẫu (đo bằng trình duyệt), tính bằng px ở cỡ ghi trong tên. -->
+    <FontFamily x:Key="IosFont">fonts:Inter#Inter</FontFamily>
+    <FontFamily x:Key="IosFontTitle">fonts:Inter#Inter</FontFamily>
+    <FontFamily x:Key="IosFontBig">fonts:Inter#Inter</FontFamily>
+    <!-- Hướng đọc; Services/Direction.cs đổi nó theo ngôn ngữ -->
+    <FlowDirection x:Key="UiDirection">LeftToRight</FlowDirection>
+    <TextAlignment x:Key="UiStart">Left</TextAlignment>
+    <TextAlignment x:Key="UiEnd">Right</TextAlignment>
+    <x:Double x:Key="IosTrackBody14">-0.25</x:Double>
+    <x:Double x:Key="IosTrackStrong14">-0.19</x:Double>
+    <x:Double x:Key="IosTrackHead16">-0.2</x:Double>
+    <x:Double x:Key="IosTrackHead20">-0.36</x:Double>
+    <x:Double x:Key="IosTrackName20">-0.4</x:Double>
+    <x:Double x:Key="IosTrackName24">-0.48</x:Double>
+    <x:Double x:Key="IosTrackName26">-0.52</x:Double>
+    <x:Double x:Key="IosTrackTitle30">-1.29</x:Double>
+    <x:Double x:Key="IosTrackBig36">-2.9</x:Double>
+    <x:Double x:Key="IosTrackBig40">-3.2</x:Double>
+    <x:Double x:Key="IosTrackBig58">-4.9</x:Double>
+
+    <CornerRadius x:Key="IosCardRadius">26</CornerRadius>
+    <CornerRadius x:Key="IosHeroRadius">28</CornerRadius>
+    <CornerRadius x:Key="IosRowRadius">20</CornerRadius>
+    <CornerRadius x:Key="IosRound">99</CornerRadius>
+    <x:Double x:Key="IosGap">22</x:Double>
+    <x:Double x:Key="IosPagePadding">40</x:Double>
+    <x:Double x:Key="IosPageWidth">1160</x:Double>
+</ResourceDictionary>

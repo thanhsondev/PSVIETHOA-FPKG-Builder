@@ -1,0 +1,111 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Lá cờ tròn 24 × 24 của chín ngôn ngữ, tự vẽ. Khoá = "Flag." + mã trong Loc.Languages. -->
+    <DrawingImage x:Key="Flag.vi">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#DA251D" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M12.00,5.10 L13.62,10.08 L18.85,10.08 L14.62,13.15 L16.23,18.12 L12.00,15.05 L7.77,18.12 L9.38,13.15 L5.15,10.08 L10.38,10.08 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.en">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#012169" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Geometry="M0,0 L24,24 M24,0 L0,24"><GeometryDrawing.Pen><Pen Brush="#FFFFFF" Thickness="4.6" /></GeometryDrawing.Pen></GeometryDrawing>
+            <GeometryDrawing Geometry="M0,0 L24,24 M24,0 L0,24"><GeometryDrawing.Pen><Pen Brush="#C8102E" Thickness="1.8" /></GeometryDrawing.Pen></GeometryDrawing>
+            <GeometryDrawing Geometry="M12,0 V24 M0,12 H24"><GeometryDrawing.Pen><Pen Brush="#FFFFFF" Thickness="7" /></GeometryDrawing.Pen></GeometryDrawing>
+            <GeometryDrawing Geometry="M12,0 V24 M0,12 H24"><GeometryDrawing.Pen><Pen Brush="#C8102E" Thickness="4" /></GeometryDrawing.Pen></GeometryDrawing>
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.ko">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#0047A0" Geometry="M7,12 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z" />
+            <GeometryDrawing Brush="#CD2E3A" Geometry="M7.84,9.23 A5,5 0 0 1 16.16,14.77 A2.5,2.5 0 0 0 12.00,12.00 A2.5,2.5 0 0 1 7.84,9.23 Z" />
+            <GeometryDrawing Geometry="M4.3,7.5 L6.5,4.2 M5.5,8.3 L7.7,5 M17.5,4.2 L19.7,7.5 M16.3,5 L18.5,8.3 M4.3,16.5 L6.5,19.8 M5.5,15.7 L7.7,19 M17.5,19.8 L19.7,16.5 M16.3,19 L18.5,15.7"><GeometryDrawing.Pen><Pen Brush="#000000" Thickness="1" /></GeometryDrawing.Pen></GeometryDrawing>
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.ru">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#0039A6" Geometry="M0,8 h24 v16 h-24 Z" />
+            <GeometryDrawing Brush="#D52B1E" Geometry="M0,16 h24 v8 h-24 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.fr">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#002395" Geometry="M0,0 h8 v24 h-8 Z" />
+            <GeometryDrawing Brush="#ED2939" Geometry="M16,0 h8 v24 h-8 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.de">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#000000" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#DD0000" Geometry="M0,8 h24 v16 h-24 Z" />
+            <GeometryDrawing Brush="#FFCE00" Geometry="M0,16 h24 v8 h-24 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.it">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#009246" Geometry="M0,0 h8 v24 h-8 Z" />
+            <GeometryDrawing Brush="#CE2B37" Geometry="M16,0 h8 v24 h-8 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.es">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#AA151B" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#F1BF00" Geometry="M0,6 h24 v12 h-24 Z" />
+            <GeometryDrawing Brush="#AA151B" Geometry="M6.6,9.2 h4 v3.6 a2,2 0 0 1 -4,0 Z" />
+            <GeometryDrawing Brush="#B5852B" Geometry="M6.8,8.6 h3.6 l-0.5,-1.2 h-2.6 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.ar">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#00732F" Geometry="M0,0 h24 v8 h-24 Z" />
+            <GeometryDrawing Brush="#000000" Geometry="M0,16 h24 v8 h-24 Z" />
+            <GeometryDrawing Brush="#EF3340" Geometry="M0,0 h8 v24 h-8 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+    <DrawingImage x:Key="Flag.zh">
+        <DrawingGroup>
+            <DrawingGroup.ClipGeometry>
+                <EllipseGeometry Rect="0,0,24,24" />
+            </DrawingGroup.ClipGeometry>
+            <GeometryDrawing Brush="#EE1C25" Geometry="M0,0 h24 v24 h-24 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M8.20,6.80 L9.19,9.84 L12.38,9.84 L9.80,11.72 L10.79,14.76 L8.20,12.88 L5.61,14.76 L6.60,11.72 L4.02,9.84 L7.21,9.84 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M13.06,7.53 L13.71,6.61 L13.03,5.71 L14.11,6.04 L14.75,5.12 L14.77,6.24 L15.85,6.57 L14.79,6.94 L14.81,8.07 L14.13,7.17 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M15.38,9.71 L16.36,9.16 L16.13,8.05 L16.97,8.81 L17.94,8.25 L17.48,9.28 L18.31,10.04 L17.19,9.91 L16.73,10.94 L16.50,9.84 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M15.38,12.69 L16.50,12.56 L16.73,11.46 L17.19,12.49 L18.31,12.36 L17.48,13.12 L17.94,14.15 L16.97,13.59 L16.13,14.35 L16.36,13.24 Z" />
+            <GeometryDrawing Brush="#FFFF00" Geometry="M13.06,14.87 L14.13,15.23 L14.81,14.33 L14.79,15.46 L15.85,15.83 L14.77,16.16 L14.75,17.28 L14.11,16.36 L13.03,16.69 L13.71,15.79 Z" />
+        </DrawingGroup>
+    </DrawingImage>
+</ResourceDictionary>

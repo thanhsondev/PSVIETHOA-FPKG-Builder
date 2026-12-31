@@ -251,7 +251,7 @@ public sealed class Gp5Tests : IDisposable
 
         foreach (var key in new[]
                  {
-                     "Step1.PickGp5", "Step1.PickGp5Tip", "Pick.Gp5", "Pick.Gp5Filter", "Meta.Gp5Chip", "Meta.Gp5Root",
+                     "Meta.Gp5Root",
                      "Val.Gp5Invalid", "Val.Gp5NoParam", "Val.OutputInsideProject", "Val.TempInsideProject", "Plan.SourceGp5", "Cli.SourceGp5",
                      "Advanced.SourceMode", "SourceMode.Auto", "SourceMode.Folder", "Advanced.SourceModeHint",
                  })

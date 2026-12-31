@@ -28,7 +28,7 @@ public sealed class SonySdkPathAliases : IDisposable
 
     public int Count => _map.Count;
 
-    /// <summary>Chỉ ASCII mới chắc chắn an toàn: bảng mã ANSI của Windows tuỳ máy, Wine tuỳ locale.</summary>
+    /// <summary>Chỉ ASCII mới chắc chắn an toàn: bảng mã ANSI của Windows tuỳ máy.</summary>
     public static bool IsAsciiSafe(string path) => path.All(c => c < 128);
 
     /// <summary>

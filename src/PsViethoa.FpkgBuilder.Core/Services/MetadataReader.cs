@@ -48,6 +48,7 @@ public static class MetadataReader
         metadata.HasPlayGoFicm = File.Exists(Path.Combine(sceSys, "playgo-ficm.dat"));
         metadata.HasPlayGoScenario = File.Exists(Path.Combine(sceSys, "playgo-scenario.json"));
         metadata.PlayGoInput = PlayGoCleanup.CheckFolder(sourceFolder);
+        metadata.Damaged = SourceHealth.Damaged(sourceFolder);
         metadata.Ampr = AmprInspector.ScanFolder(sourceFolder, cancellationToken);
         metadata.DlcEmu = DlcEmuInspector.ScanFolder(sourceFolder, cancellationToken);
         return metadata;
@@ -116,6 +117,11 @@ public static class MetadataReader
         metadata.HasPlayGoFicm = system.ContainsKey("playgo-ficm.dat");
         metadata.HasPlayGoScenario = system.ContainsKey("playgo-scenario.json");
         metadata.PlayGoInput = PlayGoCleanup.CheckImage(image, appRoot);
+        var cut = image.FindCut(appRoot);
+        metadata.IsCut = cut != null;
+        metadata.Damaged = cut != null
+            ? [image.CutText(cut)]
+            : SourceHealth.Damaged(name => (name.StartsWith("sce_sys/", StringComparison.Ordinal) ? system : children).GetValueOrDefault(Path.GetFileName(name)) is { IsDirectory: false } file ? image.OpenRead(file) : null);
         metadata.Ampr = AmprInspector.ScanImage(image, appRoot, cancellationToken);
         metadata.DlcEmu = DlcEmuInspector.ScanImage(image, appRoot, cancellationToken);
         return metadata;
@@ -180,6 +186,7 @@ public static class MetadataReader
         metadata.HasPlayGoFicm = system.ContainsKey("playgo-ficm.dat");
         metadata.HasPlayGoScenario = system.ContainsKey("playgo-scenario.json");
         metadata.PlayGoInput = PlayGoCleanup.CheckImage(image, appRoot);
+        metadata.Damaged = SourceHealth.Damaged(name => (name.StartsWith("sce_sys/", StringComparison.Ordinal) ? system : children).GetValueOrDefault(Path.GetFileName(name)) is { IsDirectory: false } file ? image.OpenRead(file) : null);
         return metadata;
     }
 

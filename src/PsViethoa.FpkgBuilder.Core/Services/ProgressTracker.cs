@@ -11,6 +11,9 @@ public sealed class ProgressTracker
 {
     private const int SampleWindow = 16;
 
+    /// <summary>Báo dồn dập thì cả cửa sổ đo chỉ dài một hai giây, thời gian còn lại nhảy loạn.</summary>
+    private const double SampleStep = 0.4;
+
     private readonly Stopwatch _stopwatch;
     private readonly IReadOnlyList<BuildPhase> _sequence;
     private readonly double _totalWeight;
@@ -20,10 +23,18 @@ public sealed class ProgressTracker
     private readonly InnerDataEstimator _innerData = new();
 
     private int _index = -1;
+    private double _sampledAt = double.MinValue;
     private double _phasePercent;
     private bool _complete;
     private double _smoothedRate;
     private string? _throughput;
+
+    private const double BytesStep = 0.1;
+    private ByteRate _bytes = new();
+    private double _bytesAt = double.MinValue;
+    private long _done, _total, _written;
+    private bool _isDerived;
+    private TimeSpan? _left;
 
     public ProgressTracker(Stopwatch stopwatch, IReadOnlyList<BuildPhase> sequence)
     {
@@ -52,6 +63,11 @@ public sealed class ProgressTracker
         lock (_gate)
         {
             estimated = _innerData.TryObserve(stripped, out estimate);
+            if (_total == 0 && _innerData.TotalBytes > 0)
+            {
+                // Engine cũ: chỉ biết tổng dung lượng và phần trăm.
+                (_total, _isDerived) = (_innerData.TotalBytes, true);
+            }
         }
 
         if (!PhaseCatalog.TryParse(message, out var phase, out var percent))
@@ -106,6 +122,53 @@ public sealed class ProgressTracker
         }
     }
 
+    /// <summary>
+    /// Số byte của giai đoạn nén; tốc độ và thời gian còn lại được tính từ đây. Gọi bao nhiêu lần cũng được: null = chưa tới lúc báo lại.
+    /// </summary>
+    /// <param name="written">Gói đã ghi được bao nhiêu; âm = mới chỉ đọc để đối chiếu với gói gốc.</param>
+    /// <param name="percentKnown">Phần trăm của giai đoạn đã được báo riêng: việc có nhiều lượt chạy nhanh chậm khác nhau thì số byte của một lượt không nói lên cả việc.</param>
+    public BuildProgress? ReportBytes(long done, long total, long written, bool percentKnown = false)
+    {
+        var now = _stopwatch.Elapsed.TotalSeconds;
+        if (now - Volatile.Read(ref _bytesAt) < BytesStep && done < total)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            _bytesAt = now;
+            if (written < 0 != _written < 0 || done < _done)
+            {
+                _bytes = new ByteRate();
+            }
+
+            (_done, _total, _written, _isDerived) = (done, total, written, false);
+            _bytes.Add(now, done);
+            if (percentKnown)
+            {
+                Apply(PhaseCatalog.InnerData, null);
+            }
+            else
+            {
+                Apply(PhaseCatalog.InnerData, done * 100.0 / Math.Max(1, total));
+                _left = _bytes.Left(total - done);
+            }
+
+            _throughput = _bytes.PerSecond > 0 ? Formatters.Rate(_bytes.PerSecond) : null;
+            return Snapshot();
+        }
+    }
+
+    /// <summary>Publishing Tools chỉ cho biết phần trăm và cỡ tệp đang ghi: số GB đã đóng được suy từ phần trăm của giai đoạn đó.</summary>
+    public void SetSizes(long total, long written)
+    {
+        lock (_gate)
+        {
+            (_total, _written, _isDerived) = (total, written, true);
+        }
+    }
+
     public BuildProgress UpdatePhasePercent(double percent)
     {
         lock (_gate)
@@ -139,6 +202,7 @@ public sealed class ProgressTracker
             _index = target;
             _phasePercent = 0;
             _throughput = null;
+            _left = null;
         }
         else if (target < _index)
         {
@@ -170,6 +234,12 @@ public sealed class ProgressTracker
         _phasePercent = percent;
         var now = _stopwatch.Elapsed.TotalSeconds;
         var overall = OverallPercent();
+        if (now - _sampledAt < SampleStep)
+        {
+            return;
+        }
+
+        _sampledAt = now;
         _samples.Enqueue((now, overall));
         while (_samples.Count > SampleWindow)
         {
@@ -229,15 +299,24 @@ public sealed class ProgressTracker
     private BuildProgress Snapshot()
     {
         var overall = OverallPercent();
+        if (_isDerived)
+        {
+            var data = IndexOf(PhaseCatalog.SdkImage) is >= 0 and var image ? image : IndexOf(PhaseCatalog.InnerData);
+            _done = _complete || _index > data ? _total : _index == data ? (long)(_total * _phasePercent / 100) : 0;
+        }
+
         var phase = _complete ? Localization.Loc.T("Phase.Done") : _index < 0 ? Localization.Loc.T("Phase.Preparing") : _sequence[_index].Name;
         return new BuildProgress(
             phase,
             _complete ? 100 : _phasePercent,
             overall,
             _stopwatch.Elapsed,
-            EstimateRemaining(overall),
+            _complete ? TimeSpan.Zero : _left ?? EstimateRemaining(overall),
             Math.Max(0, _index + 1),
             _complete,
-            _complete ? null : _throughput);
+            _complete ? null : _throughput,
+            _done,
+            _total,
+            _written);
     }
 }

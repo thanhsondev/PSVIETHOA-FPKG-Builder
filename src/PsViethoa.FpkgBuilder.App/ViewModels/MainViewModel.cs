@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PsViethoa.FpkgBuilder.App.Controls;
 using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.App.ViewModels.Shell;
 using PsViethoa.FpkgBuilder.Core.ExFat;
@@ -29,9 +30,6 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private const int MaxRecentSources = 8;
 
-    /// <summary>Tên trường giả để view đưa tiêu điểm về nút Hủy khi bắt đầu tạo gói.</summary>
-    public const string FocusCancelButton = "CancelButton";
-
     private readonly DialogService _dialogs;
     private readonly AppSettings _settings;
     private readonly BuildEngine _engine = new();
@@ -50,37 +48,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool _attemptedBuild;
     private bool _syncingPreset;
-    private bool _syncingLanguage;
     private string? _lastMetadataSource;
     private SourceMetadata? _lastMetadata;
-    private FolderStats? _lastStats;
+
+    /// <summary>Số tệp và dung lượng của nguồn; null khi còn đang đếm.</summary>
+    [ObservableProperty] private FolderStats? _sourceStats;
+
     private IReadOnlyList<JunkFile> _junkFiles = Array.Empty<JunkFile>();
     private long _sourceBytes;
+    private int _diskInfoGeneration;
     private string _statusKey = "Status.Ready";
     private object?[] _statusArgs = Array.Empty<object?>();
-    private string _phaseKey = "Phase.NotStarted";
     private BuildOutcome? _outcome;
 
     public MainViewModel(AppSettings settings, DialogService dialogs)
     {
         _settings = settings;
         _dialogs = dialogs;
-        Extraction = new ExtractionViewModel(settings, dialogs, Log);
-        Extraction.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ExtractionViewModel.HeadlineText))
-            {
-                OnPropertyChanged(nameof(FooterStatusText));
-            }
-        };
-        Queue = new QueueViewModel(settings, dialogs, CreateQueueRequest, OutputFolderForQueue, Log);
-        Queue.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(QueueViewModel.HeadlineText) or nameof(QueueViewModel.IsBusy))
-            {
-                OnPropertyChanged(nameof(FooterStatusText));
-            }
-        };
+        // Giải nén và Hàng chờ có nhật ký riêng: dòng của chúng không được chen vào nhật ký của lượt tạo gói đang chạy.
+        Extraction = new ExtractionViewModel(settings, dialogs, static (_, message) => DebugLog.Write(message));
+        Queue = new QueueViewModel(settings, dialogs, CreateQueueRequest, OutputFolderForQueue, static (_, message) => DebugLog.Write(message));
 
         KeysAvailable = BuildEngine.KeysAvailable;
         LibraryVersion = BuildEngine.LibraryVersion;
@@ -88,20 +75,22 @@ public sealed partial class MainViewModel : ObservableObject
         ProcessorCount = Environment.ProcessorCount;
         _threads = ProcessorCount;
 
-        _drainTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) => Drain());
-        _tickTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Tick());
+        _drainTimer = Timers.Idle(80, OnDrainTick);
+        _tickTimer = Timers.Idle(500, Tick);
         _sourceDebounce = new DispatcherTimer(TimeSpan.FromMilliseconds(450), DispatcherPriority.Background, OnSourceDebounceTick);
 
         InitShell();
         BuildOptionLists();
+        // Nạp cài đặt bật lại chế độ PS5 lần trước, việc đó đổi trang và ghi đè LastPage: giữ lại trang thật sự đang mở lúc đóng.
+        var lastPage = _settings.LastPage;
         LoadSettings();
-        RestorePage();
+        RestorePage(lastPage);
         Loc.Current.LanguageChanged += (_, _) => OnLanguageChanged();
-        _drainTimer.Start();
+        // Chuỗi rỗng = mọi thuộc tính: các câu ghép lúc đọc (tên nút, chú thích, trạng thái) đều theo ngôn ngữ mới.
+        Loc.Current.LanguageChanged += (_, _) => OnPropertyChanged(string.Empty);
         RefreshValidation();
         UpdateHints();
         RefreshStatusText();
-        PhaseText = Loc.T(_phaseKey);
         StartupUpdateCheck();
         StartupDokanInstall();
         _ = RefreshComponentsAsync();
@@ -125,109 +114,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string AppVersionText => Loc.F("App.VersionLabel", AppInfo.Version, AppInfo.PlatformLabel);
 
-    // ===================== Kiểm tra cập nhật =====================
-
-    [ObservableProperty] private bool _updateAvailable;
-    [ObservableProperty] private string _updateLabel = string.Empty;
-    [ObservableProperty] private bool _isCheckingUpdate;
-    [ObservableProperty] private bool _checkUpdatesOnStartup = true;
-    private string? _updateUrl;
-
-    /// <summary>Chữ trên huy hiệu "Có bản mới vX.Y.Z" ở header.</summary>
-    public string UpdateBannerText => Loc.F("Update.Banner", UpdateLabel);
-
-    partial void OnUpdateLabelChanged(string value) => OnPropertyChanged(nameof(UpdateBannerText));
-
-    partial void OnCheckUpdatesOnStartupChanged(bool value) => _settings.CheckUpdatesOnStartup = value;
-
-    /// <summary>Nút kiểm tra cập nhật ở header: hỏi GitHub Releases và báo kết quả bằng hộp thoại.</summary>
-    [RelayCommand]
-    private Task CheckUpdateAsync() => CheckUpdatesCoreAsync(manual: true);
-
-    /// <summary>Mở trang tải bản mới (tệp zip đúng nền tảng nếu có, không thì trang release).</summary>
-    [RelayCommand]
-    private async Task OpenUpdateAsync()
-    {
-        var url = _updateUrl ?? UpdateChecker.ReleasesPage;
-        if (!await _dialogs.OpenUriAsync(url))
-        {
-            await _dialogs.ShowInfoAsync(Loc.T("Update.Title"), url);
-        }
-    }
-
-    private async Task CheckUpdatesCoreAsync(bool manual)
-    {
-        if (IsCheckingUpdate)
-        {
-            return;
-        }
-
-        IsCheckingUpdate = true;
-        try
-        {
-            var info = await UpdateChecker.CheckAsync(AppInfo.Version, UpdateChecker.PlatformAssetHint(), CancellationToken.None, UpdateChecker.PreferredAssetToken());
-            _settings.LastUpdateCheckUtc = DateTime.UtcNow;
-            if (info.IsNewer)
-            {
-                UpdateLabel = "v" + info.LatestVersion;
-                _updateUrl = info.AssetUrl ?? info.ReleaseUrl;
-                UpdateAvailable = true;
-                Log(LogLevel.Info, Loc.F("Update.LogAvailable", info.LatestVersion, AppInfo.Version, info.ReleaseUrl));
-
-                // Luôn hỏi "có muốn tải không" mỗi lần mở ứng dụng khi còn bản mới (theo yêu cầu của chủ dự án); "Để sau" chỉ đóng hộp thoại.
-                var open = await _dialogs.ConfirmAsync(
-                    Loc.T("Update.Title"),
-                    Loc.F("Update.AvailableBody", info.LatestVersion, AppInfo.Version, info.AssetName ?? info.ReleaseUrl),
-                    Loc.T("Update.Download"),
-                    Loc.T("Update.Later"));
-                if (open)
-                {
-                    await OpenUpdateAsync();
-                }
-            }
-            else
-            {
-                UpdateAvailable = false;
-                if (manual)
-                {
-                    await _dialogs.ShowInfoAsync(Loc.T("Update.Title"), Loc.F("Update.UpToDate", AppInfo.Version, info.LatestVersion));
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (manual)
-            {
-                await _dialogs.ShowErrorAsync(Loc.T("Update.Title"), Loc.F("Update.Failed", ex.Message));
-            }
-            else
-            {
-                DebugLog.Write("Update check failed: " + ex.Message);
-            }
-        }
-        finally
-        {
-            IsCheckingUpdate = false;
-        }
-    }
-
-    /// <summary>Kiểm tra mỗi lần khởi động (nếu bật): có bản mới thì hiện huy hiệu, chấm báo trên nút ↻ và hỏi có muốn tải không.</summary>
-    private void StartupUpdateCheck()
-    {
-        if (!CheckUpdatesOnStartup)
-        {
-            return;
-        }
-
-        _ = CheckUpdatesCoreAsync(manual: false);
-    }
-
-    /// <summary>Phiên bản ngắn hiện cạnh tên ứng dụng ở header ("v2.1.3").</summary>
-    public string HeaderVersion => "v" + AppInfo.Version;
-
-    /// <summary>Tiêu đề cửa sổ kèm phiên bản.</summary>
-    public string WindowTitle => "PSVIETHOA FPKG Builder " + AppInfo.Version;
-
     public string CreditsText => Loc.F("App.Credits", LibraryVersion);
 
     public string ThreadsHint => SdkActive ? Loc.F("Advanced.ThreadsHintSdk", ProcessorCount) : Loc.F("Advanced.ThreadsHint", ProcessorCount);
@@ -237,8 +123,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Số luồng cho BuildRequest/settings: 0 (= mọi nhân, như engine "tự động") khi ô để trống hoặc bằng số nhân của máy.</summary>
     private int SelectedThreads => Threads is { } value && value >= 1 && value < ProcessorCount ? (int)value : 0;
-
-    public string ThemeTooltip => Loc.T(IsDarkTheme ? "Header.ThemeToLight" : "Header.ThemeToDark");
 
     [ObservableProperty] private IReadOnlyList<string> _kindOptions = Array.Empty<string>();
     [ObservableProperty] private IReadOnlyList<string> _imageModeOptions = Array.Empty<string>();
@@ -321,6 +205,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SyncPresetFromSdk();
         }
+
+        RefreshDiskInfo();
     }
 
     /// <summary>SDK Sony bật: các ô preset phản ánh mức --compression_level đang chọn (mặc định 7 = "Nhỏ nhất", như bộ gốc).</summary>
@@ -365,9 +251,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public LogCollection LogEntries { get; } = new();
 
-    /// <summary>View lắng nghe để tự cuộn nhật ký.</summary>
-    public event EventHandler? LogAppended;
-
     /// <summary>View lắng nghe để đưa con trỏ về trường lỗi.</summary>
     public event EventHandler<string>? FocusFieldRequested;
 
@@ -383,7 +266,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsQueueModeChanged(bool value)
     {
-        OnPropertyChanged(nameof(FooterStatusText));
         SelectMode(value, nameof(IsQueueMode));
     }
 
@@ -392,7 +274,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsUpdateModeChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowBuildView));
+        if (HasOwnEngine)
+        {
+            ApplySdkMode();
+        }
+
+        RefreshDiskInfo();
+        PlaceJob();
         OnPropertyChanged(nameof(BuildButtonText));
         if (PatchEnabled != value)
         {
@@ -401,9 +289,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         SelectMode(value, nameof(IsUpdateMode));
     }
-
-    /// <summary>Màn hình tạo gói dùng chung cho tab Tạo gói và tab Tạo gói Update.</summary>
-    public bool ShowBuildView => IsBuildMode || IsUpdateMode;
 
     /// <summary>
     /// Các nút chế độ là RadioButton cùng nhóm: chỉ phản ứng khi một nút ĐƯỢC bật (tắt các nút kia); không suy ra chế độ từ một nút bị
@@ -450,6 +335,13 @@ public sealed partial class MainViewModel : ObservableObject
         request.MetadataSourceUrl = null;
         // Hàng chờ luôn tạo gói đầy đủ: gói gốc của bản vá là của riêng một game.
         request.SdkReferencePackage = null;
+        request.InstalledUpdates = [];
+        // DLC bỏ chọn ở trang Tạo gói là của game đang chọn ở đó.
+        request.DlcOnly = DlcPlace == DlcNone ? [] : null;
+        request.DlcReady = null;
+        // Mục của hàng chờ có thể bắt đầu trong lúc đang mở trang Bản update, nơi luôn dùng engine của ứng dụng: lấy đúng cách đóng gói đã chọn.
+        request.UseSonySdk = UseSonySdk;
+        request.NativeEngine = HasOwnEngine && UseSonySdk ? NativeEngineMode.Automatic : NativeEngineMode.Off;
         return request;
     }
 
@@ -463,13 +355,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsExtractModeChanged(bool value)
     {
-        OnPropertyChanged(nameof(FooterStatusText));
         SelectMode(value, nameof(IsExtractMode));
     }
 
     partial void OnIsBuildModeChanged(bool value)
     {
-        OnPropertyChanged(nameof(ShowBuildView));
         SelectMode(value, nameof(IsBuildMode));
     }
 
@@ -488,52 +378,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ===================== Ngôn ngữ =====================
 
-    [ObservableProperty] private bool _languageVi = true;
-    [ObservableProperty] private bool _languageEn;
-
-    partial void OnLanguageViChanged(bool value)
-    {
-        if (value)
-        {
-            SetLanguage(Loc.Vietnamese);
-        }
-    }
-
-    partial void OnLanguageEnChanged(bool value)
-    {
-        if (value)
-        {
-            SetLanguage(Loc.English);
-        }
-    }
-
-    private void SetLanguage(string code)
-    {
-        if (_syncingLanguage)
-        {
-            return;
-        }
-
-        _settings.Language = code;
-        Loc.Current.SetLanguage(code);
-        SettingsService.Save(_settings);
-    }
-
     private void OnLanguageChanged()
     {
-        _syncingLanguage = true;
-        try
-        {
-            LanguageVi = Loc.Current.Language == Loc.Vietnamese;
-            LanguageEn = Loc.Current.Language == Loc.English;
-            OnPropertyChanged(nameof(PlayGoLanguagesSummary));
-            OnPropertyChanged(nameof(CpuCoresHint));
-            RefreshShellTexts();
-        }
-        finally
-        {
-            _syncingLanguage = false;
-        }
+        MarkLanguage();
+        OnPropertyChanged(nameof(PlayGoLanguagesSummary));
+        OnPropertyChanged(nameof(CpuCoresHint));
+        OnPropertyChanged(nameof(SdkOptionsTitle));
+        OnPropertyChanged(nameof(OldEngineNote));
+        RefreshShellTexts();
 
         NotifyMountCapabilities();
         _ = RefreshComponentsAsync();
@@ -547,6 +399,7 @@ public sealed partial class MainViewModel : ObservableObject
         var block = BlockSizeIndex;
         var shuffle = ShuffleIndex;
         var playGoLayout = PlayGoLayoutIndex;
+        var sdkCompression = SdkCompressionIndex;
         BuildOptionLists();
         Dispatcher.UIThread.Post(() =>
         {
@@ -560,12 +413,12 @@ public sealed partial class MainViewModel : ObservableObject
             BlockSizeIndex = block;
             ShuffleIndex = shuffle;
             PlayGoLayoutIndex = playGoLayout;
+            SdkCompressionIndex = sdkCompression;
         }, DispatcherPriority.Background);
 
         OnPropertyChanged(nameof(AppVersionText));
         OnPropertyChanged(nameof(CreditsText));
         OnPropertyChanged(nameof(ThreadsHint));
-        OnPropertyChanged(nameof(ThemeTooltip));
 
         UpdateHints();
         SyncPresetFromSettings();
@@ -573,7 +426,6 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshValidation();
         if (!IsBuilding)
         {
-            PhaseText = Loc.T(_phaseKey);
         }
 
         if (_lastMetadata != null)
@@ -586,10 +438,6 @@ public sealed partial class MainViewModel : ObservableObject
             ContentId = contentId;
             Title = title;
             Version = version;
-            if (_lastStats != null)
-            {
-                MetaFiles = Loc.F("Meta.Files", Formatters.Count(_lastStats.FileCount), Formatters.Size(_lastStats.TotalBytes));
-            }
         }
         else
         {
@@ -657,19 +505,22 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Tạo gói bằng SDK Sony (chuẩn mới, mặc định bật); bỏ tích để dùng engine tích hợp.</summary>
     [ObservableProperty] private bool _useSonySdk = true;
 
-    /// <summary>Máy này chạy được SDK Sony (có bộ công cụ, Wine/Rosetta trên macOS) — do RefreshComponentsAsync xác định.</summary>
+    /// <summary>Máy này chạy được SDK Sony — chỉ có nghĩa trên Windows, do RefreshComponentsAsync xác định.</summary>
     [ObservableProperty] private bool _sdkAvailable = true;
 
     /// <summary>Lý do SDK Sony không dùng được (đã dịch), rỗng khi dùng được.</summary>
     [ObservableProperty] private string _sdkUnavailableReason = string.Empty;
 
-    /// <summary>Lượt tạo gói sẽ đi qua SDK Sony: ô tích bật, máy chạy được SDK và nguồn không phải dự án .gp5 có sẵn.</summary>
-    public bool SdkActive => UseSonySdk && SdkAvailable && !IsGp5Source;
+    /// <summary>
+    /// Lượt tạo gói dùng dự án của SDK Sony: bằng engine của ứng dụng (<see cref="NativeActive"/>), hoặc trên Windows bằng chính SDK khi máy chạy được
+    /// nó và nguồn không phải dự án .gp5 có sẵn.
+    /// </summary>
+    public bool SdkActive => HasOwnEngine ? NativeActive : UseSonySdk && SdkAvailable && !IsGp5Source;
 
     /// <summary>Các tuỳ chọn chỉ dành cho engine tích hợp (loại gói, chế độ ảnh, mức nén, PFS, PlayGo, SDK, bản dựng xác định…) — mờ khi SDK Sony hoạt động, như bộ gốc không có các lựa chọn này.</summary>
     public bool EngineOptionsEnabled => !SdkActive;
 
-    public bool SdkCheckBoxEnabled => !IsBuilding && !IsGp5Source;
+    public bool SdkCheckBoxEnabled => !IsBuilding && (!IsGp5Source || HasOwnEngine);
 
     public bool CanEditPlayGoDrop => !IsBuilding && !SdkActive;
 
@@ -690,9 +541,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnForceStandardDrmChanged(bool value) => OnPropertyChanged(nameof(ForceStandardDrmUi));
 
-    public bool ShowSdkUnavailable => UseSonySdk && !SdkAvailable;
-
-    public bool ShowSdkGp5Note => UseSonySdk && SdkAvailable && IsGp5Source;
+    public bool ShowSdkUnavailable => !HasOwnEngine && UseSonySdk && !SdkAvailable;
 
     public string SdkUnavailableText => Loc.F("Build.SonySdkUnavailable", SdkUnavailableReason);
 
@@ -726,7 +575,7 @@ public sealed partial class MainViewModel : ObservableObject
             ImageModeIndex = 0;
         }
 
-        foreach (var name in new[] { nameof(SdkActive), nameof(EngineOptionsEnabled), nameof(CompressionEnabled), nameof(SdkCheckBoxEnabled), nameof(CanEditPlayGoDrop), nameof(CanEditDrm), nameof(ShowSdkUnavailable), nameof(ShowSdkGp5Note), nameof(RemovePlayGoFilesUi), nameof(ForceStandardDrmUi), nameof(PlayGoChunksEnabled), nameof(PlayGoLanguagesEnabled), nameof(ThreadsEnabled), nameof(ThreadsHint), nameof(PresetFastShort), nameof(PresetBalancedShort), nameof(PresetSmallestShort), nameof(PresetMaximumShort), nameof(PatchAvailable), nameof(ShowPatchNeedsSdk) })
+        foreach (var name in new[] { nameof(SdkActive), nameof(EngineOptionsEnabled), nameof(CompressionEnabled), nameof(SdkCheckBoxEnabled), nameof(CanEditPlayGoDrop), nameof(CanEditDrm), nameof(ShowSdkUnavailable), nameof(RemovePlayGoFilesUi), nameof(ForceStandardDrmUi), nameof(PlayGoChunksEnabled), nameof(PlayGoLanguagesEnabled), nameof(ThreadsEnabled), nameof(ThreadsHint), nameof(PresetFastShort), nameof(PresetBalancedShort), nameof(PresetSmallestShort), nameof(PresetMaximumShort), nameof(PatchAvailable), nameof(ShowPatchNeedsSdk) })
         {
             OnPropertyChanged(name);
         }
@@ -754,7 +603,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (SdkActive)
         {
             var count = metadata.PlayGoFileCount + (metadata.HasPlayGoScenario ? 1 : 0);
-            return count > 0 ? Loc.F("PlayGo.SonySdk", count) : Loc.T("PlayGo.SonySdkNone");
+            return count > 0 ? Loc.F(NativeActive ? "PlayGo.Native" : "PlayGo.SonySdk", count) : Loc.T(NativeActive ? "PlayGo.NativeNone" : "PlayGo.SonySdkNone");
         }
 
         if (!PreserveSourcePlayGoLayout)
@@ -776,12 +625,6 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Nguồn có bộ giả lập DLC — báo và mời tạo gói DLC riêng.</summary>
     [ObservableProperty] private bool _hasDlcEmuWarning;
 
-    [ObservableProperty] private string _dlcBuildLabel = string.Empty;
-
-    [ObservableProperty] private bool _canBuildDlc;
-
-    [ObservableProperty] private bool _isBuildingDlc;
-
     /// <summary>Giữ bộ giả lập DLC (dlc_emu.ini + module fakelib) trong gói — mặc định bật; tắt để dọn khỏi gói.</summary>
     [ObservableProperty] private bool _keepDlcEmu = true;
 
@@ -796,7 +639,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Đặt attribute3 trong param.json về 0 khi tạo gói (mặc định tắt từ 2.2.1: attribute3 giữ cờ PS5 Pro / 120 Hz / VRR).</summary>
     [ObservableProperty] private bool _clearPlayGoAttributes;
-
 
     public bool IsPfsV3 => PfsIndex == 1;
 
@@ -840,9 +682,6 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ảnh exFAT nằm trong container .ffpfsc (chỉ giải nén được, không gắn).</summary>
     [ObservableProperty] private bool _isPfsContainerSource;
 
-    /// <summary>Ảnh .exfat thuần (không phải container .ffpfsc).</summary>
-    public bool IsPlainExFatSource => IsExFatSource && !IsPfsContainerSource;
-
     /// <summary>Hệ thống gắn được nguồn hiện tại không (hdiutil: chỉ .exfat thuần; Dokan: cả .ffpfsc).</summary>
     public bool CanMountCurrentSource => IsExFatSource && (IsPfsContainerSource ? ImageMounter.CanMountContainers : ImageMounter.IsAvailable);
 
@@ -881,7 +720,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void NotifyMountCapabilities()
     {
-        OnPropertyChanged(nameof(IsPlainExFatSource));
         OnPropertyChanged(nameof(CanMountCurrentSource));
         OnPropertyChanged(nameof(ShowExFatStrategy));
         OnPropertyChanged(nameof(ShowPfsContainerHint));
@@ -1045,31 +883,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private int _updateKind;
 
-    public bool UpdateKindUpdateOnly
-    {
-        get => UpdateKind == 0;
-        set { if (value) { UpdateKind = 0; } }
-    }
-
-    public bool UpdateKindFullOnly
-    {
-        get => UpdateKind == 1;
-        set { if (value) { UpdateKind = 1; } }
-    }
-
-    public bool UpdateKindBoth
-    {
-        get => UpdateKind == 2;
-        set { if (value) { UpdateKind = 2; } }
-    }
-
     public string UpdateKindHint => Loc.T(UpdateKind switch { 1 => "Update.KindFullHint", 2 => "Update.KindBothHint", _ => "Update.KindUpdateHint" });
 
-    public string BuildButtonText => Loc.T(!IsUpdateMode ? "Build.Button" : UpdateKind switch { 1 => "Update.ButtonFull", 2 => "Update.ButtonBoth", _ => "Update.ButtonUpdate" });
+    /// <summary>Nút nói đúng thứ sắp tạo: "Tạo game + 3 DLC", hay chỉ "Tạo gói game" khi các gói DLC đã có từ lượt trước.</summary>
+    public string BuildButtonText => IsUpdateMode ? Loc.T(UpdateKind switch { 1 => "Update.ButtonFull", 2 => "Update.ButtonBoth", _ => "Update.ButtonUpdate" })
+        : !MakesDlc ? Loc.T("Build.Button")
+        : MissingDlc(DlcBuildOptions.For(NewRequest())).Count() is > 0 and var missing ? Loc.F("Build.ButtonWithDlc", missing) : Loc.T("Build.ButtonGame");
 
     partial void OnUpdateKindChanged(int value)
     {
-        foreach (var name in new[] { nameof(UpdateKindUpdateOnly), nameof(UpdateKindFullOnly), nameof(UpdateKindBoth), nameof(UpdateKindHint), nameof(BuildButtonText) })
+        foreach (var name in new[] { nameof(UpdateKindHint), nameof(BuildButtonText) })
         {
             OnPropertyChanged(name);
         }
@@ -1190,11 +1013,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasReferenceInfo => !string.IsNullOrEmpty(ReferenceInfoText) && string.IsNullOrEmpty(ReferenceError);
 
+    /// <summary>Có bản update trên PS5 rồi thì phiên bản là của bản mới nhất trong số đó, không phải của gói gốc.</summary>
+    public IReadOnlyList<SourceFact>? ReferenceFacts => ReferenceInfoText.Length == 0 || _referenceInfo is not { } info ? null : SourceFact.List(
+        ("Step2.ContentId", info.ContentId),
+        (InstalledUpdates.Count > 0 ? "Fact.VersionOnPs5" : "Step2.VersionLabel", info.ContentVersion),
+        ("Fact.Size", Formatters.Size(info.Length)));
+
     public bool HasReferenceError => !string.IsNullOrEmpty(ReferenceError);
 
     public bool HasReferencePath => !string.IsNullOrWhiteSpace(ReferencePackagePath);
 
-    /// <summary>Bản vá chỉ làm được bằng SDK Sony: bật khối chọn gói gốc khi SDK đang hoạt động.</summary>
+    /// <summary>Trên Windows bản update cần SDK Sony: engine cũ và dự án .gp5 không làm được.</summary>
     public bool PatchAvailable => SdkActive;
 
     public bool ShowPatchNeedsSdk => PatchEnabled && !SdkActive;
@@ -1225,12 +1054,22 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshReference();
     }
 
-    partial void OnReferenceInfoTextChanged(string value) => OnPropertyChanged(nameof(HasReferenceInfo));
+    partial void OnReferenceInfoTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasReferenceInfo));
+        OnPropertyChanged(nameof(ReferenceFacts));
+        _ = ReadReferenceCardAsync();
+    }
 
     partial void OnReferenceErrorChanged(string value)
     {
         OnPropertyChanged(nameof(HasReferenceError));
         OnPropertyChanged(nameof(HasReferenceInfo));
+        if (value.Length > 0 && HasInstalledUpdates)
+        {
+            // Lỗi nằm ở chuỗi bản update: gói gốc vẫn hiện tên và ảnh của nó.
+            _ = ReadReferenceCardAsync();
+        }
     }
 
     [RelayCommand]
@@ -1265,22 +1104,23 @@ public sealed partial class MainViewModel : ObservableObject
 
         var cancellation = new CancellationTokenSource();
         _referenceCancellation = cancellation;
-        _ = ReadReferenceAsync(ReferencePackagePath.Trim(), Passcode, cancellation.Token);
+        _ = ReadReferenceAsync(ReferencePackagePath.Trim(), Passcode, InstalledUpdates, cancellation.Token);
     }
 
-    private async Task ReadReferenceAsync(string path, string passcode, CancellationToken cancellationToken)
+    private async Task ReadReferenceAsync(string path, string passcode, IReadOnlyList<string> installed, CancellationToken cancellationToken)
     {
         IsReadingReference = true;
         try
         {
-            var info = await Task.Run(() => SonySdkPatchReference.Inspect(path, passcode, cancellationToken), cancellationToken);
+            // Publishing Tools (Windows) từ chối gói gốc của engine khác nên gói được đọc theo cách của engine sẽ dùng nó.
+            var info = await Task.Run(() => BuildEngine.InspectReference(path, installed, passcode, HasOwnEngine, cancellationToken), cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
 
             _referenceInfo = info;
-            ReferenceInfoText = Loc.F("Patch.Info", info.ContentId, info.ContentVersion ?? "—", Formatters.Size(info.Length));
+            ReferenceInfoText = Loc.F(installed.Count > 0 ? "Patch.InfoInstalled" : "Patch.Info", info.ContentId, info.ContentVersion ?? "—", Formatters.Size(info.Length));
             if (string.IsNullOrWhiteSpace(ContentId) && !string.IsNullOrEmpty(info.ContentId))
             {
                 ContentId = info.ContentId;
@@ -1289,6 +1129,7 @@ public sealed partial class MainViewModel : ObservableObject
             AdoptReferenceDetails();
 
             ApplyReferenceMismatch();
+            _ = AskConsoleAsync();
         }
         catch (OperationCanceledException)
         {
@@ -1320,43 +1161,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         // Phiên bản của bản mới = ô "Phiên bản" (công cụ ghi nó vào contentVersion của gói, không cần sửa param.json bằng tay).
         var newVersion = VersionHelper.TryCanonicalize(Version, out var canonical) ? canonical : null;
-        ReferenceError = SonySdkPatchReference.Mismatch(_referenceInfo, ContentId.Trim(), newVersion) ?? string.Empty;
-    }
-
-    /// <summary>macOS Apple Silicon thiếu Rosetta 2 (thường gặp sau khi nâng cấp macOS lớn): hiện nút cài ngay trong cảnh báo SDK.</summary>
-    public bool ShowInstallRosetta => UseSonySdk && !SdkAvailable && !IsInstallingRosetta && SonySdkToolchain.RosettaMissing;
-
-    [ObservableProperty] private bool _isInstallingRosetta;
-
-    partial void OnIsInstallingRosettaChanged(bool value) => OnPropertyChanged(nameof(ShowInstallRosetta));
-
-    [RelayCommand]
-    private async Task InstallRosettaAsync()
-    {
-        if (IsInstallingRosetta)
-        {
-            return;
-        }
-
-        var proceed = await _dialogs.ConfirmAsync(Loc.T("Rosetta.Title"), Loc.T("Rosetta.Body"), Loc.T("Rosetta.Yes"), Loc.T("Common.Cancel"));
-        if (!proceed)
-        {
-            return;
-        }
-
-        IsInstallingRosetta = true;
-        Log(LogLevel.Info, Loc.T("Rosetta.Installing"));
-        try
-        {
-            var installed = await Task.Run(() => SonySdkToolchain.InstallRosetta(line => Log(LogLevel.Info, "softwareupdate: " + line), TimeSpan.FromMinutes(15)));
-            Log(installed ? LogLevel.Success : LogLevel.Error, Loc.T(installed ? "Rosetta.Done" : "Rosetta.Failed"));
-        }
-        finally
-        {
-            IsInstallingRosetta = false;
-        }
-
-        await RefreshComponentsAsync();
+        ReferenceError = (HasInstalledUpdates
+            ? SonySdkPatchReference.Mismatch(_referenceInfo with { ContentVersion = null }, ContentId.Trim(), null) ?? BuildEngine.InstalledMismatch(_referenceInfo.ContentVersion, newVersion)
+            : SonySdkPatchReference.Mismatch(_referenceInfo, ContentId.Trim(), newVersion)) ?? string.Empty;
     }
 
     [RelayCommand]
@@ -1372,10 +1179,13 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var publishingTools = PublishingToolsPath;
             var rows = await Task.Run(() => ComponentProbe.Run(publishingTools));
-            var sdkProblem = await Task.Run(() => SonySdkToolchain.Resolve(out var problem) != null ? null : problem ?? "?");
-            SdkUnavailableReason = sdkProblem ?? string.Empty;
-            SdkAvailable = sdkProblem == null;
-            OnPropertyChanged(nameof(ShowInstallRosetta));
+            if (!HasOwnEngine)
+            {
+                var sdkProblem = await Task.Run(() => SonySdkToolchain.Resolve(out var problem) != null ? null : problem ?? "?");
+                SdkUnavailableReason = sdkProblem ?? string.Empty;
+                SdkAvailable = sdkProblem == null;
+            }
+
             Components.Clear();
             foreach (var row in rows)
             {
@@ -1423,19 +1233,17 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshDiskInfo();
         _ = RefreshComponentsAsync();
     }
-    [ObservableProperty] private string _metaExFatChip = string.Empty;
     [ObservableProperty] private string _metaExFatRoot = string.Empty;
     [ObservableProperty] private bool _isGp5Source;
     [ObservableProperty] private bool _isFolderSource;
-    [ObservableProperty] private string _metaGp5Chip = string.Empty;
     [ObservableProperty] private string _metaGp5Root = string.Empty;
     [ObservableProperty] private string _metaTitle = string.Empty;
     [ObservableProperty] private string _metaSubtitle = string.Empty;
-    [ObservableProperty] private string _metaVersion = string.Empty;
-    [ObservableProperty] private string _metaSdk = string.Empty;
-    [ObservableProperty] private string _metaFiles = string.Empty;
     [ObservableProperty] private string _metaTitleId = string.Empty;
     [ObservableProperty] private string _playGoText = string.Empty;
+
+    /// <summary>Tệp hỏng trong nguồn, hoặc ảnh đĩa bị cụt; null là không thấy gì.</summary>
+    [ObservableProperty] private string? _damageText;
     [ObservableProperty] private bool _hasEboot;
     [ObservableProperty] private Bitmap? _iconImage;
     [ObservableProperty] private bool _isScanning;
@@ -1452,42 +1260,33 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isCanceling;
     [ObservableProperty] private double _overallPercent;
     [ObservableProperty] private double _phasePercent;
-    [ObservableProperty] private string _phaseText = string.Empty;
     [ObservableProperty] private string _percentText = "0%";
     [ObservableProperty] private string _etaText = string.Empty;
     [ObservableProperty] private string _throughputText = string.Empty;
+
+    /// <summary>"Đã gói 18,4 / 204 GB".</summary>
+    [ObservableProperty] private string _packedText = string.Empty;
     [ObservableProperty] private string _elapsedText = string.Empty;
     /// <summary>Thư mục xuất luôn tự đặt theo nguồn (mặc định bật).</summary>
-    [ObservableProperty] private bool _autoOutputFolder = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditOutput))]
+    private bool _autoOutputFolder = true;
 
     [ObservableProperty] private string _statusText = string.Empty;
 
-    /// <summary>Dòng trạng thái ở chân cửa sổ: theo chế độ đang dùng (tạo gói hoặc giải nén gói).</summary>
-    public string FooterStatusText =>
-        IsPs4Page ? Ps4.StatusText
-        : IsFtpPage ? Ftp.StatusText
-        : IsRemotePkgPage ? RemotePkg.StatusText
-        : IsZstdPage ? Zstd.StatusText
-        : IsSavePage ? Save.StatusText
-        : IsQueueMode && !string.IsNullOrWhiteSpace(Queue.HeadlineText) ? Queue.HeadlineText
-        : IsExtractMode && !string.IsNullOrWhiteSpace(Extraction.HeadlineText) ? Extraction.HeadlineText
-        : StatusText;
-
-    partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(FooterStatusText));
-
-    /// <summary>Lỗi không bắt được trên luồng giao diện: ghi vào nhật ký và thanh trạng thái thay vì để ứng dụng sập.</summary>
+    /// <summary>Lỗi không bắt được trên luồng giao diện: ghi vào nhật ký và hiện ở đầu cửa sổ thay vì để ứng dụng sập.</summary>
     public void ReportUnhandledException(Exception exception)
     {
         var message = Loc.F("App.UnhandledError", exception.Message);
         Log(LogLevel.Error, message + Environment.NewLine + exception);
-        StatusText = message;
+        ShellNotice = message;
     }
 
     /// <summary>
     /// Thư viện gọi từ luồng tạo gói khi đĩa đầy: hiện hộp thoại trên luồng giao diện và chờ — "Thử lại" sau khi người dùng
     /// giải phóng dung lượng, "Huỷ" để dừng. Luồng gọi không phải luồng UI nên chờ đồng bộ ở đây là an toàn.
     /// </summary>
-    private bool AskDiskFullRetry(string path)
+    internal bool AskDiskFullRetry(string path)
     {
         try
         {
@@ -1507,7 +1306,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>
     /// Thư mục xuất đã có gói cùng tên: hỏi ghi đè, giữ bản cũ (đổi tên) hay huỷ. Gọi từ luồng nền nên chờ đồng bộ trên luồng UI.
     /// </summary>
-    private OutputConflictChoice AskOutputConflict(IReadOnlyList<string> existing)
+    internal OutputConflictChoice AskOutputConflict(IReadOnlyList<string> existing)
     {
         try
         {
@@ -1526,22 +1325,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Esc: huỷ tác vụ đang chạy của chế độ hiện tại (tạo gói hoặc giải nén).</summary>
-    [RelayCommand]
-    private void CancelActive()
+    /// <summary>Trả về true khi trang đang mở có việc để dừng.</summary>
+    public bool CancelActivePage()
     {
-        if (IsExtractMode)
+        // Esc chỉ dừng việc của trang đang mở. Việc của trang khác dừng ở dải hoạt động, có nút riêng.
+        if (!_dialogs.IsAsking && PageWorks().FirstOrDefault(work => work.IsRunning && work.Page == CurrentPage) is { Stop: { } stop, Key: "build" or "extract" or "dlc" })
         {
-            if (Extraction.CancelWorkCommand.CanExecute(null))
-            {
-                Extraction.CancelWorkCommand.Execute(null);
-            }
+            stop();
+            return true;
         }
-        else if (CancelCommand.CanExecute(null))
-        {
-            CancelCommand.Execute(null);
-        }
+
+        return false;
     }
+
     [ObservableProperty] private StatusKind _statusKind = StatusKind.Ready;
     [ObservableProperty] private string? _errorBanner;
     [ObservableProperty] private string? _noticeBanner;
@@ -1560,8 +1356,6 @@ public sealed partial class MainViewModel : ObservableObject
     // ===================== Nhật ký & giao diện =====================
 
     [ObservableProperty] private bool _autoScrollLog = true;
-    [ObservableProperty] private bool _isDarkTheme = true;
-    [ObservableProperty] private int _logCount;
 
     // ===================== Lỗi nhập liệu =====================
 
@@ -1576,18 +1370,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string? _sdkError;
     [ObservableProperty] private string? _publishingToolsError;
     [ObservableProperty] private string? _exFatError;
-    [ObservableProperty] private bool _hasErrors;
 
-    public bool IsStatusReady => StatusKind == StatusKind.Ready;
-    public bool IsStatusWorking => StatusKind == StatusKind.Working;
-    public bool IsStatusSuccess => StatusKind == StatusKind.Success;
-    public bool IsStatusError => StatusKind == StatusKind.Error;
-    public bool IsStatusCanceled => StatusKind == StatusKind.Canceled;
     public bool CanEdit => !IsBuilding;
-    public bool HasErrorBanner => !string.IsNullOrEmpty(ErrorBanner);
-    public bool HasNoticeBanner => !string.IsNullOrEmpty(NoticeBanner);
     public bool HasJunk => JunkCount > 0;
-    public bool HasIcon => IconImage != null;
     public bool UsesPublishingTools => BackendIndex is 0 or 2;
     public bool CompressionEnabled => BackendIndex != 3 && !SdkActive;
     public bool CanCleanJunk => HasJunk && !IsBuilding && !JunkReadOnly;
@@ -1595,11 +1380,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnStatusKindChanged(StatusKind value)
     {
-        OnPropertyChanged(nameof(IsStatusReady));
-        OnPropertyChanged(nameof(IsStatusWorking));
-        OnPropertyChanged(nameof(IsStatusSuccess));
-        OnPropertyChanged(nameof(IsStatusError));
-        OnPropertyChanged(nameof(IsStatusCanceled));
     }
 
     partial void OnIsBuildingChanged(bool value)
@@ -1615,14 +1395,7 @@ public sealed partial class MainViewModel : ObservableObject
         CleanJunkCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnErrorBannerChanged(string? value) => OnPropertyChanged(nameof(HasErrorBanner));
-    partial void OnNoticeBannerChanged(string? value) => OnPropertyChanged(nameof(HasNoticeBanner));
-
-    partial void OnIconImageChanged(Bitmap? oldValue, Bitmap? newValue)
-    {
-        oldValue?.Dispose();
-        OnPropertyChanged(nameof(HasIcon));
-    }
+    // Không tự Dispose ảnh cũ: luồng vẽ có thể còn dùng nó cho khung hình trước (macOS sập, #20, #27) và thanh việc đang chạy giữ chung ảnh này. Ảnh nhỏ, bộ dọn rác lo.
 
     partial void OnJunkCountChanged(int value)
     {
@@ -1644,21 +1417,11 @@ public sealed partial class MainViewModel : ObservableObject
         CopyResultCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Nút mặt trời / mặt trăng: Sáng ↔ theme tối dùng gần nhất (theme gốc hoặc Vice City).</summary>
-    partial void OnIsDarkThemeChanged(bool value)
-    {
-        if (!_syncingTheme)
-        {
-            CurrentTheme = value ? _lastDarkTheme : ThemeManager.LightKey;
-        }
-
-        OnPropertyChanged(nameof(ThemeTooltip));
-    }
-
     partial void OnSourcePathChanged(string value)
     {
         _sourceDebounce.Stop();
         _sourceDebounce.Start();
+        ForgetJob();
         RefreshValidation();
 
         // URL metadata là của đúng một game/phiên bản: đổi nguồn thì bỏ, để game khác dùng versionFileUri của chính nó.
@@ -1744,6 +1507,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateHints();
         SyncPresetFromSettings();
         RefreshValidation();
+        RefreshDiskInfo();
     }
 
     partial void OnKrakenLevelChanged(double value)
@@ -1751,6 +1515,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateHints();
         OnPropertyChanged(nameof(ShowShuffleLevelWarning));
         SyncPresetFromSettings();
+        RefreshDiskInfo();
     }
 
     partial void OnPresetFastChanged(bool value)
@@ -1892,11 +1657,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var s = _settings;
         _syncingPreset = true;
-        _syncingLanguage = true;
         try
         {
-            LanguageVi = Loc.Normalize(s.Language) == Loc.Vietnamese;
-            LanguageEn = !LanguageVi;
+            MarkLanguage();
 
             SourcePath = s.SourcePath;
             OutputFolder = s.OutputFolder;
@@ -1909,6 +1672,7 @@ public sealed partial class MainViewModel : ObservableObject
                 s.OutputAutoRevision = AppSettings.CurrentOutputAutoRevision;
             }
             CheckUpdatesOnStartup = s.CheckUpdatesOnStartup;
+            AutoInstallUpdates = s.AutoInstallUpdates;
             // Thư mục tạm người dùng tự chọn được giữ nguyên kể cả khi khác ổ với thư mục xuất (trước đây bị đặt lại mỗi lần mở
             // ứng dụng, nên chọn tạm ở ổ này, xuất ở ổ kia không bao giờ "ăn"). Chỉ giá trị gợi ý tự động mới đi theo thư mục xuất.
             var defaultTemporary = string.IsNullOrWhiteSpace(s.OutputFolder) ? string.Empty : BuildPreparer.SuggestTemporaryFolder(s.OutputFolder);
@@ -1951,6 +1715,7 @@ public sealed partial class MainViewModel : ObservableObject
             RemoveDumpLeftovers = s.RemoveDumpLeftovers;
             RemovePlayGoFiles = s.RemovePlayGoFiles;
             KeepDlcEmu = s.KeepDlcEmu;
+            DlcPlace = s.DlcWhere is DlcOwn or DlcNone ? s.DlcWhere : DlcInside;
             ClearVersionFileUri = s.ClearVersionFileUri;
             RestoreMetadataOnline = s.RestoreMetadataOnline;
             ClearPlayGoAttributes = s.ClearPlayGoAttributes;
@@ -1965,7 +1730,8 @@ public sealed partial class MainViewModel : ObservableObject
                     s.PlayGoChunks = BuildRequest.DefaultPlayGoChunks;
                 }
 
-                s.PlayGoDefaultsRevision = 2;
+                // 1 chứ không phải 2: bước 2.2.1 ngay dưới cũng phải chạy cho cấu hình cũ như vậy.
+                s.PlayGoDefaultsRevision = 1;
             }
 
             if (s.PlayGoDefaultsRevision < 2)
@@ -2021,7 +1787,6 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _syncingPreset = false;
-            _syncingLanguage = false;
         }
 
         SyncPresetFromSettings();
@@ -2078,6 +1843,7 @@ public sealed partial class MainViewModel : ObservableObject
         s.RemoveAmprLeftovers = d.RemoveAmprLeftovers;
         s.RemoveDumpLeftovers = d.RemoveDumpLeftovers;
         s.KeepDlcEmu = d.KeepDlcEmu;
+        s.DlcWhere = d.DlcWhere;
         s.ClearVersionFileUri = d.ClearVersionFileUri;
         s.RestoreMetadataOnline = d.RestoreMetadataOnline;
         s.ClearPlayGoAttributes = d.ClearPlayGoAttributes;
@@ -2097,6 +1863,7 @@ public sealed partial class MainViewModel : ObservableObject
         s.OverrideSdk = d.OverrideSdk;
         s.SdkMajor = d.SdkMajor;
         s.CheckUpdatesOnStartup = d.CheckUpdatesOnStartup;
+        s.AutoInstallUpdates = d.AutoInstallUpdates;
         s.AutoScrollLog = d.AutoScrollLog;
         LoadSettings();
 
@@ -2128,6 +1895,7 @@ public sealed partial class MainViewModel : ObservableObject
         s.OutputAutoRevision = AppSettings.CurrentOutputAutoRevision;
         s.SdkOptionsRevision = AppSettings.CurrentSdkOptionsRevision;
         s.CheckUpdatesOnStartup = CheckUpdatesOnStartup;
+        s.AutoInstallUpdates = AutoInstallUpdates;
         s.TemporaryFolder = TemporaryFolder.Trim();
         s.ContentId = ContentId.Trim();
         s.Title = Title.Trim();
@@ -2149,6 +1917,7 @@ public sealed partial class MainViewModel : ObservableObject
         s.RemoveDumpLeftovers = RemoveDumpLeftovers;
         s.RemovePlayGoFiles = RemovePlayGoFiles;
         s.KeepDlcEmu = KeepDlcEmu;
+        s.DlcWhere = DlcPlace;
         s.ClearVersionFileUri = ClearVersionFileUri;
         s.RestoreMetadataOnline = RestoreMetadataOnline;
         s.ClearPlayGoAttributes = ClearPlayGoAttributes;
@@ -2228,73 +1997,7 @@ public sealed partial class MainViewModel : ObservableObject
         var folder = await _dialogs.PickFolderAsync(Loc.T("Pick.Source"), initial);
         if (folder != null)
         {
-            SetSource(folder);
-        }
-    }
-
-    /// <summary>Nút "Tệp .ffpfsc": chọn container PFS chứa ảnh exFAT nén.</summary>
-    [RelayCommand]
-    private async Task BrowseFfpfscAsync()
-    {
-        var current = SourcePath.Trim();
-        var initial = File.Exists(current) ? Path.GetDirectoryName(current) : Directory.Exists(current) ? current : null;
-        var file = await _dialogs.PickFileAsync(
-            Loc.T("Pick.Ffpfsc"),
-            initial,
-            new FilePickerFileType(Loc.T("Pick.FfpfscFilter")) { Patterns = ["*.ffpfsc", "*.ffpfs", "pfs_image.dat"] },
-            new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
-        if (file != null)
-        {
-            SetSource(file);
-        }
-    }
-
-    /// <summary>Nút "Tệp .ffpkg": chọn ảnh UFS2 (hệ tệp FreeBSD, thư mục gốc chính là thư mục ứng dụng).</summary>
-    [RelayCommand]
-    private async Task BrowseFfpkgAsync()
-    {
-        var current = SourcePath.Trim();
-        var initial = File.Exists(current) ? Path.GetDirectoryName(current) : Directory.Exists(current) ? current : null;
-        var file = await _dialogs.PickFileAsync(
-            Loc.T("Pick.Ffpkg"),
-            initial,
-            new FilePickerFileType(Loc.T("Pick.FfpkgFilter")) { Patterns = ["*.ffpkg"] },
-            new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
-        if (file != null)
-        {
-            SetSource(file);
-        }
-    }
-
-    [RelayCommand]
-    private async Task BrowseExFatAsync()
-    {
-        var current = SourcePath.Trim();
-        var initial = File.Exists(current) ? Path.GetDirectoryName(current) : Directory.Exists(current) ? current : null;
-        var file = await _dialogs.PickFileAsync(
-            Loc.T("Pick.ExFat"),
-            initial,
-            new FilePickerFileType(Loc.T("Pick.ExFatFilter")) { Patterns = ["*.exfat"] },
-            new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
-        if (file != null)
-        {
-            SetSource(file);
-        }
-    }
-
-    [RelayCommand]
-    private async Task BrowseGp5Async()
-    {
-        var current = SourcePath.Trim();
-        var initial = File.Exists(current) ? Path.GetDirectoryName(current) : Directory.Exists(current) ? current : null;
-        var file = await _dialogs.PickFileAsync(
-            Loc.T("Pick.Gp5"),
-            initial,
-            new FilePickerFileType(Loc.T("Pick.Gp5Filter")) { Patterns = ["*.gp5"] },
-            new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
-        if (file != null)
-        {
-            SetSource(file);
+            await AcceptSourceAsync(folder);
         }
     }
 
@@ -2309,12 +2012,16 @@ public sealed partial class MainViewModel : ObservableObject
             AutoOutputFolder = true;
         }
 
-        ApplyOutputSuggestion(path);
+        if (SourceLocator.Detect(path) != SourceKind.None)
+        {
+            ApplyOutputSuggestion(path);
+        }
+
         _sourceDebounce.Stop();
         ReloadMetadata();
     }
 
-    private static bool SamePath(string a, string b)
+    internal static bool SamePath(string a, string b)
     {
         try
         {
@@ -2353,7 +2060,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnAutoOutputFolderChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanEditOutput));
         if (value)
         {
             ApplyOutputSuggestion(SourcePath.Trim());
@@ -2449,6 +2155,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ReloadMetadata()
     {
+        Interlocked.Increment(ref _diskInfoGeneration);
         _metadataCancellation?.Cancel();
         _metadataCancellation?.Dispose();
         _metadataCancellation = null;
@@ -2457,10 +2164,17 @@ public sealed partial class MainViewModel : ObservableObject
         if (SourceLocator.Detect(source) == SourceKind.None)
         {
             _lastMetadata = null;
-            _lastStats = null;
+            SourceStats = null;
             ShowEmptyMetadata();
+            ExplainSource(source);
             return;
         }
+
+        Mismatch = null;
+        SourceChoices = null;
+        SourceNote = _nextSourceNote;
+        _nextSourceNote = null;
+        FolderHasProject = HasProjectInside(source);
 
         // Gõ tay hoặc dán đường dẫn nguồn hợp lệ cũng tự đặt thư mục xuất như khi chọn bằng nút.
         ApplyOutputSuggestion(source);
@@ -2482,8 +2196,15 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             _lastMetadata = metadata;
-            _lastStats = null;
+            SourceStats = null;
             ApplyMetadata(source, metadata);
+            OnPropertyChanged(nameof(SourceFacts));
+            // Trang Bản update nhận cả thư mục chỉ có vài tệp nên không đoán thay người dùng.
+            if (!metadata.HasSceSys && !metadata.IsImage && !metadata.IsGp5 && !PatchEnabled && await CorrectFolderAsync(source, cancellationToken))
+            {
+                return;
+            }
+
             ApplyProjectPasscode(metadata);
 
             if (metadata.HasParamJson && !string.Equals(_lastMetadataSource, source, StringComparison.OrdinalIgnoreCase))
@@ -2508,9 +2229,8 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            _lastStats = stats;
+            SourceStats = stats;
             _sourceBytes = stats.TotalBytes;
-            MetaFiles = Loc.F("Meta.Files", Formatters.Count(stats.FileCount), Formatters.Size(stats.TotalBytes));
             RememberRecent(source);
 
             _junkFiles = await junkTask;
@@ -2530,8 +2250,10 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             _lastMetadata = null;
-            MetaTitle = Loc.T("Meta.ReadFailed");
-            MetaSubtitle = ex.Message;
+            MetaTitle = Loc.T("Source.Unreadable");
+            MetaSubtitle = string.Empty;
+            SourceReason = SourceFormats.BadText(source, ex);
+            Log(LogLevel.Warning, SourceFormats.NameOf(source) + ": " + ex.Message);
             MetadataWarning = true;
             HasSource = true;
         }
@@ -2558,28 +2280,30 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ShowEmptyMetadata()
     {
+        Mismatch = null;
+        SourceReason = string.Empty;
+        SourceChoices = null;
+        SourceNote = null;
+        FolderHasProject = false;
         HasSource = false;
         HasParamJson = false;
         MetadataWarning = false;
         IsExFatSource = false;
         IsUfsSource = false;
         IsPfsContainerSource = false;
-        MetaExFatChip = string.Empty;
         MetaExFatRoot = string.Empty;
         IsGp5Source = false;
         IsFolderSource = false;
-        MetaGp5Chip = string.Empty;
         MetaGp5Root = string.Empty;
         MetaTitle = Loc.T("Meta.NoSource");
         MetaSubtitle = Loc.T("Meta.NoSourceHint");
-        MetaVersion = string.Empty;
-        MetaSdk = string.Empty;
-        MetaFiles = string.Empty;
         MetaTitleId = string.Empty;
         PlayGoText = string.Empty;
+        DamageText = null;
         Passcode = new string('0', BuildRequest.PasscodeLength);
         HasDlcEmuWarning = false;
-        CanBuildDlc = false;
+        Dlc.Show([], null, false);
+        HasDlcList = false;
         HasEboot = false;
         IconImage = null;
         IsScanning = false;
@@ -2596,6 +2320,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ApplyMetadata(string source, SourceMetadata metadata)
     {
         HasSource = true;
+        SourceReason = string.Empty;
         HasEboot = metadata.HasEboot;
         ApplyAmprInfo(metadata.Ampr);
         ApplyDlcEmuInfo(metadata.DlcEmu);
@@ -2603,25 +2328,15 @@ public sealed partial class MainViewModel : ObservableObject
         IsUfsSource = metadata.IsUfs;
         IsPfsContainerSource = metadata.IsPfsContainer;
         var volumeLabel = string.IsNullOrWhiteSpace(metadata.VolumeLabel) ? "—" : metadata.VolumeLabel;
-        MetaExFatChip = metadata.IsPfsFileSystem
-            ? Loc.F("Meta.PfsFsChip", metadata.ContainerEntryName ?? "—", metadata.ContainerStoredLength is { } fsStored ? Formatters.Size(fsStored) : "—")
-            : metadata.IsPfsContainer
-            ? Loc.F("Meta.PfsChip", volumeLabel, metadata.ContainerStoredLength is { } stored ? Formatters.Size(stored) : "—")
-            : metadata.IsExFat ? Loc.F("Meta.ExFatChip", volumeLabel) : string.Empty;
         MetaExFatRoot = metadata.IsExFat
             ? (string.IsNullOrEmpty(metadata.AppRootInImage) ? Loc.T("Meta.ExFatRootTop") : Loc.F("Meta.ExFatRoot", metadata.AppRootInImage))
             : string.Empty;
         IsGp5Source = metadata.IsGp5;
         IsFolderSource = !metadata.IsImage && !metadata.IsGp5;
-        MetaGp5Chip = metadata.IsGp5 ? Loc.F("Meta.Gp5Chip", metadata.Gp5Layout ?? "—") : string.Empty;
         MetaGp5Root = metadata.IsGp5 ? Loc.F("Meta.Gp5Root", metadata.Gp5RootFolder ?? "—") : string.Empty;
         MetaTitleId = metadata.TitleId ?? string.Empty;
-        if (_lastStats == null)
-        {
-            MetaFiles = Loc.T("Meta.Scanning");
-        }
-
         PlayGoText = DescribePlayGo(metadata);
+        DamageText = metadata.Damaged.Count == 0 ? null : metadata.IsCut ? metadata.Damaged[0] : Loc.F("Source.Damaged", string.Join(", ", metadata.Damaged));
 
         if (!metadata.HasSceSys)
         {
@@ -2629,10 +2344,16 @@ public sealed partial class MainViewModel : ObservableObject
             // Thư mục update của bản vá không cần sce_sys: thông tin game lấy từ gói gốc.
             var updateFolder = PatchEnabled && !metadata.IsImage && !metadata.IsGp5;
             MetadataWarning = !updateFolder;
-            MetaTitle = Loc.T(updateFolder ? "Meta.UpdateFolder" : metadata.IsExFat ? "Val.ExFatNoApp" : metadata.IsGp5 ? "Val.Gp5NoParam" : "Meta.NoSceSys");
-            MetaSubtitle = Loc.T(updateFolder ? "Meta.UpdateFolderHint" : "Meta.NoSceSysHint");
-            MetaVersion = string.Empty;
-            MetaSdk = string.Empty;
+            var where = metadata.IsGp5 ? "Project" : metadata.IsImage ? "Image" : "Folder";
+            MetaTitle = Loc.T(updateFolder ? "Meta.UpdateFolder" : "Source.NoGame." + where);
+            MetaSubtitle = updateFolder ? Loc.T("Meta.UpdateFolderHint") : string.Empty;
+            SourceReason = updateFolder ? string.Empty : Loc.T("Source.NoGame." + where + ".Text");
+            if (!updateFolder)
+            {
+                // Không có game thì không có gì để nói về PlayGo của nó.
+                PlayGoText = string.Empty;
+            }
+
             return;
         }
 
@@ -2640,13 +2361,26 @@ public sealed partial class MainViewModel : ObservableObject
         {
             HasParamJson = false;
             MetadataWarning = true;
-            MetaTitle = Loc.T("Meta.NoParam");
-            MetaSubtitle = metadata.ParamJsonError ?? Loc.T("Meta.NoParamHint");
-            MetaVersion = string.Empty;
-            MetaSdk = string.Empty;
+            MetaTitle = Loc.T(metadata.ParamJsonError == null ? "Meta.ParamMissing" : "Meta.ParamBroken");
+            MetaSubtitle = Loc.T(metadata.ParamJsonError == null ? "Meta.NoParamHint" : "Fault.BadParam");
+            if (metadata.ParamJsonError is { } problem)
+            {
+                Log(LogLevel.Warning, SourceFormats.NameOf(source) + ": " + problem);
+            }
+
+            // Ô còn mang thông tin đọc từ game trước thì bỏ: gói này không được mang Content ID của game khác. Chữ người dùng tự gõ thì giữ.
+            if (_readInfo is { } read)
+            {
+                ContentId = ContentId == read.ContentId ? string.Empty : ContentId;
+                Title = Title == read.Title ? string.Empty : Title;
+                Version = Version == read.Version ? VersionHelper.Default : Version;
+                _readInfo = null;
+            }
+
             if (string.IsNullOrWhiteSpace(ContentId))
             {
                 ContentId = ContentIdHelper.Suggest(null, Title.Length > 0 ? Title : Path.GetFileNameWithoutExtension(source));
+                _readInfo = (ContentId, Title, Version);
             }
 
             return;
@@ -2656,8 +2390,6 @@ public sealed partial class MainViewModel : ObservableObject
         MetadataWarning = false;
         MetaTitle = string.IsNullOrWhiteSpace(metadata.Title) ? Loc.T("Meta.NoTitle") : metadata.Title;
         MetaSubtitle = string.IsNullOrWhiteSpace(metadata.ContentId) ? Loc.T("Meta.NoContentId") : metadata.ContentId;
-        MetaVersion = Loc.F("Meta.Version", string.IsNullOrWhiteSpace(metadata.Version) ? "—" : metadata.Version);
-        MetaSdk = Loc.F("Meta.Sdk", metadata.SdkMajor?.ToString() ?? "—");
 
         if (!string.IsNullOrWhiteSpace(metadata.ContentId))
         {
@@ -2678,7 +2410,12 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SdkIndex = sdk - 1;
         }
+
+        _readInfo = (ContentId, Title, Version);
     }
+
+    /// <summary>Content ID, tên và phiên bản ứng dụng vừa tự điền theo nguồn.</summary>
+    private (string ContentId, string Title, string Version)? _readInfo;
 
     private void RefreshJunkSummary()
     {
@@ -2696,82 +2433,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Báo "phát hiện DLC" và bật nút tạo gói DLC khi đọc được dlc_emu.ini (bộ giả lập vẫn được giữ trong gói theo mặc định).</summary>
-    private void ApplyDlcEmuInfo(DlcEmuInfo info)
-    {
-        HasDlcEmuWarning = info.Present;
-        CanBuildDlc = false;
-        DlcBuildLabel = string.Empty;
-        _dlcEntries = Array.Empty<DlcEmuEntry>();
-        if (!info.Present)
-        {
-            return;
-        }
-
-        Log(LogLevel.Info, Loc.F("Cli.DlcEmu", DlcEmuInspector.Describe(info)));
-        var source = SourcePath.Trim();
-        _ = Task.Run(() => DlcEmuIni.Read(source, CancellationToken.None)).ContinueWith(task =>
-        {
-            if (!task.IsCompletedSuccessfully || !string.Equals(SourcePath.Trim(), source, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _dlcEntries = task.Result;
-            CanBuildDlc = _dlcEntries.Count > 0;
-            DlcBuildLabel = Loc.F("Dlc.BuildButton", _dlcEntries.Count);
-        }, TaskScheduler.FromCurrentSynchronizationContext());
-    }
-
-    private IReadOnlyList<DlcEmuEntry> _dlcEntries = Array.Empty<DlcEmuEntry>();
-
-    /// <summary>Tạo một gói DLC riêng cho từng mục trong dlc_emu.ini của game, đặt cạnh gói game.</summary>
-    [RelayCommand]
-    private async Task BuildDlcPackagesAsync()
-    {
-        if (IsBuildingDlc || _dlcEntries.Count == 0)
-        {
-            return;
-        }
-
-        var output = OutputFolder.Trim();
-        if (string.IsNullOrWhiteSpace(output))
-        {
-            await _dialogs.ShowErrorAsync(Loc.T("Dlc.NoneTitle"), Loc.T("Val.OutputRequired"));
-            return;
-        }
-
-        IsBuildingDlc = true;
-        try
-        {
-            var temporary = string.IsNullOrWhiteSpace(TemporaryFolder) ? BuildPreparer.SuggestTemporaryFolder(output) : TemporaryFolder.Trim();
-            var entries = _dlcEntries;
-            var title = Title;
-            var dlcSource = Directory.Exists(SourcePath.Trim()) ? SourcePath.Trim() : null;
-            var imageMode = ImageModeIndex == 1 ? OuterImageMode.Native : OuterImageMode.PlaintextNoAuth;
-            var results = await Task.Run(() => DlcPackageBuilder.BuildAll(entries, output, temporary, title, e => Log(e.Level, e.Message), CancellationToken.None, AskOutputConflict, dlcSource, imageMode));
-            var ok = results.Count(r => r.Success);
-            await _dialogs.ShowInfoAsync(Loc.T("Dlc.DoneTitle"), Loc.F("Dlc.DoneBody", ok, results.Count, output));
-        }
-        catch (Exception ex)
-        {
-            await _dialogs.ShowErrorAsync(Loc.T("Dlc.NoneTitle"), ex.Message);
-        }
-        finally
-        {
-            IsBuildingDlc = false;
-        }
-    }
-
     private bool WillExtractExFat =>
         IsUfsSource
         || (IsExFatSource && (ExFatIndex == 2 || !CanMountCurrentSource || (ExFatIndex == 0 && JunkCount > 0 && !ImageMounter.CanHideJunk)));
 
     private void RefreshDiskInfo()
     {
+        // Kết quả đo ổ của nguồn hay thư mục xuất trước tới muộn thì bỏ, không đè lên cảnh báo của lựa chọn hiện tại.
+        var generation = Interlocked.Increment(ref _diskInfoGeneration);
         if (!HasSource || _sourceBytes <= 0 || string.IsNullOrWhiteSpace(OutputFolder))
         {
+            RefreshEstimate();
             HasDiskInfo = false;
+            EstimatedBytes = 0;
             DiskWarning = false;
             DiskSummary = string.Empty;
             return;
@@ -2781,15 +2455,18 @@ public sealed partial class MainViewModel : ObservableObject
         var temporary = string.IsNullOrWhiteSpace(TemporaryFolder) ? BuildPreparer.SuggestTemporaryFolder(output) : TemporaryFolder.Trim();
         var bytes = _sourceBytes;
         var staging = WillExtractExFat ? _sourceBytes : 0;
-        var sonySdk = SdkActive;
-        _ = Task.Run(() => DiskSpaceAdvisor.Check(output, temporary, bytes, staging, sonySdk)).ContinueWith(task =>
+        var sonySdk = SdkActive; // cả hai engine của dự án này đều ghi thẳng gói vào thư mục xuất
+        RefreshEstimate();
+        var package = Estimate?.SpaceNeeded;
+        _ = Task.Run(() => DiskSpaceAdvisor.Check(output, temporary, bytes, staging, sonySdk, package)).ContinueWith(task =>
         {
-            if (task.IsCompletedSuccessfully)
+            if (task.IsCompletedSuccessfully && generation == Volatile.Read(ref _diskInfoGeneration))
             {
                 var report = task.Result;
                 HasDiskInfo = true;
                 DiskWarning = !report.Sufficient;
                 DiskSummary = report.Summary;
+                EstimatedBytes = report.EstimatedOutputBytes;
             }
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -2856,7 +2533,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ===================== Kiểm tra dữ liệu nhập =====================
 
-    private BuildRequest CreateRequest() => new()
+    private BuildRequest CreateRequest()
+    {
+        var request = NewRequest();
+        var missing = MissingDlc(DlcBuildOptions.For(request)).ToHashSet();
+        request.DlcReady = Dlc.Chosen.Where(item => !missing.Contains(item)).Select(item => item.Entry.ContentId).ToList();
+        return request;
+    }
+
+    /// <summary>Mọi lựa chọn, chưa kể gói DLC nào đã có sẵn: để biết điều đó phải hỏi chính các lựa chọn này.</summary>
+    internal BuildRequest NewRequest() => new()
     {
         SourcePath = SourcePath.Trim(),
         OutputFolder = OutputFolder.Trim(),
@@ -2877,15 +2563,17 @@ public sealed partial class MainViewModel : ObservableObject
         SkipPfsInputCheck = SkipPfsCheck,
         LayoutOptimization = LayoutOptimization,
         ForceStandardDrm = ForceStandardDrm,
-        UseSonySdk = UseSonySdk,
+        UseSonySdk = UseSonySdk || NativeActive,
         SdkPrescan = SdkPrescan,
         SdkKeepIntermediate = SdkKeepIntermediate,
         SdkReferencePackage = ActiveReferencePackage,
+        InstalledUpdates = ActiveReferencePackage != null ? InstalledUpdates : [],
         SdkPatchBaseFolder = ActiveReferencePackage != null && HasPatchBaseFolder ? PatchBaseFolder.Trim() : null,
         SdkPatchOutput = UpdateKind switch { 1 => SdkPatchOutput.FullOnly, 2 => SdkPatchOutput.Both, _ => SdkPatchOutput.UpdateOnly },
         SdkApplyPackageDetails = true,
         SdkPlayGoFallback = SdkPlayGoFallback,
         SdkKeepEmptyFolders = SdkKeepEmptyFolders,
+        NativeEngine = NativeActive ? NativeEngineMode.Automatic : NativeEngineMode.Off,
         SdkFillEmptyChunks = SdkFillEmptyChunks,
         SdkRetailPlayGoScenarios = SdkRetailPlayGoScenarios,
         SdkCompressionLevel = SdkLevelFromIndex(SdkCompressionIndex),
@@ -2895,6 +2583,9 @@ public sealed partial class MainViewModel : ObservableObject
         PreserveSourcePlayGoLayout = PreserveSourcePlayGoLayout,
         PlayGoLanguages = SelectedPlayGoLanguages(),
         KeepDlcEmu = KeepDlcEmu,
+        DlcAsPackages = DlcPlace != DlcInside,
+        DlcNames = new Dictionary<string, string>(_settings.DlcNames ?? []),
+        DlcOnly = DlcPlace == DlcNone ? [] : Dlc.IsPartial ? Dlc.Chosen.Select(item => item.Entry.ContentId).ToList() : null,
         ClearVersionFileUri = ClearVersionFileUri,
         RestoreMetadataOnline = RestoreMetadataOnline,
         MetadataSourceUrl = string.IsNullOrWhiteSpace(MetadataSourceUrl) ? null : MetadataSourceUrl.Trim(),
@@ -2946,20 +2637,28 @@ public sealed partial class MainViewModel : ObservableObject
         SdkError = Pick(BuildPreparer.FieldSdk, false, "x");
         PublishingToolsError = Pick(BuildPreparer.FieldPublishingTools, false, "x");
         ExFatError = Pick(BuildPreparer.FieldExFat, false, "x");
-        HasErrors = errors.Count > 0;
         return errors;
     }
 
     // ===================== Tạo gói =====================
 
     // Chỉ ở trang Tạo gói / Tạo gói Update: F5 / Ctrl+B ở trang PS4, FTP, Save không được khởi động lượt tạo gói PS5.
-    private bool CanBuild => !IsBuilding && !IsExtractMode && (CurrentPage is AppPage.Ps5Build or AppPage.Ps5Update or AppPage.Ps5Queue);
+    private bool CanBuild => !IsBuilding && !DlcJob.IsBusy && !IsExtractMode && (CurrentPage is AppPage.Ps5Build or AppPage.Ps5Update or AppPage.Ps5Queue);
 
     [RelayCommand(CanExecute = nameof(CanBuild))]
     private async Task BuildAsync()
     {
-        if (IsBuilding)
+        if (IsBuilding || DlcJob.IsBusy)
         {
+            return;
+        }
+
+        if (!HasSourcePath || Mismatch != null)
+        {
+            // Thẻ nguồn tự nói phải chọn gì; chưa có nguồn thì chưa có ô nào khác đáng gọi là sai.
+            SourceWanted = true;
+            SetStatus(StatusKind.Error, "Status.Invalid");
+            FocusFieldRequested?.Invoke(this, BuildPreparer.FieldSource);
             return;
         }
 
@@ -2969,7 +2668,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var first = errors[0];
             SetStatus(StatusKind.Error, "Status.Invalid");
-            ErrorBanner = first.Message;
+            ErrorBanner = first.Field == BuildPreparer.FieldSource && SourceProblem is { Length: > 0 } said ? said : first.Message;
             Log(LogLevel.Warning, first.Message);
             FocusFieldRequested?.Invoke(this, first.Field);
             return;
@@ -3035,26 +2734,80 @@ public sealed partial class MainViewModel : ObservableObject
 
         DebugLog.Write("Build: starting engine");
         var request = CreateRequest();
+        _installsOn = IsUpdateMode && UpdateKind != 1 ? _referenceInfo?.ContentVersion : null;
+        await RunJobAsync(request.SourcePath, token => BuildPackageAsync(request, token));
+    }
 
+    private async Task BuildPackageAsync(BuildRequest request, CancellationToken token)
+    {
+        var outcome = await _engine.BuildAsync(request, Enqueue, new Progress<BuildProgress>(ShowProgress), token, AskDiskFullRetry, AskOutputConflict);
+
+        Drain();
+        foreach (var warning in outcome.Warnings)
+        {
+            Log(LogLevel.Warning, Loc.F("Build.Warning", warning));
+        }
+
+        ShowResult(outcome);
+        Log(LogLevel.Info, Loc.F("Build.Container", outcome.Verification.ContainerLabel));
+        Log(LogLevel.Info, Loc.F("Build.Size", Formatters.SizeWithBytes(outcome.Verification.Length)));
+        Log(LogLevel.Info, Loc.F("Build.Fih", outcome.Verification.SignedByte.ToString("X2"), outcome.Verification.OuterMode.ToString("X4")));
+        if (outcome.Verification.SeedMarker != null)
+        {
+            Log(LogLevel.Info, Loc.F("Build.Marker", outcome.Verification.SeedMarker));
+        }
+
+        if (outcome.Verification.Sha256 != null)
+        {
+            Log(LogLevel.Info, Loc.F("Build.Sha", outcome.Verification.Sha256));
+        }
+
+        Log(LogLevel.Success, Loc.F("Build.Success", Formatters.Duration(outcome.Elapsed), outcome.OutputPath));
+        if (!ShowDlc(outcome.Dlc))
+        {
+            return;
+        }
+
+        SetStatus(StatusKind.Success, "Status.Success");
+        if (outcome.Warnings.Count > 0)
+        {
+            NoticeBanner = Loc.F("Build.WarningsNotice", outcome.Warnings.Count);
+        }
+
+        _ = OfferInstallAsync([outcome.OutputPath, .. DlcPackages]);
+    }
+
+    /// <summary>Gọi từ luồng nào cũng được.</summary>
+    private void ShowProgress(BuildProgress snapshot)
+    {
+        Interlocked.Exchange(ref _pendingProgress, snapshot);
+        WakeDrain();
+    }
+
+    /// <summary>
+    /// Phần chung của một lượt đóng gói: dọn kết quả cũ, chạy, rồi ghi lại là xong, hỏng hay đã dừng. <paramref name="work"/> tự đặt trạng
+    /// thái cuối khi nó làm xong.
+    /// </summary>
+    private async Task RunJobAsync(string source, Func<CancellationToken, Task> work)
+    {
         ErrorBanner = null;
         NoticeBanner = null;
         ClearResult();
         LogEntries.Clear();
-        LogCount = 0;
         _pendingLogs.Clear();
         Interlocked.Exchange(ref _pendingProgress, null);
         _lastProgress = null;
 
         IsBuilding = true;
         IsCanceling = false;
-        FocusFieldRequested?.Invoke(this, FocusCancelButton);
+        IsLastJobDlc = false;
+        DlcJob.Forget();
         _buildCancellation = new CancellationTokenSource();
         var token = _buildCancellation.Token;
 
         SetStatus(StatusKind.Working, "Status.Building");
         ThroughputText = string.Empty;
-        _phaseKey = "Phase.Preparing";
-        PhaseText = Loc.T(_phaseKey) + "…";
+        PackedText = string.Empty;
         PercentText = "0%";
         OverallPercent = 0;
         PhasePercent = 0;
@@ -3066,54 +2819,22 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var outcome = await _engine.BuildAsync(
-                request,
-                entry => _pendingLogs.Enqueue(entry),
-                new Progress<BuildProgress>(snapshot => Interlocked.Exchange(ref _pendingProgress, snapshot)),
-                token,
-                AskDiskFullRetry,
-                AskOutputConflict);
-
+            await work(token);
             Drain();
-            foreach (var warning in outcome.Warnings)
+            if (StatusKind == StatusKind.Success)
             {
-                Log(LogLevel.Warning, Loc.F("Build.Warning", warning));
+                PercentText = "100%";
+                OverallPercent = 100;
+                PhasePercent = 100;
             }
 
-            ShowResult(outcome);
-            Log(LogLevel.Info, Loc.F("Build.Container", outcome.Verification.ContainerLabel));
-            Log(LogLevel.Info, Loc.F("Build.Size", Formatters.SizeWithBytes(outcome.Verification.Length)));
-            Log(LogLevel.Info, Loc.F("Build.Fih", outcome.Verification.SignedByte.ToString("X2"), outcome.Verification.OuterMode.ToString("X4")));
-            if (outcome.Verification.SeedMarker != null)
-            {
-                Log(LogLevel.Info, Loc.F("Build.Marker", outcome.Verification.SeedMarker));
-            }
-
-            if (outcome.Verification.Sha256 != null)
-            {
-                Log(LogLevel.Info, Loc.F("Build.Sha", outcome.Verification.Sha256));
-            }
-
-            Log(LogLevel.Success, Loc.F("Build.Success", Formatters.Duration(outcome.Elapsed), outcome.OutputPath));
-            SetStatus(StatusKind.Success, "Status.Success");
-            _phaseKey = "Phase.Done";
-            PhaseText = Loc.T(_phaseKey);
-            PercentText = "100%";
-            OverallPercent = 100;
-            PhasePercent = 100;
             EtaText = string.Empty;
-            if (outcome.Warnings.Count > 0)
-            {
-                NoticeBanner = Loc.F("Build.WarningsNotice", outcome.Warnings.Count);
-            }
         }
         catch (OperationCanceledException)
         {
             Drain();
             Log(LogLevel.Warning, Loc.T("Build.UserCanceled"));
             SetStatus(StatusKind.Canceled, "Status.Canceled");
-            _phaseKey = "Phase.Canceled";
-            PhaseText = Loc.T(_phaseKey);
             EtaText = string.Empty;
         }
         catch (BuildValidationException ex)
@@ -3121,8 +2842,6 @@ public sealed partial class MainViewModel : ObservableObject
             Drain();
             ErrorBanner = ex.Message;
             SetStatus(StatusKind.Error, "Status.Invalid");
-            _phaseKey = "Phase.Stopped";
-            PhaseText = Loc.T(_phaseKey);
             RefreshValidation();
         }
         catch (Exception ex)
@@ -3135,9 +2854,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             SetStatus(StatusKind.Error, "Status.Failed");
-            ErrorBanner = ex.Message;
-            _phaseKey = "Phase.Stopped";
-            PhaseText = Loc.T(_phaseKey);
+            ErrorBanner = Faults.Say(ex, source);
             EtaText = string.Empty;
         }
         finally
@@ -3170,26 +2887,15 @@ public sealed partial class MainViewModel : ObservableObject
         _buildCancellation.Cancel();
     }
 
-    /// <summary>Gọi khi cửa sổ đóng; trả về true nếu được phép đóng.</summary>
+    /// <summary>Đang tạo gói hoặc hàng chờ đang chạy: đóng cửa sổ là huỷ chúng nên phải hỏi trước.</summary>
+    private bool HasRunningBuild => IsBuilding || Queue.IsRunning;
+
+    /// <summary>
+    /// Gọi khi cửa sổ đóng; trả về true nếu được phép đóng. Còn việc đang chạy ở bất kỳ trang nào thì hỏi, kể tên từng việc: đóng là dừng chúng.
+    /// </summary>
     public async Task<bool> ConfirmCloseAsync()
     {
-        if (!IsBuilding && !Queue.IsRunning)
-        {
-            _metadataCancellation?.Cancel();
-            SaveSettings();
-            Extraction.Shutdown();
-            Queue.Shutdown();
-            RemotePkg.Shutdown();
-            return true;
-        }
-
-        var close = await _dialogs.ConfirmAsync(
-            Loc.T("Close.Title"),
-            Queue.IsRunning ? Loc.F("Queue.CloseBody", Queue.RunningCount) : Loc.T("Close.Body"),
-            Loc.T("Close.Yes"),
-            Loc.T("Close.No"),
-            destructive: true);
-        if (!close)
+        if (RunningWork() is { Count: > 0 } running && !await _dialogs.ConfirmListAsync(Loc.T("Close.Title"), Loc.T("Close.Body"), running, Loc.T("Close.Yes"), Loc.T("Close.No"), destructive: true))
         {
             return false;
         }
@@ -3197,9 +2903,7 @@ public sealed partial class MainViewModel : ObservableObject
         _buildCancellation?.Cancel();
         _metadataCancellation?.Cancel();
         SaveSettings();
-        Extraction.Shutdown();
-        Queue.Shutdown();
-        RemotePkg.Shutdown();
+        await StopEverythingAsync();
         return true;
     }
 
@@ -3216,14 +2920,18 @@ public sealed partial class MainViewModel : ObservableObject
     private void ShowResult(BuildOutcome outcome)
     {
         _outcome = outcome;
+        _madeFor = _estimatedFor;
+        _madePlace = DlcPlace;
         var v = outcome.Verification;
         ResultPath = outcome.OutputPath;
         ResultType = v.ContainerLabel;
+        _resultBytes = v.Length;
         ResultSize = Formatters.SizeWithBytes(v.Length);
         ResultContentId = string.IsNullOrWhiteSpace(v.ContentId) ? "—" : v.ContentId;
         ResultSha = v.Sha256 ?? Loc.T("Result.NoSha");
         ResultElapsed = Formatters.Duration(outcome.Elapsed);
-        ResultRatio = _sourceBytes > 0
+        // Bản update: thư mục nguồn thường chỉ có tệp đã sửa nên so dung lượng với nó không nói lên gì.
+        ResultRatio = _sourceBytes > 0 && !_jobIsUpdate
             ? Loc.F("Result.Ratio", Formatters.Size(_sourceBytes), Formatters.Size(v.Length), (v.Length * 100.0 / _sourceBytes).ToString("0.#"))
             : string.Empty;
         HasResult = true;
@@ -3240,6 +2948,7 @@ public sealed partial class MainViewModel : ObservableObject
         ResultSha = string.Empty;
         ResultElapsed = string.Empty;
         ResultRatio = string.Empty;
+        DlcPackages = [];
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenOutput))]
@@ -3289,7 +2998,42 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ===================== Nhật ký =====================
 
-    private void Log(LogLevel level, string message) => _pendingLogs.Enqueue(new LogEntry(level, message));
+    private void Log(LogLevel level, string message) => Enqueue(new LogEntry(level, message));
+
+    /// <summary>1 khi đồng hồ đưa nhật ký lên giao diện đang chạy; luồng nào thêm dòng đầu tiên thì đánh thức nó.</summary>
+    private int _draining;
+
+    /// <summary>Gọi từ luồng nào cũng được.</summary>
+    private void Enqueue(LogEntry entry)
+    {
+        _pendingLogs.Enqueue(entry);
+        WakeDrain();
+    }
+
+    private void WakeDrain()
+    {
+        if (Interlocked.Exchange(ref _draining, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(_drainTimer.Start);
+        }
+    }
+
+    private void OnDrainTick()
+    {
+        Drain();
+        if (!_pendingLogs.IsEmpty)
+        {
+            return;
+        }
+
+        _drainTimer.Stop();
+        Volatile.Write(ref _draining, 0);
+        // Một dòng chen vào đúng lúc vừa dừng thì người thêm nó thấy đồng hồ "còn chạy" nên không đánh thức: tự xem lại.
+        if (!_pendingLogs.IsEmpty || Volatile.Read(ref _pendingProgress) != null)
+        {
+            WakeDrain();
+        }
+    }
 
     private void Drain()
     {
@@ -3311,21 +3055,23 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         LogEntries.AddBatch(batch);
-        LogCount = LogEntries.Count;
-        LogAppended?.Invoke(this, EventArgs.Empty);
     }
 
     private void ApplyProgress(BuildProgress progress)
     {
+        var isNewPhase = _lastProgress?.Phase != progress.Phase;
         _lastProgress = progress;
         _lastProgressAt = DateTime.UtcNow;
+        if (isNewPhase)
+        {
+            OnPropertyChanged(nameof(BuildLine));
+        }
+
         OverallPercent = Math.Clamp(progress.OverallPercent, 0, 100);
         PhasePercent = Math.Clamp(progress.PhasePercent, 0, 100);
         PercentText = $"{OverallPercent:0}%";
-        PhaseText = progress.IsComplete
-            ? Loc.T("Phase.Done")
-            : $"{progress.Phase} · {progress.PhasePercent:0}%";
         ThroughputText = progress.IsComplete || string.IsNullOrEmpty(progress.Throughput) ? string.Empty : progress.Throughput!;
+        PackedText = progress.TotalBytes > 0 ? Loc.F(progress.WrittenBytes < 0 ? "Build.Compared" : "Build.Packed", Formatters.Pair(progress.DoneBytes, progress.TotalBytes)) : string.Empty;
         UpdateEta();
     }
 
@@ -3407,7 +3153,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await File.WriteAllTextAsync(path, BuildLogText(), Encoding.UTF8);
+            await File.WriteAllTextAsync(path, Loc.Plain(BuildLogText()), Encoding.UTF8);
             SetStatus(IsBuilding ? StatusKind.Working : StatusKind.Ready, "Status.SavedLog", path);
         }
         catch (Exception ex)
@@ -3420,7 +3166,6 @@ public sealed partial class MainViewModel : ObservableObject
     private void ClearLog()
     {
         LogEntries.Clear();
-        LogCount = 0;
     }
 
     [RelayCommand]
@@ -3429,9 +3174,4 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void DismissNotice() => NoticeBanner = null;
 
-    [RelayCommand]
-    private void ToggleTheme() => IsDarkTheme = !IsDarkTheme;
-
-    [RelayCommand]
-    private Task OpenAuthorAsync() => _dialogs.OpenUriAsync(AppInfo.AuthorUrl);
 }

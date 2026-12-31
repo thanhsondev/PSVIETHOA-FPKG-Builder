@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.CleanupView"
+             x:DataType="vm:StorageViewModel">
+    <c:PageScroll>
+        <c:PageScroll.Header>
+            <c:PageHeader>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasRows}">
+                    <Button Content="{l:T Clean.ScanAgain}" Command="{Binding ScanCommand}" IsEnabled="{Binding IsIdle}" />
+                    <Button Classes="primary" Content="{l:T Clean.Delete}" Command="{Binding DeleteCommand}">
+                        <Button.IsEnabled><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="HasSelection" /><Binding Path="IsIdle" /></MultiBinding></Button.IsEnabled>
+                    </Button>
+                </StackPanel>
+            </c:PageHeader>
+        </c:PageScroll.Header>
+        <c:ConsoleGate>
+            <StackPanel>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+                <c:EmptyState IsVisible="{Binding ShowIntro}" Icon="{StaticResource IconBroom}" Text="{l:T Clean.Intro}" Margin="0,100,0,0">
+                    <Button Classes="primary" MinWidth="140" Content="{l:T Clean.Scan}" Command="{Binding ScanCommand}" />
+                </c:EmptyState>
+                <StackPanel IsVisible="{Binding IsScanning}" HorizontalAlignment="Center" Spacing="14" Margin="0,170,0,0">
+                    <ProgressBar Classes="thin" IsIndeterminate="{Binding IsScanning}" Width="180" />
+                    <TextBlock Classes="s" Text="{l:T Clean.Scanning}" />
+                </StackPanel>
+                <Panel IsVisible="{Binding !IsScanning}">
+                    <c:EmptyState IsVisible="{Binding IsClean}" Icon="{StaticResource IconCheck}" Title="{l:T Clean.Nothing}" Margin="0,100,0,0">
+                        <Button Content="{l:T Clean.ScanAgain}" Command="{Binding ScanCommand}" />
+                    </c:EmptyState>
+                </Panel>
+                <TextBlock Classes="lab" Text="{Binding SelectionText}" IsVisible="{Binding HasRows}" />
+                <ItemsControl ItemsSource="{Binding Groups}" IsEnabled="{Binding IsIdle}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:JunkGroup">
+                            <ios:Card>
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0,20,0" MinHeight="54">
+                                        <CheckBox Classes="round" IsThreeState="False" IsChecked="{Binding IsAllSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Title}" />
+                                        <StackPanel Grid.Column="1" Margin="4,8,12,8" VerticalAlignment="Center">
+                                            <TextBlock Classes="t" Text="{Binding Title}" />
+                                            <TextBlock Classes="s warn wrap" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Classes="s" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ListBox Classes="still" ItemsSource="{Binding Rows}" MaxHeight="420">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:JunkRow">
+                                                <Border BorderBrush="{DynamicResource IosLine}" BorderThickness="0,0.5,0,0" Margin="50,0,0,0" Padding="0,8,20,8">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <CheckBox Classes="round" IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Title}" />
+                                                        <StackPanel Grid.Column="1" Margin="4,0,12,0">
+                                                            <TextBlock Classes="m" Text="{Binding Title}" />
+                                                            <TextBlock Classes="s" Text="{Binding Detail}" TextTrimming="{x:Static c:PathTrimming.Instance}" ToolTip.Tip="{Binding Detail}" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Classes="s" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                            </ios:Card>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

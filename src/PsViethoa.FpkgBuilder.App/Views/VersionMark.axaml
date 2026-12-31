@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.VersionMark"
+             x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.version">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="Margin" Value="-7,0" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.version:pointerover"><Setter Property="Background" Value="{DynamicResource IosFill}" /></Style>
+        <Style Selector="Grid#Rows TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="16" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FontFeatures" Value="+tnum" />
+            <Setter Property="TextAlignment" Value="{DynamicResource UiStart}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource IosInk2}" />
+        </Style>
+        <Style Selector="Grid#Rows TextBlock.used"><Setter Property="Grid.Column" Value="1" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource IosInk}" /></Style>
+        <Style Selector="Grid#Rows StackPanel.newest"><Setter Property="Grid.Column" Value="2" /></Style>
+        <Style Selector="Grid#Rows StackPanel.newest.news TextBlock"><Setter Property="Foreground" Value="{DynamicResource IosTintText}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+        <!-- Hẹp hơn: bỏ cột "mới nhất"; dòng nào có bản mới thì nói điều đó thay cho bản đang dùng -->
+        <Style Selector="Grid#Rows.short StackPanel.newest"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Grid#Rows.short.tell StackPanel.newest.news"><Setter Property="IsVisible" Value="True" /><Setter Property="Grid.Column" Value="1" /></Style>
+        <Style Selector="Grid#Rows TextBlock.used.gone"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Grid#Rows.short.tell TextBlock.used.news"><Setter Property="IsVisible" Value="False" /></Style>
+    </UserControl.Styles>
+    <Button Name="Body" Classes="version" Command="{Binding OpenVersionsCommand}" ToolTip.Tip="{Binding VersionTip}" AutomationProperties.Name="{Binding VersionTip}">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <Panel Width="30" Height="30" VerticalAlignment="Center">
+                <Border CornerRadius="8" BoxShadow="0 2 8 0 #1F000000" />
+                <Border CornerRadius="8" ClipToBounds="True"><Image Source="avares://PsViethoa.FpkgBuilder.App/Assets/icon-128.png" RenderOptions.BitmapInterpolationMode="HighQuality" /></Border>
+                <!-- Không còn chỗ cho chữ: chấm báo có bản mới -->
+                <Ellipse Name="Dot" Width="12" Height="12" Margin="0,-4,-4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="{DynamicResource IosTint}" Stroke="{DynamicResource IosGround}" StrokeThickness="2" />
+            </Panel>
+            <Grid Name="Rows" FlowDirection="{DynamicResource UiDirection}" RowDefinitions="17,17" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{l:T Version.App}" />
+                <TextBlock Classes="used" Classes.news="{Binding IsAppNews}" Text="{Binding AppInUse}" />
+                <StackPanel Classes="newest" Classes.news="{Binding IsAppNews}" Orientation="Horizontal" Spacing="5">
+                    <ios:ProgressRing Width="11" Height="11" Thickness="2" Value="{Binding UpdateRing}" IsVisible="{Binding IsUpdateMoving}" />
+                    <TextBlock Text="{Binding AppNewest}" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Text="{l:T Version.Helper}" />
+                <TextBlock Grid.Row="1" Classes="used" Classes.news="{Binding IsHelperNews}" Classes.gone="{Binding !HasHelper}" Text="{Binding HelperInUse}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding HelperInUse}" IsVisible="{Binding !HasHelper}" />
+                <StackPanel Grid.Row="1" Classes="newest" Classes.news="{Binding IsHelperNews}"><TextBlock Text="{Binding HelperNewest}" /></StackPanel>
+            </Grid>
+        </StackPanel>
+    </Button>
+</UserControl>

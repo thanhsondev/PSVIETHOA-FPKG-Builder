@@ -1,0 +1,293 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:conv="using:PsViethoa.FpkgBuilder.App.Converters"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.BuildView"
+             x:DataType="vm:MainViewModel">
+    <Panel>
+    <views:DlcJobView IsVisible="{Binding ShowsDlcJob}" />
+    <Grid ColumnDefinitions="*,26,330" IsVisible="{Binding !ShowsDlcJob}">
+        <Panel>
+            <StackPanel IsVisible="{Binding BuildJob.ShowOptions}">
+                <c:InfoBar Kind="Error" Text="{Binding ErrorBanner}" CloseCommand="{Binding DismissErrorCommand}" Margin="0,0,0,16" />
+                <c:InfoBar Kind="Warning" Text="{Binding NoticeBanner}" CloseCommand="{Binding DismissNoticeCommand}" Margin="0,0,0,16" />
+                <c:InfoBar Kind="Warning" Text="{Binding DamageText}" Margin="0,0,0,16" />
+                <Panel IsVisible="{Binding ShowSdkUnavailable}"><c:InfoBar Kind="Warning" Text="{Binding SdkUnavailableText}" Margin="0,0,0,16" /></Panel>
+                <Panel IsVisible="{Binding DiskWarning}"><c:InfoBar Kind="Warning" Text="{Binding DiskSummary}" Margin="0,0,0,16" /></Panel>
+
+                <!-- Nguồn; ở trang Bản update là gói gốc và thư mục mới đứng cạnh nhau -->
+                <c:TwoUp IsEnabled="{Binding CanEdit}">
+                    <Panel IsVisible="{Binding IsUpdateMode}">
+                        <c:Group Header="{l:T Patch.Base}">
+                            <c:SourceCard Name="ReferenceBox" IsEnabled="{Binding PatchAvailable}" Cover="{Binding ReferenceIcon}" Title="{Binding ReferenceName}" IsWarning="{Binding IsReferenceBad}" Need="{Binding ReferenceNeed}" Kind="{Binding ReferenceKind}" FileName="{Binding ReferenceFile}" FilePath="{Binding ReferencePackagePath}"
+                                          Facts="{Binding ReferenceFacts}" Problem="{Binding ReferenceProblem}" IsReading="{Binding IsReadingReference}" FileCommand="{Binding BrowseReferenceCommand}">
+                                <c:SourceCard.Menu>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{l:T Step1.TypePath}" Command="{Binding TypeReferenceCommand}" />
+                                        <MenuItem Header="{l:T Patch.Clear}" Command="{Binding ClearReferenceCommand}" IsVisible="{Binding HasReferencePath}" />
+                                    </MenuFlyout>
+                                </c:SourceCard.Menu>
+                            </c:SourceCard>
+                        </c:Group>
+                    </Panel>
+                    <c:Group Header="{Binding SourceHeader}">
+                        <c:SourceCard Name="SourceBox" Cover="{Binding IconImage}" Title="{Binding SourceTitle}" IsWarning="{Binding IsSourceBad}" Need="{Binding SourceNeed}" Guide="{x:Static vm:MainViewModel.SourceGuide}" Note="{Binding SourceNoteText}" Choices="{Binding SourceChoices}" Accepts="{Binding SourceAccepts}" Kind="{Binding SourceKindText}"
+                                      FileName="{Binding SourceFile}" FilePath="{Binding SourceTip}" Facts="{Binding SourceFacts}" Line="{Binding SourceLine}" Problem="{Binding SourceProblem}" Tone="{Binding SourceTone}" FixText="{Binding SourceFixText}" FixCommand="{Binding OpenElsewhereCommand}"
+                                      IsReading="{Binding IsScanning}" FolderCommand="{Binding BrowseSourceCommand}" FileCommand="{Binding BrowseSourceFileCommand}">
+                            <c:SourceCard.Menu>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{l:T Step1.TypePath}" Command="{Binding TypeSourceCommand}" />
+                                    <MenuItem Header="{l:T Step1.Recent}" ItemsSource="{Binding RecentSources}" IsVisible="{Binding HasRecent}">
+                                        <MenuItem.Styles>
+                                            <Style Selector="MenuItem MenuItem" x:DataType="x:String">
+                                                <Setter Property="Header" Value="{Binding Converter={x:Static conv:AppConverters.FolderName}}" />
+                                                <Setter Property="ToolTip.Tip" Value="{Binding}" />
+                                                <Setter Property="Command" Value="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectRecentCommand}" />
+                                                <Setter Property="CommandParameter" Value="{Binding}" />
+                                            </Style>
+                                        </MenuItem.Styles>
+                                    </MenuItem>
+                                    <MenuItem Header="{l:T Step1.ClearRecent}" Command="{Binding ClearRecentCommand}" IsVisible="{Binding HasRecent}" />
+                                </MenuFlyout>
+                            </c:SourceCard.Menu>
+                        </c:SourceCard>
+                    </c:Group>
+                    <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource IosGround}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6,0,0" IsVisible="{Binding IsUpdateMode}"><PathIcon Classes="ink2 turn" Data="{StaticResource IconArrowRight}" /></Border>
+                </c:TwoUp>
+                <c:Group Name="InstalledGroup" Margin="0,-8,0,14" IsVisible="{Binding IsUpdateMode}" IsEnabled="{Binding CanEdit}">
+                    <c:RowStack>
+                        <c:Row Header="{l:T Patch.InstalledLabel}" Detail="{Binding InstalledUpdatesDetail}" Info="{l:T Patch.InstalledHint}" IsEnabled="{Binding PatchAvailable}"><Button Classes="small" Content="{l:T Patch.InstalledAdd}" Command="{Binding BrowseInstalledUpdatesCommand}" ToolTip.Tip="{l:T Patch.InstalledPick}" /></c:Row>
+                        <ItemsControl ItemsSource="{Binding InstalledRows}" IsVisible="{Binding HasInstalledUpdates}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:InstalledUpdate">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="20,7,12,7">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" />
+                                        <TextBlock Grid.Column="1" Classes="s num" Text="{Binding Line}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Classes="icon" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RemoveInstalledUpdateCommand}" CommandParameter="{Binding}" ToolTip.Tip="{l:T Queue.Remove}" AutomationProperties.Name="{l:T Queue.Remove}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="s red wrap rowtext" Text="{Binding InstalledProblem}" IsVisible="{Binding InstalledProblem, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                        <TextBlock Classes="s wrap rowtext" Classes.warn="{Binding IsInstalledMissing}" Text="{Binding InstalledOnConsole}" IsVisible="{Binding InstalledOnConsole, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                    </c:RowStack>
+                </c:Group>
+                <TextBlock Classes="s wrap" Text="{l:T Patch.Note}" Margin="20,-4,20,20" IsVisible="{Binding IsUpdateMode}" />
+
+                <!-- Những lựa chọn quyết định gói ra sao, ngay dưới nguồn -->
+                <c:Group Margin="0,-8,0,22">
+                    <StackPanel>
+                        <c:PairStack>
+                            <c:Row Header="{l:T Build.CpuCores}" Info="{Binding CoresHint}" IsEnabled="{Binding CanSetCores}"><NumericUpDown Name="CpuCoresBox" Minimum="1" Maximum="{Binding ProcessorCount}" Increment="1" FormatString="0" Value="{Binding Threads, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.CpuCores}" /></c:Row>
+                            <c:Row Header="{l:T Build.Engine}" Info="{l:T Build.EngineStandardHint}" IsVisible="{Binding ShowEngineChoice}"><ios:PillBar Name="Engines" IsEnabled="{Binding SdkCheckBoxEnabled}" Compact="True" SelectedIndex="{Binding EngineChoice, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.Engine}"><ios:PillItem Header="{l:T Build.EngineStandard}" ToolTip.Tip="{l:T Build.EngineStandardTip}" /><ios:PillItem Header="{l:T Build.EngineOld}" ToolTip.Tip="{l:T Build.EngineOldTip}" /></ios:PillBar></c:Row>
+                            <c:Row Header="{l:T Build.SonySdk}" Detail="{Binding EngineDetail}" Info="{l:T Build.SonySdkTip}" IsVisible="{x:Static vm:MainViewModel.ShowSonySdkSwitch}"><ToggleSwitch IsEnabled="{Binding SdkCheckBoxEnabled}" IsChecked="{Binding SonySdkUi, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.SonySdk}" /></c:Row>
+                            <c:Row Header="{l:T Build.ForceDrm}" Info="{l:T Advanced.ForceDrmHint}" IsEnabled="{Binding CanEditDrm}"><ToggleSwitch IsChecked="{Binding ForceStandardDrmUi, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.ForceDrm}" /></c:Row>
+                            <c:Row Header="{l:T Build.RemovePlayGo}" Info="{l:T Advanced.RemovePlayGoHint}" IsEnabled="{Binding CanEditPlayGoDrop}"><ToggleSwitch IsChecked="{Binding RemovePlayGoFilesUi, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.RemovePlayGo}" /></c:Row>
+                        </c:PairStack>
+                        <TextBlock Classes="s wrap rowtext" Text="{Binding PlayGoText}" IsVisible="{Binding PlayGoText, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                        <TextBlock Classes="s red wrap rowtext" Text="{Binding ThreadsError}" IsVisible="{Binding ThreadsError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                    </StackPanel>
+                </c:Group>
+
+                <!-- DLC và tệp rác: chỉ hiện khi nguồn có -->
+                <c:Group Header="{l:T Dlc.Header}" IsVisible="{Binding ShowDlcGroup}" IsEnabled="{Binding CanEdit}">
+                    <c:RowStack>
+                        <c:Row Header="{Binding Dlc.CountText}" Detail="{Binding Dlc.DataText}" IsVisible="{Binding HasDlcList}"><Button Classes="small" Content="{l:T Dlc.ChooseButton}" Command="{Binding ChooseDlcCommand}" /></c:Row>
+                        <StackPanel>
+                            <c:Row Header="{l:T Dlc.Where}"><ios:PillBar Compact="True" SelectedIndex="{Binding DlcPlace, Mode=TwoWay}" AutomationProperties.Name="{l:T Dlc.Where}"><ios:PillItem Header="{l:T Dlc.Where.Inside}" /><ios:PillItem Header="{l:T Dlc.Where.Own}" /><ios:PillItem Header="{l:T Dlc.Where.None}" /></ios:PillBar></c:Row>
+                            <TextBlock Classes="s wrap" Text="{Binding DlcPlaceNote}" Margin="20,-4,20,14" />
+                        </StackPanel>
+                        <TextBlock Classes="s warn wrap rowtext" Text="{Binding DlcWarning}" IsVisible="{Binding ShowDlcWarning}" />
+                    </c:RowStack>
+                </c:Group>
+                <c:Group Header="{l:T Build.Found}" IsVisible="{Binding HasJunk}" IsEnabled="{Binding CanEdit}">
+                    <c:RowStack>
+                        <c:Row Header="{Binding JunkSummary}" IsVisible="{Binding HasJunk}"><Button Classes="small" Content="{l:T Step1.CleanNow}" Command="{Binding CleanJunkCommand}" IsVisible="{Binding !JunkReadOnly}" /></c:Row>
+                    </c:RowStack>
+                </c:Group>
+
+                <c:Group Header="{l:T Build.Package}" IsEnabled="{Binding CanEdit}">
+                    <c:RowStack>
+                        <c:Row Header="{l:T Step2.ContentId}" Info="{l:T Step2.ContentIdHint}"><TextBox Name="ContentIdBox" Classes="value" Text="{Binding ContentId, Mode=TwoWay}" Watermark="UP0000-PPSA00000_00-XXXXXXXXXXXXXXXX" MinWidth="340" MaxLength="36" AutomationProperties.Name="{l:T Step2.ContentId}" /></c:Row>
+                        <TextBlock Classes="s red wrap rowtext" Text="{Binding ContentIdError}" IsVisible="{Binding ContentIdError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                        <c:Row Header="{l:T Step2.NoId}" IsVisible="{Binding ShowSuggestId}"><Button Classes="small" Content="{l:T Step2.Suggest}" Command="{Binding UseSuggestedContentIdCommand}" /></c:Row>
+                        <c:Row Header="{l:T Step2.TitleLabel}"><TextBox Name="TitleBox" Classes="value" Text="{Binding Title, Mode=TwoWay}" Watermark="{l:T Step2.TitleWatermark}" MinWidth="340" AutomationProperties.Name="{l:T Step2.TitleLabel}" /></c:Row>
+                        <c:Row Header="{l:T Step2.VersionLabel}"><StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="small" Content="{Binding BumpVersionText}" Command="{Binding BumpVersionCommand}" IsVisible="{Binding CanBumpVersion}" /><TextBox Name="VersionBox" Classes="value" Text="{Binding Version, Mode=TwoWay}" Watermark="01.000.000" MinWidth="110" AutomationProperties.Name="{l:T Step2.VersionLabel}" /></StackPanel></c:Row>
+                        <TextBlock Classes="s red wrap rowtext" Text="{Binding VersionError}" IsVisible="{Binding VersionError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                        <c:Row Header="{l:T Step3.Title}" Info="{Binding PresetSummary}"><StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Classes="s" Text="{l:T Step3.Custom}" VerticalAlignment="Center" IsVisible="{Binding PresetCustom}" />
+                                            <ios:PillBar Name="Presets" Compact="True" AllowsNone="True" SelectedIndex="{Binding PresetIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Step3.Title}">
+                                                <ios:PillItem Header="{l:T Preset.fast.Name}" ToolTip.Tip="{Binding PresetFastShort}" />
+                                                <ios:PillItem Header="{l:T Preset.balanced.Name}" ToolTip.Tip="{Binding PresetBalancedShort}" />
+                                                <ios:PillItem Header="{l:T Preset.smallest.Name}" ToolTip.Tip="{Binding PresetSmallestShort}" />
+                                                <ios:PillItem Header="{l:T Preset.maximum.Name}" ToolTip.Tip="{Binding PresetMaximumShort}" />
+                                            </ios:PillBar></StackPanel></c:Row>
+                        <c:Row Header="{l:T Common.SaveTo}" Command="{Binding BrowseOutputCommand}" IsEnabled="{Binding CanEditOutput}"><Grid ColumnDefinitions="*,Auto"><c:PathField PickCommand="{Binding BrowseOutputCommand}" Name="OutputBox" Classes="value" Margin="0" Text="{Binding OutputFolder, Mode=TwoWay}" Watermark="{l:T Step1.OutputWatermark}" AutomationProperties.Name="{l:T Common.SaveTo}" /></Grid></c:Row>
+                        <TextBlock Classes="s red wrap rowtext" Text="{Binding OutputError}" IsVisible="{Binding OutputError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                        <c:Row Header="{l:T Step1.OutputAuto}"><ToggleSwitch IsChecked="{Binding AutoOutputFolder, Mode=TwoWay}" AutomationProperties.Name="{l:T Step1.OutputAuto}" /></c:Row>
+                    </c:RowStack>
+                </c:Group>
+
+                <c:Group Header="{l:T Build.Options}">
+                    <c:RowStack>
+                        <c:RowStack IsEnabled="{Binding CanEdit}">
+                            <c:Row Header="{l:T Update.OutputLabel}" Info="{Binding UpdateKindHint}" IsVisible="{Binding IsUpdateMode}">
+                                            <ios:PillBar Compact="True" SelectedIndex="{Binding UpdateKind, Mode=TwoWay}" AutomationProperties.Name="{l:T Update.OutputLabel}">
+                                                <ios:PillItem Header="{l:T Update.KindUpdate}" /><ios:PillItem Header="{l:T Update.KindFull}" /><ios:PillItem Header="{l:T Update.KindBoth}" />
+                                            </ios:PillBar></c:Row>
+                            <c:Row Header="{l:T Patch.BaseFolderLabel}" Detail="{l:T Patch.BaseFolderWatermark}" Info="{l:T Patch.BaseFolderHint}" IsVisible="{Binding IsUpdateMode}" IsEnabled="{Binding PatchAvailable}" Command="{Binding BrowsePatchBaseFolderCommand}"><Grid ColumnDefinitions="*,Auto"><c:PathField PickCommand="{Binding BrowsePatchBaseFolderCommand}" Classes="value" Margin="0" Text="{Binding PatchBaseFolder, Mode=TwoWay}" AutomationProperties.Name="{l:T Patch.BaseFolderLabel}" /><Panel Grid.Column="1"><Button Classes="icon" Command="{Binding ClearPatchBaseFolderCommand}" IsVisible="{Binding HasPatchBaseFolder}" ToolTip.Tip="{l:T Patch.Clear}" AutomationProperties.Name="{l:T Patch.Clear}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button></Panel></Grid></c:Row>
+                            <TextBlock Classes="s wrap rowtext" Text="{Binding BaseFolderInfoText}" IsVisible="{Binding HasBaseFolderInfo}" />
+                            <TextBlock Classes="s red wrap rowtext" Text="{Binding BaseFolderError}" IsVisible="{Binding HasBaseFolderError}" />
+                            <c:Row Header="{l:T Build.InstallWhenDone}" Info="{l:T Build.InstallWhenDoneHint}"><ToggleSwitch IsChecked="{Binding InstallWhenDone, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.InstallWhenDone}" /></c:Row>
+                        </c:RowStack>
+                        <c:MoreRows Name="AdvancedRows" IsOpen="{Binding AdvancedExpanded, Mode=TwoWay}" IsEnabled="{Binding CanEdit}">
+                            <c:RowStack>
+                                <TextBlock Classes="sect" Text="{Binding SdkOptionsTitle}" IsVisible="{Binding SdkActive}" />
+                                <TextBlock Classes="s wrap rowtext" Text="{l:T Advanced.SdkOptionsLeave}" IsVisible="{Binding SdkActive}" />
+                                <c:Row Header="{l:T Advanced.SdkCompression}" Info="{l:T Advanced.SdkCompressionHint}" IsVisible="{Binding SdkActive}"><ComboBox Name="SdkCompressionCombo" MaxWidth="560" ItemsSource="{Binding SdkCompressionOptions}" SelectedIndex="{Binding SdkCompressionIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkCompression}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkPlayGoFallback}" Info="{l:T Advanced.SdkPlayGoFallbackHint}" IsVisible="{Binding SdkActive}"><ToggleSwitch IsChecked="{Binding SdkPlayGoFallback, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkPlayGoFallback}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkKeepEmptyFolders}" Info="{l:T Advanced.SdkKeepEmptyFoldersHint}" IsVisible="{Binding SdkActive}"><ToggleSwitch IsChecked="{Binding SdkKeepEmptyFolders, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkKeepEmptyFolders}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkFillEmptyChunks}" Info="{l:T Advanced.SdkFillEmptyChunksHint}" IsVisible="{Binding SdkActive}"><ToggleSwitch IsChecked="{Binding SdkFillEmptyChunks, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkFillEmptyChunks}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkRetailScenarios}" Info="{l:T Advanced.SdkRetailScenariosHint}" IsVisible="{Binding SdkActive}"><ToggleSwitch IsChecked="{Binding SdkRetailPlayGoScenarios, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkRetailScenarios}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkPrescan}" Info="{l:T Advanced.SdkPrescanHint}" IsVisible="{Binding ShowSdkPrescan}"><ToggleSwitch IsChecked="{Binding SdkPrescan, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkPrescan}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkKeepIntermediate}" Info="{l:T Advanced.SdkKeepIntermediateHint}" IsVisible="{Binding ShowSdkKeepIntermediate}"><ToggleSwitch IsChecked="{Binding SdkKeepIntermediate, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkKeepIntermediate}" /></c:Row>
+                                <TextBlock Classes="sect" Text="{l:T Advanced.GroupPackage}" />
+                                <c:Row Header="{l:T Step2.KindLabel}" IsEnabled="{Binding EngineOptionsEnabled}"><ComboBox MaxWidth="560" ItemsSource="{Binding KindOptions}" SelectedIndex="{Binding KindIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Step2.KindLabel}" /></c:Row>
+                                <c:Row Header="{l:T Step2.ImageModeLabel}" Info="{Binding ImageModeHint}" IsEnabled="{Binding EngineOptionsEnabled}"><ComboBox MaxWidth="560" ItemsSource="{Binding ImageModeOptions}" SelectedIndex="{Binding ImageModeIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Step2.ImageModeLabel}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.OverrideSdk}" Info="{l:T Advanced.SdkHint}"><ToggleSwitch IsChecked="{Binding OverrideSdk, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.OverrideSdk}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.SdkVersion}" IsVisible="{Binding OverrideSdk}"><ComboBox Name="SdkCombo" MaxWidth="560" ItemsSource="{Binding SdkOptions}" SelectedIndex="{Binding SdkIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SdkVersion}" /></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding SdkError}" IsVisible="{Binding SdkError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <c:Row Header="{l:T Advanced.LowerRequiredFw}" Info="{l:T Advanced.LowerRequiredFwHint}" IsEnabled="{Binding !OverrideSdk}"><ToggleSwitch IsChecked="{Binding LowerRequiredFirmware, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.LowerRequiredFw}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Passcode}" Info="{l:T Advanced.PasscodeHint}"><StackPanel Orientation="Horizontal" Spacing="10"><TextBox Name="PasscodeBox" Classes="value mono" Text="{Binding Passcode, Mode=TwoWay}" Watermark="" MinWidth="300" PasswordChar="•" RevealPassword="{Binding ShowPasscode}" MaxLength="32" AutomationProperties.Name="{l:T Advanced.Passcode}" /><ToggleButton Classes="icon" IsChecked="{Binding ShowPasscode, Mode=TwoWay}" ToolTip.Tip="{l:T Extract.Show}" AutomationProperties.Name="{l:T Extract.Show}"><PathIcon Classes="sm" Data="{StaticResource IconEye}" /></ToggleButton></StackPanel></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding PasscodeError}" IsVisible="{Binding PasscodeError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <TextBlock Classes="sect" Text="{l:T Advanced.DiskImage}" IsVisible="{Binding ShowDiskImageGroup}" />
+                                <TextBlock Classes="s wrap rowtext" Text="{Binding DiskImageNote}" IsVisible="{Binding DiskImageNote, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <c:Row Header="{l:T Advanced.ExFatHow}" Info="{Binding ExFatHintText}" IsVisible="{Binding ShowExFatStrategy}"><ComboBox Name="ExFatCombo" MaxWidth="560" ItemsSource="{Binding ExFatOptions}" SelectedIndex="{Binding ExFatIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.ExFatHow}" /></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding ExFatError}" IsVisible="{Binding ExFatError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <Panel IsVisible="{Binding ShowDokanHint}" Margin="12,8"><c:InfoBar Kind="Warning" Text="{Binding DokanCalloutText}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="small" Content="{l:T Advanced.DokanInstall}" IsVisible="{Binding CanInstallDokan}" IsEnabled="{Binding !IsInstallingDokan}" Command="{Binding InstallDokanCommand}" />
+                                                <Button Classes="small" Content="{l:T Advanced.DokanDownload}" IsVisible="{Binding ShowDokanDownload}" Command="{Binding OpenDokanDownloadCommand}" />
+                                                <Button Classes="small" Content="{l:T Advanced.DokanRecheck}" IsEnabled="{Binding !IsInstallingDokan}" Command="{Binding RecheckDokanCommand}" />
+                                            </StackPanel>
+                                        </c:InfoBar></Panel>
+                                <TextBlock Classes="s wrap rowtext" Text="{l:T Dokan.Installing}" IsVisible="{Binding IsInstallingDokan}" />
+                                <TextBlock Classes="sect" Text="{l:T Advanced.GroupPlayGo}" />
+                                <c:Row Header="{l:T Advanced.PlayGoLayout}" Info="{l:T Advanced.PlayGoLayoutHint}"><ComboBox Name="PlayGoLayoutCombo" MaxWidth="560" ItemsSource="{Binding PlayGoLayoutOptions}" SelectedIndex="{Binding PlayGoLayoutIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.PlayGoLayout}" /></c:Row>
+                                <c:MoreRows Header="{Binding PlayGoLanguagesSummary}" IsEnabled="{Binding PlayGoLanguagesEnabled}">
+                                            <StackPanel Margin="20,4,20,16" Spacing="12">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="small" Content="{l:T Advanced.PlayGoLanguagesSelectAll}" Command="{Binding SelectAllPlayGoLanguagesCommand}" />
+                                                    <Button Classes="small" Content="{l:T Advanced.PlayGoLanguagesSelectNone}" Command="{Binding SelectNoPlayGoLanguagesCommand}" />
+                                                </StackPanel>
+                                                <ItemsControl ItemsSource="{Binding PlayGoLanguageOptions}">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlayGoLanguageOption"><CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Label}" /></DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </c:MoreRows>
+                                <c:Row Header="{l:T Advanced.PlayGo}" Info="{l:T Advanced.PlayGoHint}" IsEnabled="{Binding PlayGoChunksEnabled}"><NumericUpDown Name="PlayGoBox" Minimum="1" Maximum="800" Increment="1" FormatString="0" Value="{Binding PlayGoChunks, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.PlayGo}" /></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding PlayGoError}" IsVisible="{Binding PlayGoError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <c:Row Header="{l:T Advanced.ClearVersionUri}" Info="{l:T Advanced.ClearVersionUriHint}"><ToggleSwitch IsChecked="{Binding ClearVersionFileUri, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.ClearVersionUri}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.ClearAttribute3}" Info="{l:T Advanced.ClearAttribute3Hint}"><ToggleSwitch IsChecked="{Binding ClearPlayGoAttributes, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.ClearAttribute3}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.RestoreMetadata}" Info="{l:T Advanced.RestoreMetadataHint}" IsVisible="{Binding ShowMetadataRestore}"><ToggleSwitch IsChecked="{Binding RestoreMetadataOnline, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.RestoreMetadata}" /></c:Row>
+                                <Panel IsVisible="{Binding ShowMetadataRestore}"><c:Row Header="{l:T Advanced.MetadataUrl}" IsVisible="{Binding RestoreMetadataOnline}"><TextBox Classes="value" Text="{Binding MetadataSourceUrl, Mode=TwoWay}" Watermark="{l:T Advanced.MetadataUrlWatermark}" MinWidth="360" AutomationProperties.Name="{l:T Advanced.MetadataUrl}" /></c:Row></Panel>
+                                <TextBlock Classes="sect" Text="{l:T Advanced.GroupClean}" />
+                                <c:Row Header="{l:T Advanced.KeepDlcEmu}" Info="{l:T Advanced.KeepDlcEmuHint}" IsEnabled="{Binding CanKeepDlcEmu}"><ToggleSwitch IsChecked="{Binding KeepDlcEmu, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.KeepDlcEmu}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.RemoveAmpr}" Info="{l:T Advanced.RemoveAmprHint}"><ToggleSwitch IsChecked="{Binding RemoveAmprLeftovers, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.RemoveAmpr}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.RemoveDumpLeftovers}" Info="{l:T Advanced.RemoveDumpLeftoversHint}"><ToggleSwitch IsChecked="{Binding RemoveDumpLeftovers, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.RemoveDumpLeftovers}" /></c:Row>
+                                <TextBlock Classes="sect" Text="{l:T Advanced.GroupAfter}" />
+                                <c:Row Header="{l:T Advanced.FullVerify}" Info="{l:T Advanced.FullVerifyHint}"><ToggleSwitch IsChecked="{Binding FullVerify, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.FullVerify}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Sha256}" Info="{l:T Advanced.Sha256Hint}"><ToggleSwitch IsChecked="{Binding ComputeSha256, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Sha256}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Sleep}"><ToggleSwitch IsChecked="{Binding PreventSleep, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Sleep}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Temp}" Info="{l:T Advanced.TempHint}" Command="{Binding BrowseTemporaryCommand}"><Grid ColumnDefinitions="*,Auto"><c:PathField PickCommand="{Binding BrowseTemporaryCommand}" Name="TempBox" Classes="value" Margin="0" Text="{Binding TemporaryFolder, Mode=TwoWay}" Watermark="{l:T Advanced.TempWatermark}" AutomationProperties.Name="{l:T Advanced.Temp}" /><Panel Grid.Column="1"><Button Classes="icon" Command="{Binding ResetTemporaryCommand}" IsVisible="{Binding HasTemporaryFolder}" ToolTip.Tip="{l:T Patch.Clear}" AutomationProperties.Name="{l:T Patch.Clear}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button></Panel></Grid></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding TemporaryError}" IsVisible="{Binding TemporaryError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <TextBlock Classes="sect" Text="{l:T Advanced.GroupEngine}" />
+                                <TextBlock Classes="s wrap rowtext" Text="{Binding OldEngineNote}" IsVisible="{Binding SdkActive}" />
+                                <c:Row Header="{l:T Advanced.SourceMode}" Info="{l:T Advanced.SourceModeHint}" IsVisible="{Binding ShowSourceMode}" IsEnabled="{Binding EngineOptionsEnabled}"><ComboBox Name="SourceModeCombo" MaxWidth="560" ItemsSource="{Binding SourceModeOptions}" SelectedIndex="{Binding SourceModeIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SourceMode}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Backend}" Info="{Binding BackendHint}" IsEnabled="{Binding EngineOptionsEnabled}"><ComboBox Name="BackendCombo" MaxWidth="560" ItemsSource="{Binding BackendOptions}" SelectedIndex="{Binding BackendIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Backend}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Dll}" Detail="{l:T Advanced.DllWatermark}" IsVisible="{Binding UsesPublishingTools}" IsEnabled="{Binding IsWindows}" Command="{Binding BrowsePublishingToolsCommand}"><Grid ColumnDefinitions="*,Auto"><c:PathField PickCommand="{Binding BrowsePublishingToolsCommand}" Name="DllBox" Classes="value" Margin="0" Text="{Binding PublishingToolsPath, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Dll}" /></Grid></c:Row>
+                                <TextBlock Classes="s red wrap rowtext" Text="{Binding PublishingToolsError}" IsVisible="{Binding PublishingToolsError, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                                <c:Row Header="{l:T Advanced.Level}" IsEnabled="{Binding CompressionEnabled}"><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Classes="s wrap" MaxWidth="220" TextAlignment="{DynamicResource UiEnd}" Text="{Binding KrakenLevelText}" VerticalAlignment="Center" /><Slider Width="240" Minimum="-4" Maximum="9" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding KrakenLevel, Mode=TwoWay}" ToolTip.Tip="{Binding KrakenLevelText}" AutomationProperties.Name="{l:T Advanced.Level}" /></StackPanel></c:Row>
+                                <c:Row Header="{l:T Advanced.Pfs}" Info="{l:T Advanced.PfsHint}" IsEnabled="{Binding CompressionEnabled}"><ComboBox Name="PfsCombo" MaxWidth="560" ItemsSource="{Binding PfsOptions}" SelectedIndex="{Binding PfsIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Pfs}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.BlockSize}" Info="{l:T Advanced.BlockSizeHint}" IsEnabled="{Binding CompressionEnabled}"><ComboBox Name="BlockSizeCombo" MaxWidth="560" ItemsSource="{Binding BlockSizeOptions}" SelectedIndex="{Binding BlockSizeIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.BlockSize}" /></c:Row>
+                                <TextBlock Classes="s warn wrap rowtext" Text="{l:T Advanced.PfsV3Firmware}" IsVisible="{Binding IsPfsV3}" />
+                                <c:Row Header="{l:T Advanced.Shuffle}" Info="{l:T Advanced.ShuffleHint}" IsVisible="{Binding IsPfsV3}" IsEnabled="{Binding CanPickShuffle}"><ComboBox Name="ShuffleCombo" MaxWidth="560" ItemsSource="{Binding ShuffleOptions}" SelectedIndex="{Binding ShuffleIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Shuffle}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.ShuffleAnalysis}" Info="{l:T Advanced.ShuffleAnalysisHint}" IsVisible="{Binding IsPfsV3}" IsEnabled="{Binding CompressionEnabled}"><ToggleSwitch IsChecked="{Binding ShuffleAnalysis, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.ShuffleAnalysis}" /></c:Row>
+                                <TextBlock Classes="s warn wrap rowtext" Text="{l:T Advanced.ShuffleLevelWarning}" IsVisible="{Binding ShowShuffleLevelWarning}" />
+                                <c:Row Header="{l:T Advanced.SkipPfsCheck}" Info="{l:T Advanced.SkipPfsCheckHint}" IsVisible="{Binding IsPfsV3}" IsEnabled="{Binding CompressionEnabled}"><ToggleSwitch IsChecked="{Binding SkipPfsCheck, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.SkipPfsCheck}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Layout}" Info="{l:T Advanced.LayoutHint}" IsEnabled="{Binding EngineOptionsEnabled}"><ToggleSwitch IsChecked="{Binding LayoutOptimization, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Layout}" /></c:Row>
+                                <c:Row Header="{l:T Advanced.Deterministic}" Info="{l:T Advanced.DeterministicHint}" IsEnabled="{Binding EngineOptionsEnabled}"><ToggleSwitch IsChecked="{Binding Deterministic, Mode=TwoWay}" AutomationProperties.Name="{l:T Advanced.Deterministic}" /></c:Row>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Margin="20,16,14,4">
+                                            <StackPanel VerticalAlignment="Center"><TextBlock Classes="sect" Margin="0" Text="{l:T Comp.Title}" /><TextBlock Classes="s wrap" Text="{Binding ComponentsSummary}" /></StackPanel>
+                                            <Button Grid.Column="1" Classes="icon" Command="{Binding CopyComponentReportCommand}" ToolTip.Tip="{l:T Comp.CopyTip}" AutomationProperties.Name="{l:T Comp.CopyTip}"><PathIcon Classes="sm" Data="{StaticResource IconCopy}" /></Button>
+                                            <Button Grid.Column="2" Classes="icon" Command="{Binding RefreshComponentsCommand}" IsEnabled="{Binding !IsProbingComponents}" ToolTip.Tip="{l:T Comp.Recheck}" AutomationProperties.Name="{l:T Comp.Recheck}"><PathIcon Classes="sm" Data="{StaticResource IconRefresh}" /></Button>
+                                        </Grid>
+                                <ItemsControl ItemsSource="{Binding Components}" Margin="20,0,20,10">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ComponentRow">
+                                                    <Grid ColumnDefinitions="Auto,*" Margin="0,5">
+                                                        <PathIcon Data="{Binding Icon}" Foreground="{Binding Brush}" Width="18" Height="18" VerticalAlignment="Top" Margin="0,1,12,0" />
+                                                        <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" /><TextBlock Classes="s wrap" Text="{Binding Detail}" /></StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                <c:Row Header="{l:T Build.ResetDefaults}" Info="{l:T Build.ResetDefaultsTip}" Command="{Binding ResetSettingsCommand}" />
+                            </c:RowStack>
+                        </c:MoreRows>
+                    </c:RowStack>
+                </c:Group>
+
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding BuildJob.IsShown}">
+                <!-- Đang chạy vẫn đổi được: hạ số nhân là máy nhẹ đi ngay -->
+                <c:Group Header="{l:T Build.CpuCores}" IsVisible="{Binding CanSetCoresNow}">
+                    <c:Row Header="{l:T Build.CpuCoresLive}"><NumericUpDown Minimum="1" Maximum="{Binding ProcessorCount}" Increment="1" FormatString="0" Value="{Binding Threads, Mode=TwoWay}" AutomationProperties.Name="{l:T Build.CpuCores}" /></c:Row>
+                </c:Group>
+                <views:JobPanelView DataContext="{Binding BuildJob}" />
+            </StackPanel>
+        </Panel>
+
+        <!-- Kết quả -->
+        <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="lab" Text="{Binding ResultLabel}" />
+                <TextBlock Grid.Column="1" Classes="lab" Text="PS5" IsVisible="{Binding IsBuilding}" />
+            </Grid>
+            <c:JobCard Name="Result" Cover="{Binding ResultCover}" HasGame="{Binding HasResultCover}" Title="{Binding MetaTitle}" IsRunning="{Binding IsBuilding}" IsDone="{Binding IsBuildDone}" IsFailed="{Binding IsBuildFailed}"
+                       Caption="{Binding ResultCaption}" Amount="{Binding ResultAmount}" Note="{Binding ResultNote}" StartText="{Binding BuildButtonText}" StartCommand="{Binding BuildCommand}"
+                       Percent="{Binding OverallPercent}" Line="{Binding BuildLine}" Packed="{Binding PackedText}" Detail="{Binding EtaText}" StopCommand="{Binding CancelCommand}">
+                <StackPanel>
+                <StackPanel Spacing="8" IsVisible="{Binding HasNewPackages}" Margin="0,8,0,0">
+                    <Button HorizontalAlignment="Stretch" Content="{l:T Build.InstallNow}" Command="{Binding InstallResultCommand}" />
+                    <Button HorizontalAlignment="Stretch" Content="{l:T Build.OpenOutput}" Command="{Binding OpenOutputCommand}" />
+                </StackPanel>
+                <StackPanel Spacing="8" IsVisible="{Binding ShowsDlcPackages}" Margin="0,8,0,0">
+                    <Button HorizontalAlignment="Stretch" Content="{Binding DlcJob.InstallText}" Command="{Binding DlcJob.InstallCommand}" />
+                    <Button HorizontalAlignment="Stretch" Content="{l:T Build.OpenOutput}" Command="{Binding DlcJob.OpenOutputCommand}" />
+                </StackPanel>
+                </StackPanel>
+            </c:JobCard>
+            <c:Group Margin="0,14,0,0"><c:Row Header="{l:T Job.Logs}" Value="{Binding BuildJob.LastText}" Command="{Binding OpenLogsCommand}" IsEnabled="{Binding BuildJob.HasHistory}" /></c:Group>
+            <c:Group Header="{l:T Result.Title}" Margin="0,22,0,0" IsVisible="{Binding ShowsResult}">
+                <c:Group.Action><Button Classes="link" Content="{l:T Result.Copy}" Command="{Binding CopyResultCommand}" /></c:Group.Action>
+                <StackPanel Margin="20,14" Spacing="10">
+                    <SelectableTextBlock Classes="wrap" Text="{Binding ResultPath}" />
+                    <SelectableTextBlock Classes="s wrap" Text="{Binding ResultSize}" />
+                    <SelectableTextBlock Classes="s wrap" Text="{Binding ResultType}" />
+                    <SelectableTextBlock Classes="s wrap" Text="{Binding ResultContentId}" />
+                    <SelectableTextBlock Classes="s mono wrap" Text="{Binding ResultSha}" IsVisible="{Binding ResultSha, Converter={x:Static conv:AppConverters.NotEmpty}}" />
+                    <TextBlock Classes="s" Text="{Binding ResultElapsed}" />
+                </StackPanel>
+            </c:Group>
+            <views:ComputerCard Margin="0,14,0,0" />
+        </StackPanel>
+    </Grid>
+    </Panel>
+</UserControl>

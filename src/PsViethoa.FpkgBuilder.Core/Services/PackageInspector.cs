@@ -49,6 +49,11 @@ public static class PackageInspector
             throw new InvalidDataException(Loc.T("Extract.NotPkg"));
         }
 
+        if (Delta.DeltaUpdateView.IsUpdateFile(packagePath))
+        {
+            return InspectUpdate(fileInfo, passcode, cancellationToken);
+        }
+
         ProsperoPkgType? detected;
         try
         {
@@ -68,6 +73,11 @@ public static class PackageInspector
         };
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (kind != PackageContainerKind.Meta)
+        {
+            using var whole = File.OpenRead(packagePath);
+            PackageVerifier.RequireWhole(whole);
+        }
 
         PackageMapInfo? map = null;
         try
@@ -259,6 +269,57 @@ public static class PackageInspector
         _ => Loc.F("Extract.CategoryOther", category.Value, category.Value.ToString("X", CultureInfo.InvariantCulture)),
     };
 
+    /// <summary>Bản cập nhật (LIH) mang đủ header FIH và CNT của bản mới: đọc CNT như một gói chỉ có metadata, rồi thêm phần FIH.</summary>
+    private static PackageInfo InspectUpdate(FileInfo file, string passcode, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var view = Delta.DeltaUpdateView.Open(file.FullName);
+            using var stack = Delta.DeltaPackageStack.OpenAlone(file.FullName);
+            using var full = stack.OpenStream();
+            var summary = PackageVerifier.ReadFihSummary(full);
+            var raw = stack.Read(0, FihRegionSize);
+            var container = PackageReader.WithContainerFile(view.Container, path => Inspect(path, passcode, cancellationToken));
+            ulong Long(int offset) => BinaryPrimitives.ReadUInt64LittleEndian(raw.AsSpan(offset));
+            uint Int(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(offset));
+            return new PackageInfo
+            {
+                Path = file.FullName,
+                FileSize = file.Length,
+                Kind = PackageContainerKind.Update,
+                HasOwnFileTable = PackageReader.HasOwnFileTable(file.FullName, passcode, cancellationToken),
+                ImageMode = PackageImageMode.PlaintextNoAuth,
+                Fih = new PackageFihInfo(
+                    summary.SignedByte,
+                    summary.SignedByte != 0,
+                    Long(ProsperoPkgLayout.FihPfsImageOffsetField),
+                    Long(ProsperoPkgLayout.FihPfsImageSizeField),
+                    Long(ProsperoPkgLayout.FihEmbeddedCntOffsetField),
+                    Int(ProsperoPkgLayout.FihInnerImageBlockCountField),
+                    Int(ProsperoPkgLayout.FihMetaBlockCountField),
+                    Long(ProsperoPkgLayout.FihInnerImageLogicalSizeField),
+                    Int(ProsperoPkgLayout.FihDataRegionBlockCountField),
+                    Long(ProsperoPkgLayout.FihInnerImageSizeField),
+                    Int(ProsperoPkgLayout.FihOuterFileCountField),
+                    Int(ProsperoPkgLayout.FihSparseAfidCountField),
+                    Int(ProsperoPkgLayout.FihEmptyFileCountField),
+                    summary.OuterSuperblockOffset,
+                    summary.OuterMode,
+                    summary.Marker),
+                Cnt = container.Cnt,
+                Params = container.Params,
+                ParamJsonError = container.ParamJsonError,
+                ParamJsonBytes = container.ParamJsonBytes,
+                IconBytes = container.IconBytes,
+                SceSysFiles = container.SceSysFiles,
+            };
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or OverflowException)
+        {
+            throw new InvalidDataException(Loc.F("Extract.ReadFailed", ex.Message), ex);
+        }
+    }
+
     /// <summary>Phân tích param.json: mọi trường vô hướng cấp 1 (và các trường lồng một cấp) theo thứ tự + các giá trị suy ra.</summary>
     public static PackageParams ParseParamJson(ReadOnlyMemory<byte> json)
     {
@@ -326,6 +387,8 @@ public static class PackageInspector
             Title = title,
             DefaultLanguage = defaultLanguage,
             ContentVersion = ReadString(root, "contentVersion"),
+            TargetContentVersion = ReadString(root, "targetContentVersion"),
+            OriginContentVersion = ReadString(root, "originContentVersion"),
             MasterVersion = ReadString(root, "masterVersion"),
             SdkVersion = sdkVersion,
             SdkMajor = sdkMajor,
@@ -481,6 +544,11 @@ public static class PackageInspector
             rows.Add((Loc.T("Extract.RowTitle"), info.Params.Title ?? "—"));
             rows.Add((Loc.T("Extract.RowCategory"), info.Params.CategoryLabel + (info.Params.ApplicationDrmType != null ? " · DRM " + info.Params.ApplicationDrmType : string.Empty)));
             rows.Add((Loc.T("Extract.RowVersion"), Loc.F("Extract.VersionText", info.Params.ContentVersion ?? "—", info.Params.MasterVersion ?? "—")));
+            if (info.Kind == PackageContainerKind.Update && info.Params.TargetContentVersion is { } target)
+            {
+                rows.Add((Loc.T("Extract.RowUpdateFor"), Loc.F(info.Params.OriginContentVersion is { } first && first != target ? "Extract.UpdateForChain" : "Extract.UpdateForText", target, info.Params.OriginContentVersion ?? target)));
+            }
+
             rows.Add((Loc.T("Extract.RowSdk"), (info.Params.SdkVersion ?? "—") + (info.Params.SdkMajor is { } major ? $" (SDK {major})" : string.Empty)));
             rows.Add((Loc.T("Extract.RowSystem"), info.Params.RequiredSystemSoftwareVersion ?? "—"));
             if (info.Params.ParentalLevel is { } parental)

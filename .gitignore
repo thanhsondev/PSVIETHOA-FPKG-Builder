@@ -12,3 +12,6 @@ TestResults/
 
 # Bộ cài Dokan tải về khi đóng gói Windows
 /.cache/
+
+# Tệp trung gian khi build payload PS5
+/payload/psviethoa-helper/build/

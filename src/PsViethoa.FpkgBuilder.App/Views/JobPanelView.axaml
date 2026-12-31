@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.JobPanelView"
+             x:DataType="shell:JobPanel">
+    <StackPanel>
+        <c:Group Header="{l:T Job.Steps}" Note="{Binding ElapsedText}">
+            <c:Group.Action><Button Classes="small" Command="{Binding GoBackCommand}" AutomationProperties.Name="{l:T Job.Back}"><StackPanel Classes="btn"><PathIcon Classes="sm turn" Data="{StaticResource IconChevronLeft}" /><TextBlock Text="{l:T Job.Back}" /></StackPanel></Button></c:Group.Action>
+            <ItemsControl ItemsSource="{Binding Steps}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack Inset="54" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="shell:JobStep">
+                        <Grid ColumnDefinitions="22,12,*,Auto" Margin="20,0" MinHeight="46">
+                            <Panel Width="22" Height="22" VerticalAlignment="Center">
+                                <Ellipse Stroke="{DynamicResource IosInk3}" StrokeThickness="1.5" IsVisible="{Binding IsWaiting}" />
+                                <ios:ProgressRing Thickness="3" Value="{Binding Ratio}" IsVisible="{Binding IsRunning}" TrackBrush="{DynamicResource IosFill2}" Brush="{DynamicResource IosProgress}" />
+                                <Panel IsVisible="{Binding IsDone}"><Ellipse Fill="{DynamicResource IosOk}" /><PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="White" /></Panel>
+                                <Panel IsVisible="{Binding IsFailed}"><Ellipse Fill="{DynamicResource IosRed}" /><PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" Foreground="White" /></Panel>
+                            </Panel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,8" Spacing="1">
+                                <TextBlock Classes.ink3="{Binding IsWaiting}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="s num" Text="{Binding Note}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasNote}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Classes="s" Text="{Binding Side}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </c:Group>
+        <c:InfoBar Kind="Error" Text="{Binding Error}" Margin="0,-6,0,16" />
+        <c:LogBox Height="336" AutoScroll="{Binding AutoScroll, Mode=TwoWay}" Entries="{Binding Log}" CopyCommand="{Binding CopyCommand}" SaveCommand="{Binding SaveCommand}" ClearCommand="{Binding ClearCommand}" />
+    </StackPanel>
+</UserControl>

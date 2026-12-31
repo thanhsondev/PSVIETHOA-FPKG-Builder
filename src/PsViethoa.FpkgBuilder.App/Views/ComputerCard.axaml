@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.ComputerCard"
+             IsVisible="False">
+    <UserControl.ContentTemplate>
+        <DataTemplate x:DataType="vm:MainViewModel">
+            <c:Group Margin="0">
+                <c:SystemPanel Collapsed="{Binding SystemPanelCollapsed, Mode=TwoWay}" ShowCpuName="{Binding SystemPanelCpuName}" ShowCpuTemp="{Binding SystemPanelCpuTemp}" ShowDisks="{Binding SystemPanelDisks}" />
+            </c:Group>
+        </DataTemplate>
+    </UserControl.ContentTemplate>
+</UserControl>

@@ -1,0 +1,239 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios">
+    <!-- Khuôn của các control riêng (Controls/Ios). Số đo lấy từ bản mẫu. -->
+
+    <!-- ===== Kính ===== -->
+    <ControlTheme x:Key="{x:Type ios:GlassSurface}" TargetType="ios:GlassSurface">
+        <Setter Property="Tint" Value="{DynamicResource IosGlass}" />
+        <Setter Property="Solid" Value="{DynamicResource IosGlassSolid}" />
+        <Setter Property="Line" Value="{DynamicResource IosGlassLine}" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:GlassPanel}" TargetType="ios:GlassPanel">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="BoxShadow" Value="{DynamicResource IosGlassShadow}" />
+        <Setter Property="CornerRadius" Value="{StaticResource IosRound}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ios:GlassSurface CornerRadius="{TemplateBinding CornerRadius}" BlurRadius="{TemplateBinding BlurRadius}" Shadow="{TemplateBinding BoxShadow}" IsStill="{TemplateBinding IsStill}" />
+                    <!-- Nền trong suốt để cả tấm kính nhận chuột: bấm vào chỗ trống của nó không lọt xuống dưới. -->
+                    <Border Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:ScrollEdge}" TargetType="ios:ScrollEdge">
+        <Setter Property="Ground" Value="{DynamicResource IosGround}" />
+        <!-- Trang có thanh con hoặc nút quay lại. -->
+        <Style Selector="^.tall">
+            <Setter Property="Height" Value="158" />
+            <Setter Property="SolidTo" Value="120" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Thanh chọn ===== -->
+    <ControlTheme x:Key="{x:Type ios:PillThumb}" TargetType="ios:PillThumb">
+        <Setter Property="Fill" Value="{DynamicResource IosThumb}" />
+        <Setter Property="Shadow" Value="{DynamicResource IosThumbShadow}" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:PillItem}" TargetType="ios:PillItem">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk2}" />
+        <Setter Property="FontWeight" Value="{x:Static ios:IosConverters.Strong14}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="ios:PressScale.To" Value="0.97" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" CornerRadius="{StaticResource IosRound}" Padding="{TemplateBinding Padding}">
+                    <!-- Vạch nằm ngoài khung của mục, trong khoảng lề bên trái. -->
+                    <Panel>
+                    <Rectangle Name="Divider" Width="1" Height="18" Fill="{DynamicResource IosFill2}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-17,0,0,0" IsVisible="False" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ios:Glyph Name="Glyph" Data="{TemplateBinding Glyph}" Width="18" Height="18" Margin="0,0,9,0" IsVisible="False" />
+                        <Path Name="Icon" Data="{TemplateBinding Icon}" Fill="{TemplateBinding Foreground}" Height="{TemplateBinding IconHeight}" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,9,0"
+                              IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Header}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    </Panel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Foreground" Duration="0:0:0.2" />
+            </Transitions>
+        </Setter>
+        <Style Selector="^:compact">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="{x:Static ios:IosConverters.Strong}" />
+            <Style Selector="^:glyph">
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="12,0,15,0" />
+            </Style>
+            <Style Selector="^ /template/ ios|Glyph#Glyph">
+                <Setter Property="Width" Value="17" />
+                <Setter Property="Height" Value="17" />
+                <Setter Property="Margin" Value="0,0,7,0" />
+            </Style>
+        </Style>
+        <Style Selector="^:divider">
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Style Selector="^ /template/ Rectangle#Divider">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </Style>
+        <Style Selector="^:glyph /template/ ios|Glyph#Glyph">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:pointerover, ^:selected">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        </Style>
+        <Style Selector="^:selected /template/ ios|Glyph#Glyph">
+            <Setter Property="Foreground" Value="{DynamicResource IosTintText}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:PillBar}" TargetType="ios:PillBar">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource IosRound}">
+                    <Panel>
+                        <ios:PillThumb Name="PART_Thumb" />
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="{TemplateBinding Padding}" />
+                    </Panel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:compact">
+            <Setter Property="Background" Value="{DynamicResource IosFill}" />
+            <Setter Property="Padding" Value="3" />
+        </Style>
+        <!-- Thanh con đứng ngay dưới thanh chính: nền đặc, vì nội dung trượt phía sau nó. -->
+        <Style Selector="^.sub">
+            <Setter Property="Background" Value="{DynamicResource IosSub}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Tiến độ ===== -->
+    <ControlTheme x:Key="{x:Type ios:TickDial}" TargetType="ios:TickDial">
+        <!-- Mặt số luôn nằm trên ảnh bìa đã làm tối, nên vạch chưa qua là trắng ở cả hai nền. -->
+        <Setter Property="Brush" Value="#FFD046" />
+        <Setter Property="TrackBrush" Value="#42FFFFFF" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:ArcGauge}" TargetType="ios:ArcGauge">
+        <Setter Property="TrackBrush" Value="{DynamicResource IosFill}" />
+        <Setter Property="Brush">
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                <GradientStop Offset="0" Color="#FFCF5A" />
+                <GradientStop Offset="1" Color="#FF7A1A" />
+            </LinearGradientBrush>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:ProgressRing}" TargetType="ios:ProgressRing">
+        <Setter Property="Brush" Value="{DynamicResource IosProgress}" />
+        <Setter Property="TrackBrush" Value="{DynamicResource IosFill2}" />
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ios:StackBar}" TargetType="ios:StackBar">
+        <Setter Property="Height" Value="12" />
+        <Setter Property="TrackBrush" Value="{DynamicResource IosFill}" />
+    </ControlTheme>
+
+    <!-- ===== Biểu tượng ứng dụng ===== -->
+    <ControlTheme x:Key="{x:Type ios:AppIcon}" TargetType="ios:AppIcon">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusIcon}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <StackPanel Spacing="8">
+                        <ios:AppTile Name="PART_Tile" Width="58" Height="58" HorizontalAlignment="Center" From="{TemplateBinding From}" To="{TemplateBinding To}" Glyph="{TemplateBinding Glyph}" GlyphBox="{TemplateBinding GlyphBox}" />
+                        <ios:FitText Text="{TemplateBinding Text}" HorizontalAlignment="Center" MaxWidth="110" />
+                    </StackPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:disabled">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Hộp game ===== -->
+    <ControlTheme x:Key="{x:Type ios:GameCase}" TargetType="ios:GameCase">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="EmptyBrush" Value="{DynamicResource IosCard2}" />
+        <Setter Property="LineBrush" Value="{DynamicResource IosInk3}" />
+        <Setter Property="HighlightBrush" Value="{DynamicResource IosProgress}" />
+        <Setter Property="BandBrush" Value="#FFFFFF" />
+        <Setter Property="OnBandBrush" Value="#0B0B0D" />
+        <Setter Property="Mark" Value="{StaticResource LogoPsMark}" />
+        <Setter Property="Word" Value="{StaticResource LogoPs5Word}" />
+        <Setter Property="Placeholder" Value="{StaticResource LogoPsMark}" />
+        <Style Selector="^[IsPs4=True]">
+            <Setter Property="BandBrush" Value="#0070D1" />
+            <Setter Property="OnBandBrush" Value="#FFFFFF" />
+            <Setter Property="Word" Value="{StaticResource LogoPs4Word}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- ===== Việc đang chạy ===== -->
+    <ControlTheme x:Key="{x:Type ios:MiniPlayer}" TargetType="ios:MiniPlayer">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="MinWidth" Value="380" />
+        <Setter Property="Height" Value="60" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Margin" Value="0,0,0,22" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{StaticResource IosFocusRound}" />
+        <Setter Property="ios:PressScale.To" Value="0.97" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ios:GlassPanel Padding="10,0,12,0" VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                        <ios:GameCase Name="PART_Case" Width="33" Margin="6,0,0,0" Cover="{TemplateBinding Cover}" Title="{TemplateBinding Title}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0">
+                            <TextBlock Text="{TemplateBinding Title}" FontSize="14" LineHeight="20" FontWeight="SemiBold" Foreground="{DynamicResource IosInk}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{TemplateBinding Text}" FontSize="13" LineHeight="18" Foreground="{DynamicResource IosInk2}" TextTrimming="CharacterEllipsis" FontFeatures="+tnum" />
+                        </StackPanel>
+                        <ios:ProgressRing Grid.Column="2" Width="34" Height="34" Value="{TemplateBinding Value}" />
+                    </Grid>
+                </ios:GlassPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+</ResourceDictionary>

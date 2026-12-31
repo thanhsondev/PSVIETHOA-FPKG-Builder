@@ -1,5 +1,96 @@
 # Changelog
 
+## 4.0.0 — 2026-12-31
+
+The app now manages the PS5 as well as building packages: it installs games by streaming, moves files, and looks after games, saves, cheats, accounts and backups. The interface is new. On macOS and Linux it builds every package with its own engine, without Wine. Everything that builds, unpacks or merges packages is still there and works as before.
+
+**Please read if you extracted PS5 packages with an earlier version:** see *Fixed: extracted files could be wrong* below.
+
+- **You see the size of the package before you build it.** The app compresses a sample of the game when you pick it and shows the expected size, and below it how much free space that needs. On real games it was within 3 % of the finished package and took at most 3 seconds. Until now the card showed the most it could possibly be.
+- **The facts of a game stand out:** Content ID, version, SDK, number of files and size are a row of tiles on every packaging page instead of a grey line.
+- **Fixed: some download links failed with HTTP 400.** Links with spaces in them, which many file hosts give out, were cut at the first space.
+- **Back at the options, the card on the right shows the total size of the packages again,** also after a run that was stopped or failed.
+- **While a package is built you see how many gigabytes are packed** (*18.4 / 204 GB packed*), the speed, how large the package is so far and how large it will be. PS4 packages, ZSTD and the queue show it too, and the time left is now accurate.
+- **DLC can now be real add-ons of the PS5.** For a game with a DLC emulator (`dlc_emu.ini`), *Choose DLC* makes a package for every DLC you pick, and *Own PKGs* makes them in the same run as the game, whose package then carries no DLC. *Install on the PS5* installs them all in the right order. The PS5 lists each DLC with its name and picture under the content of the game and hands it to the game by itself; no emulator and no `fakelib` tool is needed. By default everything stays inside the game package, as before.
+  - Before, the emulator stayed in the game package. Tools like ShadowMount+ and BackPork load it for installed games too, so the game asked the emulator and never saw the DLC packages, although the PS5 showed them as installed.
+  - The main button says what it makes: *Build game + 3 DLC*, or *Build the game PKG* when the DLC packages are already there. They are not built twice.
+  - *Choose DLC* makes DLC packages without the game: all of them, only the unlocks, only those with data, or single ones. It shows the expected size, lets you rename them, and marks the finished ones, which are not made again with the game.
+  - *When building the game* sets where the DLC go: inside the game (one PKG with the emulator, as before; the default), own PKGs, or left out. Names come from the DLC dump or from the comment lines of `dlc_emu.ini`. The data of a DLC you leave out takes no space in any package.
+  - Updates follow the installed game: one that still has the emulator inside keeps it.
+  - New CLI options: `--dlc-packages`, `--dlc <LABEL>` and `--dlc-name <LABEL>=<name>`.
+  - Large DLC are much faster on macOS and Linux: 15 GB in 1 minute instead of 6 and a half (M5 Pro).
+  - The packages carry the `entitlement_key` of the list, or the key the emulator would use when the list has none. Earlier versions wrote a key of zeros, which a game may reject.
+  - Lists copied from the release of another region work: the package gets the ID of the game you have, because the PS5 only shows a game its own DLC.
+  - `[PSAL]` entries (licences without data) become packages too; they were skipped.
+  - DLC data is also found inside disk images, and when its folder has another name than the list says.
+- **A game that is still encrypted is pointed out before you build it.** Its package would install, but the PS5 could never start the game.
+- **No Wine any more on macOS and Linux.** The app writes PS5 packages, PS5 updates and all PS4 packages itself.
+  - With compression off and the same build time, a PS5 package is byte for byte the file that Sony's tool writes. At the default level the game files are identical and the package is about 0.4 % larger, because the compressor is our own.
+  - PS4 packages are byte for byte those of `orbis-pub-cmd` when the same random seed is used.
+  - It is much faster. On an M5 Pro, the check at the end included:
+
+    | | 3.4.0 (Wine) | 4.0.0 |
+    |---|---|---|
+    | PS5 package, Hades II, 9.2 GB, *Smallest* | 84 s | 14 s |
+    | the same, *Standard* | 28 s | 7 s |
+    | PS4 base game, 0.8 GB | 20 to 64 s | 2 s |
+    | PS4 base + update merged | 20 s | 2 s |
+    | PS4 update | 11 s | under 1 s |
+    | PS5 package, Grand Theft Auto IV, 17.9 GB, from an external drive | 4 min 16 s | 1 min 4 s |
+    | the same, Overcooked, 20.3 GB, which compresses very well | 2 min 8 s | 2 min 19 s, and 2 % smaller |
+
+  - Homebrew packages, which the older engine still builds, no longer spend minutes on the pictures: a 4K background takes a second instead of tens of minutes.
+  - Nothing has to be installed: no Rosetta 2, no Wine from the distribution. macOS 27 no longer says that a part of the app will not open in macOS 28. The download is a `.dmg` of 63 MB instead of a `.zip` of 230 MB, and the Wine folders of earlier versions (about 320 MB) are removed at the first start.
+  - The app compares its results with stored references made by Sony's tools, on every system.
+  - Windows runs Sony's tools directly, as before.
+- **PS5 updates.**
+  - A PS5 takes an update only when it was made from exactly what is installed. An update made from the base package is refused (`0x80B21605`) once another update is on the console; Sony's own packages behave the same. The *Update* page therefore has a second box, *Update that is on the PS5 now*, and `fpkg-cli build` has `--installed-update`.
+  - An update of Hades II (81 MB instead of 8.6 GB) is ready in 3 seconds from the complete new game folder, in 11 seconds from a folder with only the changed files.
+  - The app reads update packages: title, version, icon and what they install over. `verify`, `pkg-list` and `pkg-extract` take `--base`.
+- **Fixed: extracted files could be wrong.** In every earlier version, taking files out of a PS5 package could turn a long run of one value other than zero (128 KiB or more at a block border, for example a block of `FF`) into zeros. Packages were always written correctly; only reading them was wrong. Few games have such files.
+  - Extract again if you still use files taken from a PS5 package.
+  - Build updates again that were made from a folder with only the changed files, without the base game folder.
+  - Not affected: packages made from a game folder or image, updates made from the complete new game, ZSTD, PS4.
+- **Damaged and unusual sources.**
+  - A cut disk image, a broken `param.json` or an unreadable file stops the job at once and is named. It is never packed in silence. A damaged `eboot.bin` or picture is shown before you build.
+  - Taking files out of a package compares every block with the checksums inside it and names each file that is not whole.
+  - A picture that Sony's tools refuse (an icon saved with transparency, a JPEG renamed to `.png`, the wrong size on PS4) no longer stops a PS4 package or sends a PS5 package to the older engine: the package gets a converted copy, your file stays as it is.
+  - Extracting always makes a folder of its own, with a number when there is one already.
+- **Fixed: ZSTD patches.** Three faults could leave a patched game damaged: *Undo* said it was done although blocks stayed patched after a failed patch; an interrupted *Undo* could delete the original volume when it ran again; packs over 4 GB could not be undone when the number of volumes changed. Running *Undo* again with this version repairs such packs. Stopping a patch now puts the game back by itself.
+- **New interface.** Light or dark with the system, one floating bar with five places: *PS5 Build*, *PS5 ZSTD*, *PS4 Build*, *Install* and *My PS5*.
+  - Every page says which folder or file it needs and shows it as a small drawing. A folder one level off is recognised and corrected; several games in one folder are offered as a choice.
+  - While a job runs, its page shows the steps and the live log; afterwards *Last log* keeps the last 20 logs of each page. *Log and troubleshooting* in the settings packs all logs into one file without account IDs, link addresses or save data.
+  - Every job can be stopped. Closing the window asks once, stops everything and leaves nothing behind.
+  - Ten languages: English (default), Vietnamese, Simplified Chinese, Korean, Russian, French, German, Italian, Spanish and Arabic, which is laid out from right to left. The flag at the top right switches between them.
+  - The version in use and the newest one stand at the top left, for the app and for the helper, which has a number of its own (1.0.0).
+  - Light and dark only. The Christmas and Vice City themes, their effects and the music are gone; whoever used one of them gets the dark look.
+- **One PS5 payload.** *PSVIETHOA Helper* (`payload/psviethoa-helper`, GPL-3.0-or-later) does everything on the console. The app finds the PS5 on the network, sends the helper to the ELF loader (port 9021) and replaces an older version by itself. When port 9021 does not take it, the app starts the helper through Payload Manager (port 8084); *Start with the PS5* keeps it there, so it is ready after every jailbreak. If something is missing, the connect screen says which step failed and what to do. garlic-savemgr is no longer used.
+- **Install** (new):
+  - The PS5 downloads the package straight from the computer; nothing is copied to its drive first.
+  - A package counts as installed only when the PS5 has finished with it. If the PS5 fails after the download, the app shows Sony's code.
+  - Before a PS5 update is sent, the app says when it was made for another version than the one on the console.
+  - Takes packages, game folders, disk images, archives (`.zip`, `.7z`, `.rar`, also split ones) and any other file. Several packages are put in the right order: game, update, DLC.
+  - From a web link without saving it on the computer, and from packages that are already on the PS5 or on a USB drive.
+  - A link is pulled over one connection, as a browser does it, because many file hosts slow down or block a computer that opens several. *Connections for web links* on the same page sets up to 32 and can be changed while a link is running; more are faster where the host allows them. If a host does block for a while, the app says for how long and goes on by itself. The data waits in a buffer file of at most 4 GB that deletes itself.
+  - A browser extension for Chrome, Edge and Firefox catches the download of a `.pkg` file like a download manager: the app comes up, shows the game and asks whether to install it on the PS5, keep it in the list or leave it to the browser. A link can also be pasted into the extension. It takes `.pkg` files only, also when the address does not end in `.pkg`, and it gets them before a download manager such as IDM does.
+  - A download that is removed on the console, or that the console gives up, is reported within a minute instead of being waited for.
+  - When ShadowMount+ or another mount tool runs on the PS5, the app asks it first: a game folder is copied only to a place that tool watches, and the tool puts it on the home screen.
+  - *Install on PS5 when done* on every packaging page, off by default.
+- **My PS5** (new): temperature, fan, storage and the running game; start, close and uninstall games; put game folders on the home screen; saves with backups, copy to another user, export and import; cheats, with a library of about 2,100 games and 11,000 files from the three usual community collections that shows what is in a file before you take it, and one button that gets the fitting cheats for all installed games; accounts; backups of saves, captures and homebrew; clean-up; other payloads.
+- **PSVIETHOA HELPER on the PS5** (new): the helper adds an app of its own to *Media* on the console. It opens a page for the controller with cheats, games, packages on the drives, files, saves, clean-up and settings, without a computer.
+  - L1 and R1 go from page to page; ✕ always takes the item that is lit, wherever the hand pointer was left.
+  - The file page works like a file manager on a computer: columns to sort by, a path to click, several items at once, copy, move, rename and delete.
+  - The home page shows a QR code, and so does the PS5 panel of the app. Scan it and the same page opens on a phone in your network, where you can also send files from the phone to the PS5. *Open from a phone* in the settings switches this off.
+  - English by default; the other nine languages are in its settings.
+- **Files** (new, replaces *PS5 FTP*): one list or two panes, drag and drop, search over all drives, copy, move and hash on the console itself, ZIP download, unpack archives on the console, rename several files, see what takes space. Several connections at once: about 90 MB/s up and 60 MB/s down over Wi-Fi 6 on the test console, where one connection reached 61 and 25. Another FTP server can still be opened by its address.
+- **Saves:** encrypted PS5 and PS4 saves are resigned by the helper and can go straight to the user, after a backup of what was there.
+- **An installer for the Mac:** open the `.dmg` and drag the app into *Applications*. The `.zip` with the app and `fpkg-cli` is still there, and Windows has its `Setup.exe` as before.
+- **Updates of the app:** it downloads a new version, checks its SHA-256, starts it once as a test, then replaces itself. If the new version does not start, the old one comes back.
+- **Faster start:** the first picture comes after about 0.45 s instead of 0.74 s, with half the processor work.
+- `fpkg-cli`: `ps5-status`, `ps5-install`, `ps5-uninstall`, `ps5-send`.
+- The original blue and white icon is back.
+- Packages, updates, installing, file transfers, saves, cheats and the page on the console were tested on a PS5 Pro with firmware 10.20.
+
 ## 3.4.0 fix01 — 2026-12-22
 
 Only the Apple Silicon download changed: `PSVIETHOA-FPKG-Builder-3.4.0-fix01-macOS-AppleSilicon.zip` replaces `PSVIETHOA-FPKG-Builder-3.4.0-macOS-AppleSilicon.zip` in the 3.4.0 release. The version number stays 3.4.0.

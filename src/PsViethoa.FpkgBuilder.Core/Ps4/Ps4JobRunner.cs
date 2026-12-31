@@ -18,8 +18,15 @@ public static class Ps4JobRunner
     /// <summary>Tệp engine thực sự đọc từ gói base tham chiếu.</summary>
     private static readonly string[] ReferenceBaseFiles = { "eboot.bin", "sce_sys/keystone" };
 
-    /// <summary>Thư mục lưu log các lượt đóng gói đã dọn (ứng dụng đặt vào thư mục dữ liệu của nó).</summary>
-    public static string LogRoot { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSVIETHOA FPKG Builder", "ps4-logs");
+    /// <summary>
+    /// Thư mục lưu log các lượt đóng gói đã dọn (ứng dụng đặt vào thư mục dữ liệu của nó). fpkg-cli cũng theo PSVIETHOA_FPKG_SETTINGS: lần chạy thử không để
+    /// log trong thư mục thật của người dùng.
+    /// </summary>
+    public static string LogRoot { get; set; } = Path.Combine(
+        Environment.GetEnvironmentVariable("PSVIETHOA_FPKG_SETTINGS") is { Length: > 0 } custom
+            ? Path.GetFullPath(custom)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSVIETHOA FPKG Builder"),
+        "ps4-logs");
 
     private static string AppVersion =>
         typeof(Ps4JobRunner).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
@@ -72,6 +79,13 @@ public static class Ps4JobRunner
         catch (Exception ex)
         {
             var cancelled = ex is OperationCanceledException || token.IsCancellationRequested;
+            if (cancelled && KeepsOnlyLogWhenStopped(request))
+            {
+                job.Log(Loc.T("Ps4.Native.Stopped"), Ps4LogLevel.Stop);
+                KeepOnlyLog(job);
+                throw new Ps4JobFailureException(Loc.T("Ps4.Native.Stopped"), job.Folder, ex);
+            }
+
             var packages = Ps4Files.Packages(job.Folder);
             job.Log(cancelled ? Loc.T("Ps4.Job.Stopped") : ex.Message, cancelled ? Ps4LogLevel.Stop : Ps4LogLevel.Error);
             job.Save("result.json", new
@@ -86,6 +100,40 @@ public static class Ps4JobRunner
             throw new Ps4JobFailureException(cancelled ? Loc.T("Ps4.Job.StoppedShort") : ex.Message, job.Folder, ex);
         }
     }, CancellationToken.None);
+
+    /// <summary>
+    /// Dừng giữa chừng thì thư mục tác vụ chỉ còn nhật ký: engine tự viết không để lại gì dùng tiếp được. Tác vụ xả và orbis-pub-cmd vẫn giữ mọi tệp như trước.
+    /// </summary>
+    public static bool KeepsOnlyLogWhenStopped(Ps4JobRequest request) => request.Kind != Ps4JobKind.Extract && Native.Ps4NativeEngine.IsSelected(request);
+
+    /// <summary>Xoá mọi thứ trong thư mục của chính tác vụ này (tạo mới mỗi lượt, không bao giờ chứa tệp của người dùng) trừ nhật ký.</summary>
+    private static void KeepOnlyLog(Ps4JobContext job)
+    {
+        var log = Path.GetFileName(job.LogPath);
+        foreach (var item in new DirectoryInfo(job.Folder).GetFileSystemInfos())
+        {
+            if (item.Name == log || item.Name == "._" + log)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (item is DirectoryInfo directory && !item.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    directory.Delete(recursive: true);
+                }
+                else
+                {
+                    item.Delete();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                job.Log(Loc.F("Ps4.Native.LeftBehind", item.FullName, ex.Message), Ps4LogLevel.Warn);
+            }
+        }
+    }
 
     private static Ps4JobResult PublishAndClean(Ps4JobRequest request, Ps4JobContext job, Ps4JobResult result)
     {
@@ -144,8 +192,8 @@ public static class Ps4JobRunner
         return final;
     }
 
-    /// <summary>Môi trường chạy orbis-pub-cmd (tạo WINEPREFIX lần đầu); đường dẫn trong GP4 đổi theo môi trường.</summary>
-    private static async Task<Ps4Runtime> PrepareRuntimeAsync(Ps4JobRequest request, Ps4JobContext job)
+    /// <summary>Bộ orbis-pub-cmd và runtime VC++ x86 nó cần (Windows).</summary>
+    private static Ps4Runtime PrepareRuntime(Ps4JobRequest request, Ps4JobContext job)
     {
         var runtime = Ps4Engine.Resolve(out var problem) ?? throw new InvalidOperationException(problem);
         if (!string.IsNullOrWhiteSpace(request.NativeTool))
@@ -162,47 +210,7 @@ public static class Ps4JobRunner
             }
         }
 
-        await Ps4Engine.EnsurePrefixAsync(runtime, line => job.Log(line), job.Token).ConfigureAwait(false);
-        if (runtime.UsesWine)
-        {
-            job.Log(Loc.F("Ps4.Job.ViaWine", runtime.WinePath));
-        }
-
         return runtime;
-    }
-
-    /// <summary>
-    /// Gắn ổ ngắn trong Wine cho thư mục tác vụ và các nguồn (thư mục cha của image để gồm cả Sc0, thư mục chứa PKG base) rồi cho mọi
-    /// đường dẫn đưa vào engine đi qua đó.
-    /// </summary>
-    private static Ps4DriveMap MapDrives(Ps4Runtime runtime, Ps4JobRequest request, Ps4JobContext job)
-    {
-        var map = new Ps4DriveMap(runtime);
-        map.Map(job.Folder);
-        foreach (var input in new[] { request.Input, request.BasePackage })
-        {
-            if (string.IsNullOrWhiteSpace(input))
-            {
-                continue;
-            }
-
-            if (File.Exists(input))
-            {
-                map.Map(Path.GetDirectoryName(Path.GetFullPath(input)));
-                continue;
-            }
-
-            try
-            {
-                map.Map(Path.GetDirectoryName(Ps4ProjectBuilder.ResolveImage(input)));
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-            }
-        }
-
-        job.ToolPath = map.ToolPath;
-        return map;
     }
 
     private static async Task<Ps4JobResult> BuildAsync(Ps4JobRequest request, Ps4JobContext job)
@@ -212,12 +220,11 @@ public static class Ps4JobRunner
         var postVerify = request.Verify && request.Kind != Ps4JobKind.Dlc;
         job.Progress(new Ps4Progress(Loc.T("Ps4.Phase.ReadSource"), Loc.T("Ps4.Phase.ReadSourceDetail"), 1, 0, 0, 0, null));
         Ps4Runtime? runtime = null;
-        if (!request.ProjectOnly)
+        var native = Native.Ps4NativeEngine.IsSelected(request);
+        if (!request.ProjectOnly && !native)
         {
-            runtime = await PrepareRuntimeAsync(request, job).ConfigureAwait(false);
+            runtime = PrepareRuntime(request, job);
         }
-
-        using var drives = runtime != null ? MapDrives(runtime, request, job) : null;
 
         if (request.Kind == Ps4JobKind.Patch && !request.ProjectOnly)
         {
@@ -225,31 +232,23 @@ public static class Ps4JobRunner
         }
 
         var project = request.Kind == Ps4JobKind.Merge ? Ps4MergeBuilder.Prepare(request, job) : Ps4ProjectBuilder.Prepare(request, job);
-        if (request.ProjectOnly || runtime == null)
+        if (request.ProjectOnly)
         {
             job.Progress(new Ps4Progress(Loc.T("Ps4.Phase.Gp4Ready"), project.Path, 100, project.TotalBytes, project.TotalBytes, 0, 0));
             return new Ps4JobResult(job.Folder, null, project.Path, job.LogPath, false, project.Files.Count, project.TotalBytes, "project_ready");
         }
 
-        var tool = string.IsNullOrWhiteSpace(request.NativeTool) ? Path.Combine(runtime.ToolDirectory, Ps4Engine.ToolFileName) : request.NativeTool;
-        if (!File.Exists(tool))
-        {
-            throw new FileNotFoundException(Loc.T("Ps4.Job.ToolMissing"));
-        }
-
-        tool = Ps4Engine.Select(tool, !verify, job);
+        var tool = string.Empty;
         var temp = Path.Combine(job.Folder, "_temp");
-        Directory.CreateDirectory(temp);
-        var arguments = new List<string> { "img_create", "--oformat", "pkg", "--no_progress_bar" };
-        if (!verify)
+        if (runtime == null)
         {
-            arguments.Add("--skip_digest");
+            Native.Ps4NativeEngine.Build(request, project, job, verify);
+        }
+        else
+        {
+            tool = await RunSonyAsync(request, runtime, project, job, temp, verify).ConfigureAwait(false);
         }
 
-        // Thư mục tạm và thư mục đầu ra đi qua ổ Z: (engine từ chối thư mục tạm trên ổ đã gắn); chỉ tệp nguồn trong GP4 cần đường ngắn.
-        arguments.AddRange(["--tmp_path", runtime.ToolPath(temp), job.ToolPath(project.Path), runtime.ToolPath(job.Folder)]);
-        await Ps4NativeRunner.RunAsync(runtime, tool, arguments, job, project.TotalBytes, false, request.Passcode, !verify, readsReferencePackage: request.Kind == Ps4JobKind.Patch)
-            .ConfigureAwait(false);
         var packages = Ps4Files.Packages(job.Folder);
         if (packages.Length != 1)
         {
@@ -272,9 +271,17 @@ public static class Ps4JobRunner
         if (postVerify)
         {
             job.Log(Loc.T("Ps4.Job.Verifying"), Ps4LogLevel.Ok);
-            await Ps4NativeRunner.RunAsync(runtime, tool,
-                ["img_verify", "--passcode", request.Passcode, "--integrity_check", "on", "--format_check", "off", "--no_progress_bar", "--tmp_path", runtime.ToolPath(temp), runtime.ToolPath(package)],
-                job, size, true, request.Passcode).ConfigureAwait(false);
+            if (runtime == null)
+            {
+                Native.Ps4NativeVerifier.Verify(package, request.Passcode, job);
+            }
+            else
+            {
+                await Ps4NativeRunner.RunAsync(tool,
+                    ["img_verify", "--passcode", request.Passcode, "--integrity_check", "on", "--format_check", "off", "--no_progress_bar", "--tmp_path", Path.GetFullPath(temp), Path.GetFullPath(package)],
+                    job, size, true, request.Passcode).ConfigureAwait(false);
+            }
+
             job.Log(Loc.T("Ps4.Job.IntegrityPass"), Ps4LogLevel.Ok);
         }
 
@@ -282,6 +289,29 @@ public static class Ps4JobRunner
         job.Progress(new Ps4Progress(Loc.T("Ps4.Phase.Moving"), package, 99, size, size, 0, null));
         job.Log(Loc.T("Ps4.Job.MovingOut"), Ps4LogLevel.Ok);
         return new Ps4JobResult(job.Folder, package, project.Path, job.LogPath, postVerify, project.Files.Count, size, "completed");
+    }
+
+    /// <summary>Đóng gói bằng orbis-pub-cmd; trả về engine đã chọn (gốc hay bản nhanh) để kiểm tra gói sau đó.</summary>
+    private static async Task<string> RunSonyAsync(Ps4JobRequest request, Ps4Runtime runtime, Ps4PreparedProject project, Ps4JobContext job, string temp, bool verify)
+    {
+        var tool = string.IsNullOrWhiteSpace(request.NativeTool) ? Path.Combine(runtime.ToolDirectory, Ps4Engine.ToolFileName) : request.NativeTool;
+        if (!File.Exists(tool))
+        {
+            throw new FileNotFoundException(Loc.T("Ps4.Job.ToolMissing"));
+        }
+
+        tool = Ps4Engine.Select(tool, !verify, job);
+        Directory.CreateDirectory(temp);
+        var arguments = new List<string> { "img_create", "--oformat", "pkg", "--no_progress_bar" };
+        if (!verify)
+        {
+            arguments.Add("--skip_digest");
+        }
+
+        arguments.AddRange(["--tmp_path", Path.GetFullPath(temp), Path.GetFullPath(project.Path), Path.GetFullPath(job.Folder)]);
+        await Ps4NativeRunner.RunAsync(tool, arguments, job, project.TotalBytes, false, request.Passcode, !verify, readsReferencePackage: request.Kind == Ps4JobKind.Patch)
+            .ConfigureAwait(false);
+        return tool;
     }
 
     /// <summary>
@@ -365,7 +395,7 @@ public static class Ps4JobRunner
         }
 
         var stubRequest = new Ps4JobRequest(Ps4JobKind.Base, stubImage, Path.Combine(job.Folder, "_reference_base", "pkg"),
-            Passcode: request.Passcode, Version: baseInfo.Version, Verify: false, NativeTool: request.NativeTool);
+            Passcode: request.Passcode, Version: baseInfo.Version, Verify: false, NativeTool: request.NativeTool, Engine: request.Engine);
         var stubPhase = Loc.T("Ps4.Phase.BuildStub");
         var stub = await RunAsync(stubRequest,
             (line, level) => job.Log(Loc.T("Ps4.Job.StubPrefix") + " " + line, level),

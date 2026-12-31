@@ -49,13 +49,12 @@ public sealed partial class QueueItemViewModel : ObservableObject
     /// <summary>icon0.png của game (thu nhỏ), null khi nguồn không có.</summary>
     [ObservableProperty] private Bitmap? _icon;
 
-    public bool HasIcon => Icon != null;
-
-    partial void OnIconChanged(Bitmap? value) => OnPropertyChanged(nameof(HasIcon));
-
     [ObservableProperty] private string _contentId = string.Empty;
 
     [ObservableProperty] private string _version = string.Empty;
+
+    /// <summary>Tổng dung lượng nguồn, 0 khi chưa quét xong.</summary>
+    public long Bytes { get; set; }
 
     [ObservableProperty] private string _sizeText = string.Empty;
 
@@ -71,15 +70,14 @@ public sealed partial class QueueItemViewModel : ObservableObject
 
     [ObservableProperty] private string _etaText = string.Empty;
 
+    /// <summary>"18,4 / 204 GB".</summary>
+    [ObservableProperty] private string _packedText = string.Empty;
+
     [ObservableProperty] private string _resultPath = string.Empty;
 
     [ObservableProperty] private string _resultSize = string.Empty;
 
     [ObservableProperty] private string _errorText = string.Empty;
-
-    [ObservableProperty] private int _warningCount;
-
-    [ObservableProperty] private int _logCount;
 
     /// <summary>Không đọc được param.json / nguồn không hợp lệ — vẫn cho vào hàng chờ nhưng đánh dấu để người dùng thấy.</summary>
     [ObservableProperty] private bool _metadataWarning;
@@ -108,8 +106,6 @@ public sealed partial class QueueItemViewModel : ObservableObject
 
     public bool IsFinished => Status is QueueItemStatus.Done or QueueItemStatus.Failed or QueueItemStatus.Canceled or QueueItemStatus.Skipped;
 
-    public bool CanCancel => Status is QueueItemStatus.Running or QueueItemStatus.Waiting;
-
     public bool CanRetry => Status is QueueItemStatus.Failed or QueueItemStatus.Canceled or QueueItemStatus.Skipped;
 
     public bool CanRemove => Status != QueueItemStatus.Running;
@@ -118,38 +114,40 @@ public sealed partial class QueueItemViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(ErrorText);
 
-    public bool HasWarnings => WarningCount > 0;
-
     public string StatusText => Loc.T("Queue.Status." + Status);
 
     /// <summary>Dòng phụ dưới tên game: Content ID · phiên bản · dung lượng.</summary>
-    public string Subtitle
+    public string Subtitle => Words.Join(ContentId, string.IsNullOrEmpty(Version) ? null : "v" + Version, SizeText) is { Length: > 0 } text ? text : SourcePath;
+
+    public DotKind Dot => Status switch
     {
-        get
+        QueueItemStatus.Running => DotKind.Busy,
+        QueueItemStatus.Done => DotKind.Ok,
+        QueueItemStatus.Failed => DotKind.Bad,
+        QueueItemStatus.Canceled or QueueItemStatus.Skipped => DotKind.Warn,
+        _ => DotKind.None,
+    };
+
+    /// <summary>"Đang tạo, 42%, còn 3 phút" ở bên phải hàng.</summary>
+    public string StateText => IsRunning ? Words.Join(Percent.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%", PackedText.Length > 0 ? PackedText : ElapsedText, EtaText) : IsDone ? Words.Join(StatusText, ElapsedText) : StatusText;
+
+    /// <summary>Dòng dưới tên: đang chạy thì là bước đang làm, xong thì là tệp kết quả, lỗi thì là lý do.</summary>
+    public string DetailText => HasError ? ErrorText : IsRunning ? PhaseText : HasResult ? Words.Join(ResultSize, ResultPath) : Subtitle;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(Status) or nameof(StatusText) or nameof(Percent) or nameof(ElapsedText) or nameof(PackedText) or nameof(EtaText) or nameof(PhaseText) or nameof(ResultPath) or nameof(ResultSize) or nameof(ErrorText) or nameof(Subtitle))
         {
-            var parts = new List<string>(3);
-            if (!string.IsNullOrEmpty(ContentId))
-            {
-                parts.Add(ContentId);
-            }
-
-            if (!string.IsNullOrEmpty(Version))
-            {
-                parts.Add("v" + Version);
-            }
-
-            if (!string.IsNullOrEmpty(SizeText))
-            {
-                parts.Add(SizeText);
-            }
-
-            return parts.Count == 0 ? SourcePath : string.Join(" · ", parts);
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Dot)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(StateText)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(DetailText)));
         }
     }
 
     partial void OnStatusChanged(QueueItemStatus value)
     {
-        foreach (var name in new[] { nameof(IsWaiting), nameof(IsRunning), nameof(IsDone), nameof(IsFailed), nameof(IsCanceled), nameof(IsSkipped), nameof(IsFinished), nameof(CanCancel), nameof(CanRetry), nameof(CanRemove), nameof(StatusText) })
+        foreach (var name in new[] { nameof(IsWaiting), nameof(IsRunning), nameof(IsDone), nameof(IsFailed), nameof(IsCanceled), nameof(IsSkipped), nameof(IsFinished), nameof(CanRetry), nameof(CanRemove), nameof(StatusText) })
         {
             OnPropertyChanged(name);
         }
@@ -165,8 +163,6 @@ public sealed partial class QueueItemViewModel : ObservableObject
 
     partial void OnErrorTextChanged(string value) => OnPropertyChanged(nameof(HasError));
 
-    partial void OnWarningCountChanged(int value) => OnPropertyChanged(nameof(HasWarnings));
-
     /// <summary>Đổi ngôn ngữ giao diện: các chuỗi dịch sẵn cần tính lại.</summary>
     public void RefreshLanguage() => OnPropertyChanged(nameof(StatusText));
 
@@ -180,7 +176,6 @@ public sealed partial class QueueItemViewModel : ObservableObject
     internal void ResetForRun()
     {
         LogEntries.Clear();
-        LogCount = 0;
         while (_pendingLogs.TryDequeue(out _))
         {
         }
@@ -191,10 +186,10 @@ public sealed partial class QueueItemViewModel : ObservableObject
         PhaseText = Loc.T("Phase.Preparing") + "…";
         ElapsedText = "00:00";
         EtaText = string.Empty;
+        PackedText = string.Empty;
         ResultPath = string.Empty;
         ResultSize = string.Empty;
         ErrorText = string.Empty;
-        WarningCount = 0;
         Stopwatch.Restart();
     }
 
@@ -207,7 +202,8 @@ public sealed partial class QueueItemViewModel : ObservableObject
             _lastProgress = progress;
             _lastProgressAt = DateTime.UtcNow;
             Percent = Math.Clamp(progress.OverallPercent, 0, 100);
-            PhaseText = progress.IsComplete ? Loc.T("Phase.Done") : $"{progress.Phase} · {progress.PhasePercent:0}%";
+            PhaseText = progress.IsComplete ? Loc.T("Phase.Done") : $"{progress.Phase}, {progress.PhasePercent:0}%";
+            PackedText = progress.TotalBytes > 0 ? Formatters.Pair(progress.DoneBytes, progress.TotalBytes) : string.Empty;
         }
 
         if (IsRunning)
@@ -228,7 +224,6 @@ public sealed partial class QueueItemViewModel : ObservableObject
         }
 
         LogEntries.AddBatch(batch);
-        LogCount = LogEntries.Count;
     }
 
     private void UpdateEta()

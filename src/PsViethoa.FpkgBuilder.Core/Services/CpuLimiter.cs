@@ -10,7 +10,7 @@ namespace PsViethoa.FpkgBuilder.Core.Services;
 /// <item>Windows: đặt CPU affinity (áp cho mọi luồng của tiến trình, đổi lại được bất cứ lúc nào).</item>
 /// <item>macOS và Linux: điều tiết kiểu cpulimit — đo thời gian CPU tiến trình đã dùng mỗi 100 ms, vượt mức N nhân thì tạm dừng
 /// (SIGSTOP) đúng phần dư rồi cho chạy tiếp (SIGCONT). macOS không có API affinity; trên Linux affinity chỉ áp cho luồng chính
-/// nên không đổi được giữa chừng. Dưới Wine, tiến trình khởi chạy chính là tiến trình nén (đo 2026-10-09: ~1370 % CPU/15 nhân).</item>
+/// nên không đổi được giữa chừng.</item>
 /// </list>
 /// Giới hạn ≥ số nhân của máy (mặc định) = không can thiệp, chạy hết tốc độ.
 /// </summary>

@@ -21,15 +21,16 @@ public static partial class DiskSpaceAdvisor
     public const double StagingFactor = 1.02;
 
     /// <param name="sonySdk">
-    /// Tạo bằng SDK Sony: Publishing Tools ghi thẳng gói vào thư mục xuất, không có ảnh trung gian trong thư mục tạm — ổ tạm chỉ
-    /// cần chỗ cho bản giải nén ảnh (nếu có).
+    /// Tạo bằng SDK Sony hoặc engine của ứng dụng: gói được ghi thẳng vào thư mục xuất, không có ảnh trung gian trong thư mục tạm — ổ
+    /// tạm chỉ cần chỗ cho bản giải nén ảnh (nếu có).
     /// </param>
-    public static DiskSpaceReport Check(string outputFolder, string temporaryFolder, long sourceBytes, long stagingBytes = 0, bool sonySdk = false)
+    /// <param name="outputBytes">Chỗ gói cần, khi đã đoán được cỡ gói (<see cref="PackageSizeEstimator"/>); null = tính từ dung lượng nguồn, là mức cao nhất có thể.</param>
+    public static DiskSpaceReport Check(string outputFolder, string temporaryFolder, long sourceBytes, long stagingBytes = 0, bool sonySdk = false, long? outputBytes = null)
     {
         var output = Probe(outputFolder);
         var temporary = Probe(temporaryFolder);
-        var needTemporary = (sonySdk ? 0 : (long)(sourceBytes * TemporaryFactor)) + (long)(stagingBytes * StagingFactor);
-        var needOutput = (long)(sourceBytes * OutputFactor);
+        var needTemporary = (sonySdk ? 0 : outputBytes ?? (long)(sourceBytes * TemporaryFactor)) + (long)(stagingBytes * StagingFactor);
+        var needOutput = outputBytes ?? (long)(sourceBytes * OutputFactor);
 
         var sameVolume = output != null && temporary != null &&
                          string.Equals(output.MountPoint, temporary.MountPoint, PathComparison);
@@ -45,18 +46,18 @@ public static partial class DiskSpaceAdvisor
         {
             var need = needTemporary + needOutput;
             sufficient = output.FreeBytes >= need;
-            summary = Localization.Loc.F(sufficient ? "Disk.SameOk" : "Disk.SameLow", output.MountPoint, Formatters.Size(output.FreeBytes), Formatters.Size(need));
+            summary = Say(sufficient ? "Disk.Need" : "Disk.Low", need, output);
         }
         else
         {
             var okTemp = temporary.FreeBytes >= needTemporary;
             var okOut = output.FreeBytes >= needOutput;
             sufficient = okTemp && okOut;
-            summary = sufficient
-                ? Localization.Loc.F("Disk.SplitOk", temporary.MountPoint, Formatters.Size(temporary.FreeBytes), Formatters.Size(needTemporary), output.MountPoint, Formatters.Size(output.FreeBytes), Formatters.Size(needOutput))
-                : !okTemp
-                    ? Localization.Loc.F("Disk.TempLow", temporary.MountPoint, Formatters.Size(temporary.FreeBytes), Formatters.Size(needTemporary))
-                    : Localization.Loc.F("Disk.OutputLow", output.MountPoint, Formatters.Size(output.FreeBytes), Formatters.Size(needOutput));
+            summary = Say(okOut ? "Disk.Need" : "Disk.Low", needOutput, output);
+            if (needTemporary > 0)
+            {
+                summary += " " + Say(okTemp ? "Disk.NeedTemp" : "Disk.LowTemp", needTemporary, temporary);
+            }
         }
 
         // FAT/FAT32 không chứa được tệp từ 4 GiB: ảnh trong ở thư mục tạm và tệp .pkg của game thật hầu như luôn vượt mức đó.
@@ -83,6 +84,17 @@ public static partial class DiskSpaceAdvisor
             sameVolume,
             sufficient,
             summary);
+    }
+
+    private static string Say(string key, long need, VolumeInfo volume) => Localization.Loc.F(key, Formatters.Size(need), NameOf(volume.MountPoint), Formatters.Size(volume.FreeBytes));
+
+    /// <summary>Tên ổ như người dùng gọi: "Extreme SSD", "D:"; ổ hệ thống của macOS và Linux không có tên nào trong đường dẫn.</summary>
+    public static string NameOf(string mountPoint)
+    {
+        var path = mountPoint.TrimEnd('/', '\\');
+        return path.Length == 0 || path == "/System/Volumes/Data" ? Localization.Loc.T("Disk.ThisComputer")
+            : path.StartsWith("/Volumes/", StringComparison.Ordinal) || path.StartsWith("/media/", StringComparison.Ordinal) || path.StartsWith("/run/media/", StringComparison.Ordinal) ? Path.GetFileName(path)
+            : path;
     }
 
     private static StringComparison PathComparison =>

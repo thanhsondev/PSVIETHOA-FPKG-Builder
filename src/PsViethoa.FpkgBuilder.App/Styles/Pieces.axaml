@@ -1,0 +1,453 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+                    xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+                    xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+                    xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+                    xmlns:shell="using:PsViethoa.FpkgBuilder.App.ViewModels.Shell"
+                    xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels">
+    <!-- Khuôn của các mảnh dùng chung ngoài Controls/Ios: đầu trang, nhóm, hàng, thẻ kết quả, thông báo, chỗ trống. -->
+
+    <ControlTheme x:Key="{x:Type PathIcon}" TargetType="PathIcon">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <c:LineGlyph Data="{TemplateBinding Data}" Foreground="{TemplateBinding Foreground}" />
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Trang cuộn, đầu trang đứng yên ===== -->
+    <ControlTheme x:Key="{x:Type c:PageScroll}" TargetType="c:PageScroll">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ScrollViewer Name="PART_Scroll" Classes="page"><ContentPresenter Name="PART_ContentPresenter" MaxWidth="{DynamicResource IosPageWidth}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" /></ScrollViewer>
+                    <ios:ScrollEdge Name="PART_Fade" />
+                    <ContentPresenter Name="PART_Header" Content="{TemplateBinding Header}" VerticalAlignment="Top" Margin="{Binding HeaderTop, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static c:PageHeader.TopMargin}}"
+                                      MaxWidth="{DynamicResource IosPageWidth}" IsVisible="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Đầu trang: nút quay lại, tên, thẻ, nút của trang ===== -->
+    <ControlTheme x:Key="{x:Type c:PageHeader}" TargetType="c:PageHeader">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="44">
+                    <ios:Card Background="{DynamicResource IosCard}" CornerRadius="20" Shadow="{DynamicResource IosCardShadow}" Width="40" Height="40" Margin="0,0,14,0" ios:PressScale.To="0.95"
+                            IsVisible="{Binding (c:PageFrame.BackCommand), RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Button Classes="round plain" Width="40" Height="40" Command="{TemplateBinding c:PageFrame.BackCommand}" ToolTip.Tip="{l:T Common.Back}" AutomationProperties.Name="{l:T Common.Back}"><PathIcon Classes="turn" Data="{StaticResource IconChevronLeft}" /></Button>
+                    </ios:Card>
+                    <TextBlock Grid.Column="1" Classes="h1" Text="{TemplateBinding ShownTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="1" />
+                    <ios:PillBar Name="PART_Tabs" Grid.Column="2" Classes="tabs" Compact="True" VerticalAlignment="Center" ItemsSource="{TemplateBinding c:PageFrame.Tabs}" SelectedItem="{Binding (c:PageFrame.SelectedTab), RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                 IsVisible="{Binding (c:PageFrame.Tabs), RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <ContentPresenter Grid.Column="3" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Margin="14,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Nhãn ngoài và thẻ ===== -->
+    <ControlTheme x:Key="{x:Type c:Group}" TargetType="c:Group">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Margin" Value="0,0,0,22" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <TextBlock Classes="lab" Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
+                        <TextBlock Grid.Column="1" Classes="lab" Text="{TemplateBinding Note}" VerticalAlignment="Bottom" />
+                        <ContentPresenter Grid.Column="2" Content="{TemplateBinding Action}" Margin="6,0,6,8" VerticalAlignment="Top" IsVisible="{Binding Action, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
+                    <ios:Card Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </ios:Card>
+                </DockPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Thẻ nguồn ===== -->
+    <ControlTheme x:Key="{x:Type c:SourceCard}" TargetType="c:SourceCard">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Padding" Value="18,16" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid ColumnDefinitions="54,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="15" Margin="{TemplateBinding Padding}">
+                    <ItemsControl Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{TemplateBinding Facts}" IsVisible="{Binding Facts, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,14,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:FactPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="c:SourceFact">
+                                <Border Classes="fact"><StackPanel Spacing="1"><TextBlock Classes="s" Text="{Binding Label}" /><SelectableTextBlock Classes="num" Classes.long="{Binding IsLong}" Text="{Binding Value}" TextWrapping="Wrap" /></StackPanel></Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ios:GameCase Name="PART_Case" Width="54" VerticalAlignment="Center" Cover="{TemplateBinding Cover}" IsPs4="{TemplateBinding IsPs4}" IsOutline="{Binding Cover, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNull}}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Name="PART_Title" Classes="h3" Text="{TemplateBinding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <WrapPanel IsVisible="{Binding Need, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Classes="s wrap" Text="{TemplateBinding Need}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Button Name="GuideButton" Classes="link" Content="{l:T Guide.Ask}" IsVisible="{Binding Guide, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><c:FolderGuide Rows="{Binding Guide, RelativeSource={RelativeSource TemplatedParent}}" /></Flyout></Button.Flyout>
+                            </Button>
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{TemplateBinding Accepts}" IsVisible="{Binding Accepts, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,4,0,0">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Border Classes="tag quiet"><TextBlock Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding FileName, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,2">
+                            <Border Classes="tag quiet" Margin="0,0,8,0" IsVisible="{Binding Kind, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><TextBlock Text="{TemplateBinding Kind}" /></Border>
+                            <TextBlock Grid.Column="1" Classes="s" Text="{TemplateBinding FileName}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{TemplateBinding FilePath}" />
+                        </Grid>
+                        <SelectableTextBlock Classes="s wrap" Text="{TemplateBinding Line}" IsVisible="{Binding Line, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Name="PART_Problem" Classes="s wrap" Text="{TemplateBinding Problem}" IsVisible="{Binding Problem, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Classes="s ok wrap" Text="{TemplateBinding Note}" IsVisible="{Binding Note, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <ItemsControl ItemsSource="{TemplateBinding Choices}" IsVisible="{Binding Choices, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,6,0,0">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="c:SourceChoice"><Button Classes="small" Content="{Binding Text}" Command="{Binding Command}" CommandParameter="{Binding Parameter}" /></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Classes="small" HorizontalAlignment="Left" Margin="0,6,0,0" Content="{TemplateBinding FixText}" Command="{TemplateBinding FixCommand}" IsVisible="{Binding FixText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <ContentPresenter Content="{TemplateBinding Extra}" IsVisible="{Binding Extra, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <ProgressBar Classes="thin" IsIndeterminate="{TemplateBinding IsReading}" IsVisible="{TemplateBinding IsReading}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel Name="PART_Pick" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Name="FolderButton" Classes="small swap" Content="{l:T Source.Folder}" Command="{TemplateBinding FolderCommand}" IsVisible="{Binding FolderCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <Button Name="FileButton" Classes="small swap" Content="{l:T Source.File}" Command="{TemplateBinding FileCommand}" IsVisible="{Binding FileCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <Button Name="MenuButton" Classes="icon" Flyout="{TemplateBinding Menu}" IsVisible="{Binding Menu, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{l:T Source.More}" AutomationProperties.Name="{l:T Source.More}"><PathIcon Classes="sm" Data="{StaticResource IconMore}" /></Button>
+                    </StackPanel>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:narrow /template/ StackPanel#PART_Pick"><Setter Property="Grid.Row" Value="1" /><Setter Property="Grid.Column" Value="1" /><Setter Property="Grid.ColumnSpan" Value="2" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="Margin" Value="0,10,0,0" /></Style>
+        <Style Selector="^:narrow /template/ ios|GameCase#PART_Case"><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="Grid.RowSpan" Value="2" /></Style>
+        <Style Selector="^[IsWarning=True] /template/ TextBlock#PART_Title"><Setter Property="Foreground" Value="{DynamicResource IosWarnText}" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Hình cây thư mục ===== -->
+    <ControlTheme x:Key="{x:Type c:FolderGuide}" TargetType="c:FolderGuide">
+        <Setter Property="MinWidth" Value="380" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ItemsControl ItemsSource="{TemplateBinding Rows}" Margin="4,6">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="c:GuideRow">
+                            <Border Name="Line" Classes="guide" Classes.marked="{Binding IsMarked}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="{Binding Indent}" Height="32">
+                                    <Panel Width="20" Margin="0,0,9,0">
+                                        <Image Source="{StaticResource FolderImage}" Width="20" Height="20" IsVisible="{Binding IsFolder}" />
+                                        <PathIcon Classes="sm ink3" Data="{StaticResource IconFile}" IsVisible="{Binding !IsFolder}" />
+                                    </Panel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Classes="s" Text="{Binding Note}" VerticalAlignment="Center" Margin="24,0,0,0" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Hàng thiết lập ===== -->
+    <ControlTheme x:Key="{x:Type c:Row}" TargetType="c:Row">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="20,0" />
+        <Setter Property="MinHeight" Value="50" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Background="{TemplateBinding Background}">
+                    <!-- Cả hàng bấm được khi có lệnh -->
+                    <Button Name="PART_Whole" Classes="bare whole" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{TemplateBinding Command}" CommandParameter="{TemplateBinding CommandParameter}"
+                            IsVisible="{Binding Command, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" />
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" RowDefinitions="*,Auto" Margin="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}">
+                        <PathIcon Classes="ink2" Data="{TemplateBinding Icon}" Margin="0,0,12,0" IsHitTestVisible="False" IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <StackPanel Name="PART_Lead" Grid.Column="1" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,6">
+                            <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" />
+                            <TextBlock Classes="s wrap" Text="{TemplateBinding Detail}" MaxWidth="420" HorizontalAlignment="Left" IsVisible="{Binding Detail, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="icon" Margin="4,0,0,0" ToolTip.Tip="{TemplateBinding Info}" AutomationProperties.Name="{l:T Common.Explain}"
+                                IsVisible="{Binding Info, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <PathIcon Classes="sm" Data="{StaticResource IconInfo}" />
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft"><TextBlock Classes="wrap" Text="{Binding Info, RelativeSource={RelativeSource TemplatedParent}}" Margin="10,8" MaxWidth="360" /></Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Grid Name="Trail" Grid.Column="3" ColumnDefinitions="*,Auto" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{TemplateBinding Value}" Foreground="{DynamicResource IosInk2}" FontFeatures="tnum" HorizontalAlignment="Right" VerticalAlignment="Center" TextAlignment="{DynamicResource UiEnd}" TextTrimming="{x:Static c:PathTrimming.Instance}" ToolTip.Tip="{TemplateBinding Value}"
+                                       IsHitTestVisible="False" IsVisible="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <ContentPresenter Name="PART_ContentPresenter" Grid.ColumnSpan="2" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Right" VerticalContentAlignment="Center" />
+                        </Grid>
+                        <PathIcon Grid.Column="4" Name="Chevron" Classes="ink2 turn" Data="{StaticResource IconChevronRight}" Margin="8,0,-4,0" IsHitTestVisible="False"
+                                  IsVisible="{Binding Command, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <!-- Tên dài thì xuống dòng; thanh chọn không vừa cùng hàng thì xuống hàng dưới -->
+        <Setter Property="HeaderTemplate"><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></Setter>
+        <Style Selector="^:stacked /template/ Grid#Trail"><Setter Property="Grid.Row" Value="1" /><Setter Property="Grid.Column" Value="0" /><Setter Property="Grid.ColumnSpan" Value="5" /><Setter Property="Margin" Value="0,0,0,10" /></Style>
+        <!-- Vừa có giá trị vừa có nút: giá trị đứng trước nút -->
+        <Style Selector="^:value /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Grid.Column" Value="1" /><Setter Property="Grid.ColumnSpan" Value="1" /></Style>
+        <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+        <Style Selector="^:idle"><Setter Property="Opacity" Value="0.45" /></Style>
+        <Style Selector="^.red"><Setter Property="Foreground" Value="{DynamicResource IosRedText}" /></Style>
+        <!-- Hàng mở ra phần ngay bên dưới nó -->
+        <Style Selector="^.open /template/ PathIcon#Chevron"><Setter Property="RenderTransform" Value="rotate(90deg)" /></Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:MoreRows}" TargetType="c:MoreRows">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Header" Value="{l:T Common.Advanced}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel>
+                    <ToggleButton Classes="bare more" AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" IsChecked="{Binding IsOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                        <Grid ColumnDefinitions="*,Auto,Auto" Margin="20,0" MinHeight="50">
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="SemiBold" Foreground="{DynamicResource IosTintText}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Classes="s" Text="{TemplateBinding Value}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <PathIcon Grid.Column="2" Name="Arrow" Data="{StaticResource IconChevronDown}" Foreground="{DynamicResource IosTintText}" Margin="0,0,-4,0" RenderTransform="rotate(0deg)">
+                                <PathIcon.Transitions><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.25" Easing="0.22,1,0.36,1" /></Transitions></PathIcon.Transitions>
+                            </PathIcon>
+                        </Grid>
+                    </ToggleButton>
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" IsVisible="{TemplateBinding IsOpen}" />
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[IsOpen=True] /template/ PathIcon#Arrow"><Setter Property="RenderTransform" Value="rotate(180deg)" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Thẻ kết quả / mặt số ===== -->
+    <ControlTheme x:Key="{x:Type c:JobCard}" TargetType="c:JobCard">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ios:Card Name="PART_Idle" Padding="26">
+                        <StackPanel>
+                            <ios:GameCase Name="PART_Case" IsVisible="{TemplateBinding ShowCase}" Width="206" HorizontalAlignment="Center" Cover="{TemplateBinding Cover}" IsPs4="{TemplateBinding IsPs4}" IsOutline="{Binding !HasGame, RelativeSource={RelativeSource TemplatedParent}}" IsComplete="{TemplateBinding IsDone}" />
+                            <TextBlock Name="Caption" Classes="s wrap" Text="{TemplateBinding Caption}" TextAlignment="Center" Margin="0,22,0,0" IsVisible="{Binding Caption, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <StackPanel Name="Number" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="5" Margin="0,2,0,-4" IsVisible="False">
+                                <TextBlock Classes="big" Text="{TemplateBinding Number}" FontSize="44" LetterSpacing="{DynamicResource IosTrackBig40}" />
+                                <TextBlock Classes="s" Text="{TemplateBinding Unit}" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                            </StackPanel>
+                            <Button Name="PART_Start" Classes="primary wide" Margin="0,22,0,0" Content="{TemplateBinding StartText}" Command="{TemplateBinding StartCommand}" IsEnabled="{TemplateBinding IsEnabledStart}"
+                                    IsVisible="{Binding StartText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Classes="s wrap" Text="{TemplateBinding Note}" TextAlignment="Center" Margin="0,12,0,0" IsVisible="{Binding Note, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </StackPanel>
+                    </ios:Card>
+
+                    <ios:Card Name="PART_Running" Classes="hero" Height="412" IsVisible="False">
+                        <Border CornerRadius="{DynamicResource IosHeroRadius}" ClipToBounds="True" TextElement.Foreground="White">
+                            <Panel>
+                                <ios:BlurredCover Source="{TemplateBinding Cover}" />
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" Margin="20">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="t" Text="{TemplateBinding Title}" ToolTip.Tip="{TemplateBinding Title}" />
+                                        <TextBlock Grid.Column="1" Text="{TemplateBinding Platform}" FontWeight="Medium" Opacity="0.7" Margin="12,0,0,0" />
+                                    </Grid>
+                                    <Panel Grid.Row="1" Width="206" Height="206" Margin="0,16,0,12">
+                                        <ios:TickDial Value="{TemplateBinding Ratio}" Brush="#FFD046" TrackBrush="#42FFFFFF" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Classes="big" Text="{TemplateBinding PercentText}" FontSize="58" LetterSpacing="{DynamicResource IosTrackBig58}" />
+                                            <TextBlock Classes="big" Text="%" FontSize="24" Opacity="0.7" VerticalAlignment="Bottom" Margin="0,0,0,9" />
+                                        </StackPanel>
+                                    </Panel>
+                                    <TextBlock Grid.Row="2" Text="{TemplateBinding Line}" FontSize="15" FontWeight="SemiBold" FontFeatures="tnum" TextAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{TemplateBinding Line}" />
+                                    <TextBlock Grid.Row="3" Text="{TemplateBinding Packed}" FontSize="15" FontFeatures="tnum" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip.Tip="{TemplateBinding Packed}"
+                                               IsVisible="{Binding Packed, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    <TextBlock Grid.Row="4" Text="{TemplateBinding Detail}" FontSize="13" FontFeatures="tnum" Opacity="0.66" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip.Tip="{TemplateBinding Detail}" />
+                                    <Button Grid.Row="5" Name="PART_Stop" Classes="round onphoto" Width="46" Height="46" HorizontalAlignment="Center" VerticalAlignment="Bottom" Command="{TemplateBinding StopCommand}" IsEnabled="{TemplateBinding CanStop}"
+                                            ToolTip.Tip="{l:T Common.Stop}" AutomationProperties.Name="{l:T Common.Stop}"><PathIcon Data="{StaticResource IconStop}" /></Button>
+                                </Grid>
+                            </Panel>
+                        </Border>
+                    </ios:Card>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:number /template/ StackPanel#Number"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:running /template/ ios|Card#PART_Running"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:running /template/ ios|Card#PART_Idle"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="^:failed /template/ TextBlock#Caption"><Setter Property="Foreground" Value="{DynamicResource IosRedText}" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Ô số: bớt, số, thêm ===== -->
+    <ControlTheme x:Key="{x:Type ButtonSpinner}" TargetType="ButtonSpinner">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="99">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <RepeatButton Name="PART_DecreaseButton" Classes="step"><PathIcon Classes="sm" Data="{StaticResource IconMinus}" /></RepeatButton>
+                        <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+                        <RepeatButton Name="PART_IncreaseButton" Grid.Column="2" Classes="step"><PathIcon Classes="sm" Data="{StaticResource IconPlus}" /></RepeatButton>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Tấm trượt ===== -->
+    <ControlTheme x:Key="{x:Type c:SheetBody}" TargetType="c:SheetBody">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Width" Value="640" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border CornerRadius="28" ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto" Margin="28,20,18,14" MinHeight="36">
+                            <TextBlock Classes="h2" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Tools}" VerticalAlignment="Center" Margin="12,0" />
+                            <Button Grid.Column="2" Name="PART_Close" Classes="round" Width="34" Height="34" AutomationProperties.Name="{l:T Common.Close}"><PathIcon Data="{StaticResource IconClose}" /></Button>
+                        </Grid>
+                        <ScrollViewer Name="PART_Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Margin="28,8,28,28" />
+                        </ScrollViewer>
+                        <ContentPresenter Name="PART_Footer" Grid.Row="2" Content="{TemplateBinding Footer}" Margin="28,0,28,24" IsVisible="{TemplateBinding Footer, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[IsFixed=True] /template/ ScrollViewer#PART_Scroll"><Setter Property="VerticalScrollBarVisibility" Value="Disabled" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Chỗ trống ===== -->
+    <ControlTheme x:Key="{x:Type c:EmptyState}" TargetType="c:EmptyState">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Padding" Value="24" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel Margin="{TemplateBinding Padding}" HorizontalAlignment="Center">
+                    <PathIcon Classes="ink3" Data="{TemplateBinding Icon}" Width="40" Height="40" HorizontalAlignment="Center" Margin="0,0,0,14"
+                              IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="h2 wrap" Text="{TemplateBinding Title}" TextAlignment="Center" MaxWidth="440"
+                               IsVisible="{Binding Title, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Classes="ink2 wrap" Text="{TemplateBinding Text}" TextAlignment="Center" c:Balanced.Width="420" Margin="0,4,0,0"
+                               IsVisible="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalAlignment="Center" Margin="0,20,0,0"
+                                      IsVisible="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <!-- ===== Thông báo ===== -->
+    <ControlTheme x:Key="{x:Type c:InfoBar}" TargetType="c:InfoBar">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk2}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Frame" CornerRadius="22" Background="Transparent">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="22" Padding="16,8,10,8">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="28">
+                            <Panel Margin="0,0,10,0" VerticalAlignment="Center">
+                                <PathIcon Name="PART_Info" Data="{StaticResource IconInfo}" Foreground="{TemplateBinding Foreground}" />
+                                <PathIcon Name="PART_Ok" Data="{StaticResource IconCheck}" Foreground="{TemplateBinding Foreground}" IsVisible="False" />
+                                <PathIcon Name="PART_Alert" Data="{StaticResource IconAlertCircle}" Foreground="{TemplateBinding Foreground}" IsVisible="False" />
+                            </Panel>
+                            <SelectableTextBlock Grid.Column="1" Classes="wrap" Text="{TemplateBinding Text}" Foreground="{DynamicResource IosInk}" VerticalAlignment="Center" Margin="0,2" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" />
+                                <Button Classes="small" Content="{TemplateBinding ActionText}" Command="{TemplateBinding ActionCommand}"
+                                        IsVisible="{Binding ActionText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                            <Button Grid.Column="3" Classes="icon" Width="28" Height="28" Margin="4,0,0,0" Command="{TemplateBinding CloseCommand}" VerticalAlignment="Center" AutomationProperties.Name="{l:T Common.Close}"
+                                    IsVisible="{Binding CloseCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"><PathIcon Classes="sm" Data="{StaticResource IconClose}" /></Button>
+                        </Grid>
+                    </Border>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:success"><Setter Property="Foreground" Value="{DynamicResource IosOkText}" /></Style>
+        <Style Selector="^:warning"><Setter Property="Background" Value="{DynamicResource IosWarnSoft}" /><Setter Property="Foreground" Value="{DynamicResource IosWarnText}" /></Style>
+        <Style Selector="^:error"><Setter Property="Background" Value="{DynamicResource IosRedSoft}" /><Setter Property="Foreground" Value="{DynamicResource IosRedText}" /></Style>
+        <Style Selector="^[IsFloating=True] /template/ Border#Frame"><Setter Property="Background" Value="{DynamicResource IosMenu}" /><Setter Property="BoxShadow" Value="{DynamicResource IosMenuShadow}" /></Style>
+        <Style Selector="^:success /template/ PathIcon#PART_Info, ^:warning /template/ PathIcon#PART_Info, ^:error /template/ PathIcon#PART_Info"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="^:success /template/ PathIcon#PART_Ok"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:warning /template/ PathIcon#PART_Alert, ^:error /template/ PathIcon#PART_Alert"><Setter Property="IsVisible" Value="True" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Chấm: PS5 có nối được không. Chỗ duy nhất dùng chấm màu ===== -->
+    <ControlTheme x:Key="{x:Type c:ConsoleBadge}" TargetType="c:ConsoleBadge">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Margin" Value="-3" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource IosInk3}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Ellipse Fill="{TemplateBinding Background}" Opacity="0.22" />
+                    <Ellipse Fill="{TemplateBinding Background}" Width="8" Height="8" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[Dot=Ok]"><Setter Property="Background" Value="{DynamicResource IosOk}" /></Style>
+        <Style Selector="^[Dot=Warn]"><Setter Property="Background" Value="{DynamicResource IosWarn}" /></Style>
+        <Style Selector="^[Dot=Bad]"><Setter Property="Background" Value="{DynamicResource IosRed}" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Dấu kết quả của một hàng ===== -->
+    <ControlTheme x:Key="{x:Type c:StatusDot}" TargetType="c:StatusDot">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsVisible" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource IosOk}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <PathIcon Name="Check" Width="18" Height="18" Data="{StaticResource IconCheck}" Foreground="{TemplateBinding Foreground}" />
+                    <PathIcon Name="Alert" Width="18" Height="18" Data="{StaticResource IconAlertCircle}" Foreground="{TemplateBinding Foreground}" IsVisible="False" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:ok, ^:warn, ^:bad"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:warn"><Setter Property="Foreground" Value="{DynamicResource IosWarn}" /></Style>
+        <Style Selector="^:bad"><Setter Property="Foreground" Value="{DynamicResource IosRed}" /></Style>
+        <Style Selector="^:warn /template/ PathIcon#Alert, ^:bad /template/ PathIcon#Alert"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:warn /template/ PathIcon#Check, ^:bad /template/ PathIcon#Check"><Setter Property="IsVisible" Value="False" /></Style>
+    </ControlTheme>
+
+    <!-- ===== Khung của trang cần PS5: chưa có máy nào trả lời thì hiện màn hình kết nối ===== -->
+    <ControlTheme x:Key="{x:Type c:ConsoleGate}" TargetType="c:ConsoleGate" x:DataType="vm:Ps5PageViewModel">
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                    <Border Name="Veil" Background="{DynamicResource IosGround}" Opacity="0.78" IsVisible="False" />
+                    <views:ConnectView Name="Connect" DataContext="{Binding Hub.Connect}" Note="{TemplateBinding Note}" IsVisible="False" />
+                    <ContentPresenter Name="Aside" Content="{TemplateBinding Aside}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,26" IsVisible="False" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:closed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="^:connect /template/ views|ConnectView#Connect"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:connect /template/ ContentPresenter#Aside"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="^:lost /template/ Border#Veil"><Setter Property="IsVisible" Value="True" /></Style>
+    </ControlTheme>
+</ResourceDictionary>

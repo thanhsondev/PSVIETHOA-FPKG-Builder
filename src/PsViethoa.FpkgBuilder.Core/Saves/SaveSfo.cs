@@ -48,7 +48,7 @@ public static class SaveSfo
             throw new SfoException(Loc.F("Sfo.BadCount", count));
         }
 
-        if (keyOffset + count * 16 > buf.Length || dataOffset > buf.Length || 20 + count * 16 > buf.Length)
+        if (keyOffset < 20 + count * 16 || keyOffset >= dataOffset || dataOffset > buf.Length)
         {
             throw new SfoException(Loc.T("Sfo.BadHeader"));
         }
@@ -58,7 +58,7 @@ public static class SaveSfo
         {
             var index = buf.AsSpan(20 + 16 * i);
             var keyStart = (int)(keyOffset + BinaryPrimitives.ReadUInt16LittleEndian(index));
-            var end = keyStart < buf.Length ? Array.IndexOf(buf, (byte)0, keyStart) : -1;
+            var end = (uint)keyStart < dataOffset ? Array.IndexOf(buf, (byte)0, keyStart, (int)dataOffset - keyStart) : -1;
             if (end < 0)
             {
                 throw new SfoException(Loc.F("Sfo.KeyEnd", i));
@@ -205,8 +205,17 @@ public static class SaveSfo
                 PatchString(buf, entries, "TITLE_ID", titleId.ToUpperInvariant());
             }
 
-            File.WriteAllBytes(sfoPath, buf);
             var check = Parse(buf);
+            var temp = sfoPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllBytes(temp, buf);
+                File.Move(temp, sfoPath, overwrite: true);
+            }
+            finally
+            {
+                Ps5.HelperFtp.TryDeleteFile(temp);
+            }
             var report = "    [OK] " + sfoPath;
             if (ReadAccountId(buf, check) is { } newId)
             {
@@ -236,6 +245,7 @@ public static class SaveFiles
     public static IEnumerable<string> Walk(string root, Func<string, bool>? enterDirectory = null, int maxDepth = int.MaxValue)
     {
         var pending = new Stack<(string Dir, int Depth)>();
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
         pending.Push((root, 0));
         while (pending.Count > 0)
         {
@@ -244,8 +254,8 @@ public static class SaveFiles
             string[] dirs;
             try
             {
-                files = Directory.GetFiles(dir);
-                dirs = Directory.GetDirectories(dir);
+                files = Directory.GetFiles(dir, "*", options);
+                dirs = Directory.GetDirectories(dir, "*", options);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -256,7 +266,10 @@ public static class SaveFiles
             Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
             foreach (var file in files)
             {
-                yield return file;
+                if (!Ps5.HelperFtp.IsAppleDouble(file))
+                {
+                    yield return file;
+                }
             }
 
             if (depth >= maxDepth)

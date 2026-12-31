@@ -1,0 +1,44 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:files="using:PsViethoa.FpkgBuilder.App.ViewModels.Files"
+             xmlns:ps5="using:PsViethoa.FpkgBuilder.Core.Ps5"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.RenameSheet"
+             x:DataType="files:RenameViewModel" Width="720" Height="700" IsFixed="True" Title="{l:T Files.RenameMany}">
+    <c:SheetBody.Footer>
+        <Grid ColumnDefinitions="*,Auto,8,Auto">
+            <TextBlock Classes="s" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Click="Cancel_Click" Content="{l:T Common.Cancel}" />
+            <Button Grid.Column="3" Classes="primary" MinWidth="120" Click="Apply_Click" IsEnabled="{Binding CanApply}" Content="{l:T Files.Rename}" />
+        </Grid>
+    </c:SheetBody.Footer>
+    <Grid RowDefinitions="Auto,*">
+        <c:Group>
+            <c:RowStack>
+                <c:Row Header="{l:T Files.RenameMany.Pattern}" Info="{l:T Files.RenameMany.PatternInfo}"><TextBox Classes="value" MinWidth="300" Text="{Binding Pattern, Mode=TwoWay}" AutomationProperties.Name="{l:T Files.RenameMany.Pattern}" /></c:Row>
+                <c:Row Header="{l:T Files.RenameMany.Find}"><TextBox Classes="value" MinWidth="300" Text="{Binding Find, Mode=TwoWay}" AutomationProperties.Name="{l:T Files.RenameMany.Find}" /></c:Row>
+                <c:Row Header="{l:T Files.RenameMany.ReplaceWith}"><TextBox Classes="value" MinWidth="300" Text="{Binding Replace, Mode=TwoWay}" AutomationProperties.Name="{l:T Files.RenameMany.ReplaceWith}" /></c:Row>
+                <c:Row Header="{l:T Files.RenameMany.Case}"><ios:PillBar Compact="True" ItemsSource="{Binding CaseOptions}" SelectedIndex="{Binding CaseIndex, Mode=TwoWay}" AutomationProperties.Name="{l:T Files.RenameMany.Case}" /></c:Row>
+                <c:Row Header="{l:T Files.RenameMany.Start}"><NumericUpDown Value="{Binding StartNumber, Mode=TwoWay}" Minimum="0" Maximum="99999" FormatString="0" AutomationProperties.Name="{l:T Files.RenameMany.Start}" /></c:Row>
+            </c:RowStack>
+        </c:Group>
+        <ios:Card Grid.Row="1" Padding="6">
+            <ListBox Classes="still" ItemsSource="{Binding Plan.Steps}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="ps5:RenameStep">
+                        <Grid ColumnDefinitions="*,28,*" MinHeight="40" Margin="14,4">
+                            <TextBlock Classes="ink2" Text="{Binding OldName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <PathIcon Grid.Column="1" Classes="sm ink3 turn" Data="{StaticResource IconArrowRight}" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding NewName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="s red" Text="{Binding ProblemMessage}" IsVisible="{Binding Problem, Converter={x:Static files:RenameSheetConverters.IsError}}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </ios:Card>
+    </Grid>
+</c:SheetBody>

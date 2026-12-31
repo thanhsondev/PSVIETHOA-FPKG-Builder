@@ -1,0 +1,89 @@
+{
+  "name": {
+    "message": "PSVIETHOA · Installa su PS5"
+  },
+  "description": {
+    "message": "Invia i link dei pacchetti all’elenco di installazione di PSVIETHOA su questo computer."
+  },
+  "menu": {
+    "message": "Installa su PS5 con PSVIETHOA"
+  },
+  "connected": {
+    "message": "Connesso"
+  },
+  "offline": {
+    "message": "Non connesso"
+  },
+  "connect": {
+    "message": "Connetti"
+  },
+  "pairing": {
+    "message": "Consenti la connessione nell’app…"
+  },
+  "denied": {
+    "message": "L’app ha rifiutato la connessione."
+  },
+  "failed": {
+    "message": "Apri PSVIETHOA e attiva i link dal browser."
+  },
+  "enabled": {
+    "message": "Intercetta i download dei pacchetti"
+  },
+  "site": {
+    "message": "Intercetta su questo sito"
+  },
+  "login": {
+    "message": "Usa l’accesso di questo sito"
+  },
+  "loginHelp": {
+    "message": "Consente all’app su questo computer di usare i cookie del link quando serve l’accesso."
+  },
+  "permissionDenied": {
+    "message": "Accesso non concesso. Puoi comunque inviare link pubblici."
+  },
+  "links": {
+    "message": "Link in questa pagina"
+  },
+  "empty": {
+    "message": "Nessun link a pacchetti trovato."
+  },
+  "restricted": {
+    "message": "I link di questa pagina non sono disponibili."
+  },
+  "send": {
+    "message": "Invia"
+  },
+  "sending": {
+    "message": "Invio…"
+  },
+  "sent": {
+    "message": "Aggiunto"
+  },
+  "opened": {
+    "message": "Richiesta apertura dell’app"
+  },
+  "retry": {
+    "message": "Riprova"
+  },
+  "review": {
+    "message": "Controlla l’elenco nell’app prima di installare."
+  },
+  "pasteLabel": {
+    "message": "Incolla un link PKG"
+  },
+  "pastePlaceholder": {
+    "message": "https://…/game.pkg"
+  },
+  "invalidLink": {
+    "message": "Non è un link web."
+  },
+  "pageLink": {
+    "message": "È una pagina di download. Aprila e premi il pulsante di download: l’estensione intercetta il file."
+  },
+  "openPage": {
+    "message": "Apri la pagina"
+  },
+  "handed": {
+    "message": "Inviato all’app."
+  }
+}

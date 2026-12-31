@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:views="using:PsViethoa.FpkgBuilder.App.Views"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.PayloadsView"
+             x:DataType="vm:PayloadsViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ProcessTemplate" x:DataType="vm:ProcessRow">
+            <Panel>
+            <Border Classes="hair" Margin="20,0,0,0" />
+            <Grid ColumnDefinitions="*,Auto,110" Margin="20,0" Height="40">
+                <TextBlock Classes="m" Text="{Binding Name}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="s" Text="{Binding Detail}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Classes="s" Text="{Binding MemoryText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            </Grid>
+            </Panel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <c:PageScroll>
+        <c:PageScroll.Header><c:PageHeader /></c:PageScroll.Header>
+        <c:ConsoleGate>
+            <StackPanel>
+                <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+
+                <!-- Gửi -->
+                <ios:Card Classes="droptarget" Height="168" Margin="0,0,0,22">
+                    <Panel>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" IsVisible="{Binding IsIdle}">
+                            <TextBlock Classes="h2" Text="{l:T Payload.Drop}" HorizontalAlignment="Center" />
+                            <Button Classes="primary" MinWidth="140" Content="{l:T Payload.PickFile}" Command="{Binding PickCommand}" HorizontalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" IsVisible="{Binding IsBusy}">
+                            <TextBlock Classes="s" Text="{Binding BusyText}" HorizontalAlignment="Center" />
+                            <ProgressBar Width="260" Minimum="0" Maximum="100" Value="{Binding Percent}" />
+                        </StackPanel>
+                    </Panel>
+                </ios:Card>
+
+                <c:Group Header="{l:T Payload.Recent}" IsVisible="{Binding HasFiles}">
+                    <ItemsControl ios:RowMotion.IsOn="True" ItemsSource="{Binding Files}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PayloadFile">
+                                <Grid Classes="hoverrow" ColumnDefinitions="*,Auto,Auto" Margin="20,10,14,10" Background="Transparent">
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock Classes="m" Text="{Binding Name}" />
+                                        <TextBlock Classes="s" Text="{Binding Detail}" TextTrimming="{x:Static c:PathTrimming.Instance}" ToolTip.Tip="{Binding Detail}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="small" Content="{l:T Payload.Send}" VerticalAlignment="Center" IsEnabled="{Binding Exists}" Command="{Binding $parent[UserControl].((vm:PayloadsViewModel)DataContext).SendCommand}" CommandParameter="{Binding}" />
+                                    <Button Grid.Column="2" Classes="icon onhover" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip.Tip="{l:T Payload.Forget}" AutomationProperties.Name="{l:T Payload.Forget}"
+                                            Command="{Binding $parent[UserControl].((vm:PayloadsViewModel)DataContext).ForgetCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource IconClose}" /></Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </c:Group>
+
+                <!-- Đang chạy -->
+                <c:Group Header="{l:T Payload.Running}">
+                    <c:Group.Action><Button Classes="link" Content="{l:T Common.Refresh}" Command="{Binding RefreshCommand}" /></c:Group.Action>
+                    <c:RowStack>
+                        <c:InfoBar Kind="Warning" Text="{Binding LoadError}" ActionText="{l:T Common.Retry}" ActionCommand="{Binding RefreshCommand}" Margin="8" />
+                        <ItemsControl ItemsSource="{Binding Processes}" ItemTemplate="{StaticResource ProcessTemplate}" IsVisible="{Binding Processes.Count}" />
+                        <c:MoreRows Header="{Binding SystemHeader}" IsVisible="{Binding HasProcesses}">
+                            <ListBox Classes="still paged" ItemsSource="{Binding SystemProcesses}" ItemTemplate="{StaticResource ProcessTemplate}" />
+                        </c:MoreRows>
+                        <c:MoreRows>
+                            <c:Row Header="{l:T Payload.Port}" Info="{l:T Payload.PortHint}"><NumericUpDown Minimum="1" Maximum="65535" Increment="1" FormatString="0" Value="{Binding Port, Mode=TwoWay}" AutomationProperties.Name="{l:T Payload.Port}" /></c:Row>
+                        </c:MoreRows>
+                    </c:RowStack>
+                </c:Group>
+            </StackPanel>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>
