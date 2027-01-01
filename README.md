@@ -6,9 +6,9 @@
 
 Turn a game folder into a PS5 or PS4 package, send it to the console,<br />and look after the console from the same window.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="docs/media/get-linux.png" alt="Download for Linux" height="58" /></a>
 
 [Tiếng Việt](docs/README.vi.md) | [First start](#download-and-install) | [Connect your PS5](#connect-your-ps5) | [Command line](#command-line) | [Changelog](CHANGELOG.md)
@@ -53,6 +53,12 @@ Start, close and uninstall games. Move files between the computer, the drives an
   <img src="docs/media/saves-en.webp" alt="Saves of every user with the time of the last backup" width="49%" />
   <img src="docs/media/cheats-en.webp" alt="Cheats of the running game, three of them switched on" width="49%" />
 </p>
+
+## Play on another screen
+
+*Set up Remote Play* lets the PS5 make the PIN that pairs a phone, tablet or computer, and puts next to it what your app asks for: the address of the PS5 and the account ID. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.
+
+<p><img src="docs/media/remote-en.webp" alt="Set up Remote Play: a PIN with the time left, the address of the PS5 and the account ID in Base64, hex and as a number" width="100%" /></p>
 
 ## On the TV and on your phone
 
@@ -185,7 +191,12 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## New in 4.0
+## New in 4.1
+
+- **Set up Remote Play:** the PIN for pairing a device, and the PSN account ID of every user in Base64, hex and as a number.
+- **Windows: an update closes the app by itself,** shows its progress and opens the app again. `Setup.exe` does the same when you start it yourself. If 4.0.0 or 4.0.1 says that another window is still open, run the new `Setup.exe`.
+
+### New in 4.0
 
 **4.0.1** adds firmware 14.40 and 14.42. Open an update package on *Extract* and the app finds its base package by itself, and after an update build it lists which of your files are in the update.
 

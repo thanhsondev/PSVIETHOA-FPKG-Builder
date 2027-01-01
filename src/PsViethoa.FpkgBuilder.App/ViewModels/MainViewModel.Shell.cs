@@ -42,6 +42,9 @@ public partial class MainViewModel
 
     public CheatsViewModel Cheats { get; private set; } = null!;
 
+    /// <summary>Trang Setup Remote Play: mã PIN ghép thiết bị và mã tài khoản PSN của từng người dùng.</summary>
+    public RemotePlayViewModel RemotePlay { get; private set; } = null!;
+
     public PayloadsViewModel Payloads { get; private set; } = null!;
 
     public AccountsViewModel Accounts { get; private set; } = null!;
@@ -85,6 +88,7 @@ public partial class MainViewModel
         Storage = new StorageViewModel(Hub, _dialogs) { OpenCleanup = () => CurrentPage = AppPage.Cleanup };
         Saves = new SavesViewModel(Hub, _dialogs, _settings);
         Cheats = new CheatsViewModel(Hub, _dialogs);
+        RemotePlay = new RemotePlayViewModel(Hub, _dialogs) { OpenAccounts = () => CurrentPage = AppPage.Accounts };
         Payloads = new PayloadsViewModel(Hub, _dialogs, _settings);
         Accounts = new AccountsViewModel(Hub, _dialogs) { UseForResign = UseForResign };
         Backup = new BackupViewModel(Hub, _dialogs, _settings);
@@ -152,6 +156,7 @@ public partial class MainViewModel
                 new NavItem(AppPage.Files, "Nav.Files", "IconFolder"),
                 new NavItem("Nav.Saves", "IconSave", new PageTab(AppPage.Saves, "Nav.Saves.OnPs5"), new PageTab(AppPage.SaveResign, "Nav.SaveResign")),
                 new NavItem(AppPage.Cheats, "Nav.Cheats", "IconCheat"),
+                new NavItem(AppPage.RemotePlay, "Nav.RemotePlay", "IconRemotePlay"),
                 new NavItem(AppPage.Payloads, "Nav.Payloads", "IconBolt"),
                 new NavItem(AppPage.Accounts, "Nav.Accounts", "IconAccount"),
                 new NavItem(AppPage.Backup, "Nav.Backup", "IconBackup"),
@@ -346,6 +351,7 @@ public partial class MainViewModel
         AppPage.Saves => Saves,
         AppPage.SaveResign => Save,
         AppPage.Cheats => Cheats,
+        AppPage.RemotePlay => RemotePlay,
         AppPage.Payloads => Payloads,
         AppPage.Accounts => Accounts,
         AppPage.Backup => Backup,
@@ -618,7 +624,7 @@ public partial class MainViewModel
         SyncActivity();
         var rows = Activity.Jobs.Where(job => job.IsActive && where(job.Page)).Select(job => new DialogRow(job.Name, job.Detail)).ToList();
         // Thao tác ngắn với PS5 (thêm người dùng, gửi payload, xoá game…) không lên dải hoạt động nhưng cắt ngang thì vẫn hỏng việc.
-        (AppPage Page, Ps5PageViewModel Model)[] pages = [(AppPage.Games, Games), (AppPage.Files, Files), (AppPage.Storage, Storage), (AppPage.Cheats, Cheats), (AppPage.Payloads, Payloads), (AppPage.Accounts, Accounts)];
+        (AppPage Page, Ps5PageViewModel Model)[] pages = [(AppPage.Games, Games), (AppPage.Files, Files), (AppPage.Storage, Storage), (AppPage.Cheats, Cheats), (AppPage.RemotePlay, RemotePlay), (AppPage.Payloads, Payloads), (AppPage.Accounts, Accounts)];
         rows.AddRange(pages.Where(page => page.Model.IsBusy && where(page.Page)).Select(page => new DialogRow(page.Model.BusyText.Length > 0 ? page.Model.BusyText : NavItems.First(item => item.Contains(page.Page)).TitleOf(page.Page), string.Empty)));
         return rows;
     }
@@ -626,7 +632,7 @@ public partial class MainViewModel
     /// <summary>Đang có việc dùng PS5 hiện tại: chưa đổi máy, khởi động lại hay tắt máy được. Trả về câu giải thích, hoặc null khi rảnh.</summary>
     private string? ConsoleWork()
     {
-        var rows = WorkRows(page => page is AppPage.Install or AppPage.Files or AppPage.Games or AppPage.Saves or AppPage.SaveResign or AppPage.Backup or AppPage.Cheats or AppPage.Payloads or AppPage.Storage or AppPage.Accounts);
+        var rows = WorkRows(page => page is AppPage.Install or AppPage.Files or AppPage.Games or AppPage.Saves or AppPage.SaveResign or AppPage.Backup or AppPage.Cheats or AppPage.RemotePlay or AppPage.Payloads or AppPage.Storage or AppPage.Accounts);
         return rows.Count == 0 ? null : Loc.F("Console.BusyWith", rows[0].Title);
     }
 

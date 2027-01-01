@@ -69,7 +69,12 @@ public sealed record ConsoleUser(uint Id, string Name, ulong AccountId, bool IsF
 {
     public string IdHex => Id.ToString("x8");
 
-    public string AccountHex => AccountId.ToString("x16");
+    public string AccountHex => PsnAccount.Hex(AccountId);
+
+    /// <summary>Cách viết mà các ứng dụng Remote Play hỏi.</summary>
+    public string AccountBase64 => PsnAccount.Base64(AccountId);
+
+    public string AccountNumber => PsnAccount.Number(AccountId);
 }
 
 public enum SavePlatform

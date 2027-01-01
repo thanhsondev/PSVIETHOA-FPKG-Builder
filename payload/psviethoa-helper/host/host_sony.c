@@ -676,7 +676,7 @@ static struct { uint32_t uid; char name[17]; uint64_t account; } people[] = {
 int sceUserServiceInitialize(void *p);
 int sceUserServiceInitialize(void *p) { (void)p; return 0; }
 int sceUserServiceGetForegroundUser(int *uid);
-int sceUserServiceGetForegroundUser(int *uid) { *uid = (int)people[0].uid; return 0; }
+int sceUserServiceGetForegroundUser(int *uid) { *uid = getenv("PSVH_NO_FRONT") ? -1 : (int)people[0].uid; return 0; }
 int sceUserServiceGetUserName(int uid, char *out, size_t cap);
 int sceUserServiceGetUserName(int uid, char *out, size_t cap) {
     for (size_t i = 0; i < sizeof people / sizeof people[0]; i++)
@@ -701,7 +701,8 @@ int sceRegMgrGetBin(int key, void *out, size_t cap);
 int sceRegMgrGetBin(int key, void *out, size_t cap) {
     int slot = (key - 125830400) / 65536;
     if (slot < 0 || slot >= (int)(sizeof people / sizeof people[0]) || cap != 8) return -1;
-    memcpy(out, &people[slot].account, 8);
+    if (getenv("PSVH_NO_ACCOUNT")) memset(out, 0, 8);
+    else memcpy(out, &people[slot].account, 8);
     return 0;
 }
 __attribute__((visibility("default"))) int sceRegMgrSetBin(int key, const void *in, size_t n);
@@ -714,8 +715,89 @@ int sceRegMgrSetBin(int key, const void *in, size_t n) {
 __attribute__((visibility("default"))) int sceRegMgrSetStr(int key, const void *in, size_t n);
 static int registry_fails(const char *what) { return getenv("PSVH_FAIL_REG") && strcmp(getenv("PSVH_FAIL_REG"), what) == 0; }
 int sceRegMgrSetStr(int key, const void *in, size_t n) { (void)key; (void)in; return n == 17 && !registry_fails("type") ? 0 : (int)0x800D0208; }
+/* Các số nguyên của registry mà helper đọc lại: ô người dùng, công tắc Remote Play, quyền từng người, 32 thiết bị đã ghép. */
+static struct { int key, value; } numbers[64];
+static int *number(int key) {
+    for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; i++)
+        if (!numbers[i].key || numbers[i].key == key) {
+            if (!numbers[i].key && key == 1098973184 && getenv("PSVH_REMOTE_ON")) numbers[i].value = 1;
+            numbers[i].key = key;
+            return &numbers[i].value;
+        }
+    return NULL;
+}
 __attribute__((visibility("default"))) int sceRegMgrSetInt(int key, int v);
-int sceRegMgrSetInt(int key, int v) { (void)key; (void)v; return registry_fails("flags") ? (int)0x800D0203 : 0; }
+int sceRegMgrSetInt(int key, int v) {
+    if (registry_fails("flags")) return (int)0x800D0203;
+    int *n = number(key);
+    if (n) *n = v;
+    return n ? 0 : -1;
+}
+__attribute__((visibility("default"))) int sceRegMgrGetInt(int key, int *v);
+int sceRegMgrGetInt(int key, int *v) {
+    for (size_t i = 0; i < sizeof people / sizeof people[0]; i++)
+        if (key == 125829376 + (int)i * 65536) {
+            *v = (int)people[i].uid;
+            return 0;
+        }
+    int *n = number(key);
+    *v = n ? *n : 0;
+    return n ? 0 : -1;
+}
+__attribute__((visibility("default"))) int sceUserServiceGetLoginUserIdList(int *ids);
+int sceUserServiceGetLoginUserIdList(int *ids) {
+    ids[0] = -1;
+    ids[1] = (int)people[0].uid;
+    return 0;
+}
+
+/* Remote Play. Bài kiểm tra đóng vai thiết bị đang ghép qua tệp sim/remoteplay: "<trạng thái> <mã lỗi hex>", hoặc "device" = bảng thiết bị dài thêm mà máy không nói gì.
+ * Mỗi lần helper bỏ một mã thì sim/remoteplay.dropped dài thêm một byte. */
+static int pin_live;
+__attribute__((visibility("default"))) int sceRemoteplayInitialize(void *p, size_t n);
+int sceRemoteplayInitialize(void *p, size_t n) {
+    static int ready;
+    if (p || n) return (int)0x80FC0001;
+    return ready++ ? (int)0x80FC0003 : 0;
+}
+__attribute__((visibility("default"))) int sceRemoteplayGeneratePinCode(uint32_t *pin);
+int sceRemoteplayGeneratePinCode(uint32_t *pin) {
+    static uint32_t next = 4071985;  /* có số 0 ở đầu */
+    if (getenv("PSVH_PIN_FAIL")) return (int)strtoul(getenv("PSVH_PIN_FAIL"), NULL, 16);
+    *pin = next++;
+    pin_live = 1;
+    return 0;
+}
+__attribute__((visibility("default"))) int sceRemoteplayConfirmDeviceRegist(int *status, int *error);
+int sceRemoteplayConfirmDeviceRegist(int *status, int *error) {
+    char line[64] = "";
+    unsigned code = 0;
+    *status = *error = 0;
+    FILE *f = fopen(host_path("/sim/remoteplay"), "r");
+    if (!f) return 0;
+    if (!fgets(line, sizeof line, f)) line[0] = 0;
+    fclose(f);
+    if (strncmp(line, "device", 6) == 0) *number(1090584832) = (int)people[0].uid;
+    else if (sscanf(line, "%d %x", status, &code) == 2) *error = (int)code;
+    return pin_live ? 0 : (int)0x80FC0005;
+}
+__attribute__((visibility("default"))) int sceRemoteplayGetConnectionStatus(int uid, int *status);
+int sceRemoteplayGetConnectionStatus(int uid, int *status) {
+    struct stat st;
+    if (uid != (int)people[0].uid || !status) return (int)0x80FC0001;
+    *status = stat(host_path("/sim/remoteplay.session"), &st) == 0;
+    return 0;
+}
+__attribute__((visibility("default"))) int sceRemoteplayNotifyPinCodeError(int v);
+int sceRemoteplayNotifyPinCodeError(int v) {
+    FILE *f = fopen(host_path("/sim/remoteplay.dropped"), "a");
+    if (f) {
+        fputc('0' + v, f);
+        fclose(f);
+    }
+    pin_live = 0;
+    return 0;
+}
 
 /* ── Máy: cảm biến, ổ đĩa, tiến trình, mở / đóng / gỡ game ───────────────── */
 

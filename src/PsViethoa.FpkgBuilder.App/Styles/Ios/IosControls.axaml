@@ -182,7 +182,7 @@
                 <Border Background="Transparent" Padding="{TemplateBinding Padding}">
                     <StackPanel Spacing="8">
                         <ios:AppTile Name="PART_Tile" Width="58" Height="58" HorizontalAlignment="Center" From="{TemplateBinding From}" To="{TemplateBinding To}" Glyph="{TemplateBinding Glyph}" GlyphBox="{TemplateBinding GlyphBox}" />
-                        <ios:FitText Text="{TemplateBinding Text}" HorizontalAlignment="Center" MaxWidth="110" />
+                        <ios:FitText Text="{TemplateBinding Text}" ShortText="{TemplateBinding ShortText}" HorizontalAlignment="Center" MaxWidth="110" />
                     </StackPanel>
                 </Border>
             </ControlTemplate>

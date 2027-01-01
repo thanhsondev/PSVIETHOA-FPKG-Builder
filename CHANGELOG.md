@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.1.0 — 2027-01-02
+
+- **Set up Remote Play** (on *My PS5*). The PS5 makes the PIN that pairs a phone, tablet or computer, without a walk through its settings. Next to it stands everything your app asks for, each with a copy button: the address of the PS5, the account ID and the PIN. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.
+  - If Remote Play is off on the PS5, the button turns it on first. A switch turns it off again.
+  - The PIN works for 5 minutes. The page says when the device is paired, when it sent a wrong PIN or another account ID, when the PIN ran out, and when somebody is playing over Remote Play. You may leave the page or close the app in the meantime.
+- **The PSN account ID of every user, in all three spellings:** Base64, which Remote Play apps ask for, hex (8 bytes), and the long number that sites for looking up PSN names show.
+- **Windows: an update closes the app by itself.** With a second window open, or a process left over from one that had been closed, the update stopped and told you to close the app. Now the other windows are closed for you (one that has work running asks first), what is left of a closed one is ended, and the installer shows its progress and opens the app again.
+  - `Setup.exe` also closes the app when you start it yourself. Before, it failed on the file in use.
+  - Versions 4.0.0 and 4.0.1 still do the old check. If one of them says that another window is open, run the new `Setup.exe` yourself.
+- **Arabic: paths, file names and IDs that can be selected read the right way round.** Signs at their beginning or end (`/`, `=`) stood on the wrong side.
+- *Storage* has an icon on *My PS5*.
+- PSVIETHOA Helper 1.2.0. Connect once with the new app and it replaces the helper on the PS5 by itself.
+
 ## 4.0.1 — 2027-01-01
 
 - **Firmware 14.40 and 14.42.** PSVIETHOA Helper 1.0.1 knows every firmware from 1.00 to 14.42. The helper of 4.0.0 ended on these two before it started, because the startup code of the PS5 Payload SDK did not know them yet. Connect once with the new app and it replaces the helper by itself. Tested on firmware 10.20; we have not tried it on 14.40 or 14.42 ourselves.

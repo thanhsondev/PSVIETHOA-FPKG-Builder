@@ -6,9 +6,9 @@
 
 Biến thư mục game thành gói PS5 hoặc PS4, gửi lên máy,<br />và quản lý luôn cả PS5 trong cùng một cửa sổ.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="media/get-linux.png" alt="Tải cho Linux" height="58" /></a>
 
 [English](../README.md) | [Mở lần đầu](#tải-về-và-cài-đặt) | [Kết nối PS5](#kết-nối-ps5) | [Dòng lệnh](#dòng-lệnh) | [Nhật ký thay đổi](../CHANGELOG.md)
@@ -53,6 +53,12 @@ Mở, tắt, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải 
   <img src="media/saves-vi.webp" alt="Save của từng người dùng và lần sao lưu gần nhất" width="49%" />
   <img src="media/cheats-vi.webp" alt="Cheat của game đang chạy, ba cái đang bật" width="49%" />
 </p>
+
+## Chơi trên màn hình khác
+
+*Setup Remote Play* cho PS5 tạo mã PIN để ghép điện thoại, máy tính bảng hoặc máy tính, và đặt ngay cạnh những thứ ứng dụng của bạn hỏi: địa chỉ PS5 và mã tài khoản. Dùng được với Chiaki, chiaki-ng, PXPlay và PS Remote Play.
+
+<p><img src="media/remote-vi.webp" alt="Setup Remote Play: mã PIN kèm thời gian còn lại, địa chỉ PS5 và mã tài khoản viết kiểu Base64, hex và dạng số" width="100%" /></p>
 
 ## Trên TV và trên điện thoại
 
@@ -185,7 +191,12 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## Mới trong 4.0
+## Mới trong 4.1
+
+- **Setup Remote Play:** mã PIN để ghép thiết bị, và mã tài khoản PSN của từng người dùng viết kiểu Base64, hex và dạng số.
+- **Windows: cập nhật thì ứng dụng tự đóng,** bộ cài hiện tiến độ rồi mở lại ứng dụng. Tự mở `Setup.exe` cũng vậy. Nếu bản 4.0.0 hoặc 4.0.1 báo còn cửa sổ khác đang mở, hãy chạy `Setup.exe` mới.
+
+### Mới trong 4.0
 
 **4.0.1** thêm firmware 14.40 và 14.42. Mở một gói update ở trang *Giải nén* thì ứng dụng tự tìm gói gốc của nó, và tạo xong một bản update thì ứng dụng ghi rõ những tệp nào của bạn đã nằm trong đó.
 

@@ -1,0 +1,159 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.RemotePlayView"
+             x:DataType="vm:RemotePlayViewModel">
+    <UserControl.Resources>
+        <!-- Nút chép: bấm xong thành dấu tích một lúc -->
+        <DataTemplate x:Key="Copy" x:DataType="vm:CopyValue">
+            <Button Classes="icon" Command="{Binding CopyCommand}" IsVisible="{Binding HasText}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Spoken}">
+                <Panel>
+                    <PathIcon Classes="sm" Data="{StaticResource IconCopy}" IsVisible="{Binding !IsCopied}" />
+                    <PathIcon Classes="sm ok" Data="{StaticResource IconCheck}" IsVisible="{Binding IsCopied}" />
+                </Panel>
+            </Button>
+        </DataTemplate>
+        <!-- Một cách viết của mã tài khoản -->
+        <DataTemplate x:Key="Fact" x:DataType="vm:CopyValue">
+            <Border Classes="fact" Padding="13,8,5,9">
+                <Grid ColumnDefinitions="Auto,8,Auto">
+                    <StackPanel>
+                        <TextBlock Classes="s" Text="{Binding Label}" />
+                        <SelectableTextBlock Classes="code" Text="{Binding Text}" />
+                    </StackPanel>
+                    <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource Copy}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <!-- Gõ tay sang máy khác: chữ đều nét để không lẫn l với I, 0 với O -->
+        <Style Selector="SelectableTextBlock.code">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="LetterSpacing" Value="0" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="SelectableTextBlock.code.none">
+            <Setter Property="FontFamily" Value="{DynamicResource IosFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="{DynamicResource IosInk2}" />
+        </Style>
+        <!-- Ô màu ở đầu thẻ nói lượt ghép đang ra sao -->
+        <Style Selector="ios|AppTile.face"><Setter Property="From" Value="#C98BFF" /><Setter Property="To" Value="#8A3FE8" /><Setter Property="Glyph" Value="{StaticResource IconRemotePlay}" /></Style>
+        <Style Selector="ios|AppTile.face.account"><Setter Property="From" Value="#5FE0D0" /><Setter Property="To" Value="#12A594" /><Setter Property="Glyph" Value="{StaticResource IconAccount}" /></Style>
+        <Style Selector="ios|AppTile.face.quiet"><Setter Property="From" Value="#B4B9C4" /><Setter Property="To" Value="#7B8190" /></Style>
+        <Style Selector="ios|AppTile.face.on"><Setter Property="From" Value="#4FD675" /><Setter Property="To" Value="#1FA84A" /></Style>
+        <Style Selector="ios|AppTile.face.late"><Setter Property="From" Value="#B4B9C4" /><Setter Property="To" Value="#7B8190" /><Setter Property="Glyph" Value="{StaticResource IconClock}" /></Style>
+        <Style Selector="ios|AppTile.face.bad"><Setter Property="From" Value="#FF7D6B" /><Setter Property="To" Value="#F0392B" /><Setter Property="Glyph" Value="{StaticResource IconAlertCircle}" /></Style>
+        <Style Selector="ios|AppTile.face.ok"><Setter Property="From" Value="#4FD675" /><Setter Property="To" Value="#1FA84A" /><Setter Property="Glyph" Value="{StaticResource IconCheck}" /></Style>
+    </UserControl.Styles>
+    <c:PageScroll>
+        <c:PageScroll.Header><c:PageHeader /></c:PageScroll.Header>
+        <c:ConsoleGate>
+            <Grid ColumnDefinitions="*,26,330">
+                <StackPanel>
+                    <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
+
+                    <!-- Ba thứ ứng dụng Remote Play hỏi, theo đúng thứ tự người dùng gặp -->
+                    <c:Group Header="{l:T RemotePage.Enter}">
+                        <c:RowStack>
+                            <c:Row Header="{l:T RemotePage.Address}" MinHeight="60">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SelectableTextBlock Classes="code" Text="{Binding Address.Text}" />
+                                    <ContentControl Content="{Binding Address}" ContentTemplate="{StaticResource Copy}" />
+                                </StackPanel>
+                            </c:Row>
+                            <c:Row Header="{l:T RemotePage.Account}" Detail="{Binding AccountOwner}" Info="{l:T RemotePage.Account.Info}" MinHeight="60">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SelectableTextBlock Classes="code" Classes.none="{Binding !Account.HasText}" Text="{Binding AccountText}" />
+                                    <ContentControl Content="{Binding Account}" ContentTemplate="{StaticResource Copy}" />
+                                </StackPanel>
+                            </c:Row>
+                            <c:Row Header="{l:T RemotePage.Pin}" MinHeight="60">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SelectableTextBlock Classes="code" Classes.none="{Binding !Pin.HasText}" Text="{Binding PinText}" />
+                                    <ContentControl Content="{Binding Pin}" ContentTemplate="{StaticResource Copy}" />
+                                </StackPanel>
+                            </c:Row>
+                        </c:RowStack>
+                    </c:Group>
+
+                    <c:Group Header="{l:T RemotePage.Users}" IsVisible="{Binding HasUsers}">
+                        <ItemsControl ItemsSource="{Binding Users}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack Inset="78" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RemoteUserRow">
+                                    <Grid ColumnDefinitions="Auto,*" Margin="20,13,16,14">
+                                        <!-- Như trang Tài khoản: chữ cái đầu trên nền tròn -->
+                                        <Border Width="42" Height="42" CornerRadius="21" Margin="0,0,16,0" VerticalAlignment="Top">
+                                            <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#A9B0BD" /><GradientStop Offset="1" Color="#7C8391" /></LinearGradientBrush></Border.Background>
+                                            <TextBlock Text="{Binding Initial}" FontFamily="{DynamicResource IosFontTitle}" FontSize="19" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" MinHeight="42">
+                                            <StackPanel Orientation="Horizontal" Spacing="9" Height="22">
+                                                <TextBlock Classes="t" Text="{Binding Name}" VerticalAlignment="Center" />
+                                                <Border Classes="tag" IsVisible="{Binding IsForeground}"><TextBlock Text="{l:T Account.InUse}" /></Border>
+                                            </StackPanel>
+                                            <TextBlock Classes="s" Text="{l:T Account.None}" IsVisible="{Binding !HasAccount}" />
+                                            <WrapPanel Margin="0,8,0,0" ItemSpacing="10" LineSpacing="8" IsVisible="{Binding HasAccount}">
+                                                <ContentControl Content="{Binding Base64}" ContentTemplate="{StaticResource Fact}" />
+                                                <ContentControl Content="{Binding Hex}" ContentTemplate="{StaticResource Fact}" />
+                                                <ContentControl Content="{Binding Number}" ContentTemplate="{StaticResource Fact}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:Group>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" c:Sticky.IsOn="True" VerticalAlignment="Top">
+                    <TextBlock Classes="lab" Text="{l:T RemotePage.Pair}" />
+                    <Panel>
+                        <ios:Card Name="Calm" Padding="26" VerticalAlignment="Top" IsVisible="{Binding !IsWaiting}">
+                            <StackPanel>
+                                <ios:AppTile Classes="face" Classes.ok="{Binding IsPaired}" Classes.bad="{Binding IsFailed}" Classes.late="{Binding IsExpired}" Classes.account="{Binding IsNoAccount}" Classes.on="{Binding IsConnected}" Classes.quiet="{Binding IsQuiet}"
+                                             Width="84" Height="84" HorizontalAlignment="Center" Margin="0,6,0,18" />
+                                <TextBlock Classes="h3" Text="{Binding FaceTitle}" TextAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding HasFaceTitle}" Margin="0,0,0,4" />
+                                <TextBlock Classes="s wrap" Text="{Binding FaceText}" TextAlignment="Center" />
+                                <Button Classes="primary wide" Content="{Binding ActText}" Command="{Binding ActCommand}" IsVisible="{Binding HasAct}" IsEnabled="{Binding IsIdle}" Margin="0,22,0,0" />
+                            </StackPanel>
+                        </ios:Card>
+
+                        <!-- Có mã: cùng mặt số với mọi việc đang chạy, các vạch tắt dần theo thời gian còn lại -->
+                        <ios:Card Name="Live" Classes="hero" Height="412" VerticalAlignment="Top" IsVisible="{Binding IsWaiting}">
+                            <Border CornerRadius="{DynamicResource IosHeroRadius}" ClipToBounds="True" TextElement.Foreground="White">
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="20">
+                                    <TextBlock Classes="t" Text="{l:T RemotePage.Pin}" />
+                                    <Panel Grid.Row="1" Width="206" Height="206" Margin="0,16,0,12">
+                                        <ios:TickDial Value="{Binding LeftPart}" Brush="#FFD046" TrackBrush="#42FFFFFF" />
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" AutomationProperties.Name="{Binding PinText}">
+                                            <TextBlock Classes="big" Text="{Binding PinTop}" FontSize="48" LetterSpacing="2" />
+                                            <TextBlock Classes="big" Text="{Binding PinBottom}" FontSize="48" LetterSpacing="2" Margin="0,-8,0,0" />
+                                        </StackPanel>
+                                    </Panel>
+                                    <TextBlock Grid.Row="2" Text="{Binding LeftText}" FontSize="15" FontWeight="SemiBold" FontFeatures="tnum" TextAlignment="Center" />
+                                    <TextBlock Grid.Row="3" Text="{l:T RemotePage.Waiting}" FontSize="13" Opacity="0.66" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    <Button Grid.Row="4" Classes="round onphoto" Width="46" Height="46" HorizontalAlignment="Center" VerticalAlignment="Bottom" Command="{Binding CancelPinCommand}" IsEnabled="{Binding IsIdle}"
+                                            ToolTip.Tip="{l:T Common.Cancel}" AutomationProperties.Name="{l:T Common.Cancel}"><PathIcon Data="{StaticResource IconClose}" /></Button>
+                                </Grid>
+                            </Border>
+                        </ios:Card>
+                    </Panel>
+                    <c:Group Margin="0,22,0,0" IsVisible="{Binding CanSwitch}">
+                        <c:Row Header="{l:T RemotePage.Switch}">
+                            <ToggleSwitch IsChecked="{Binding IsSwitchedOn, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{l:T RemotePage.Switch}" />
+                        </c:Row>
+                    </c:Group>
+                </StackPanel>
+            </Grid>
+        </c:ConsoleGate>
+    </c:PageScroll>
+</UserControl>

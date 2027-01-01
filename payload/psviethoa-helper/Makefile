@@ -177,6 +177,7 @@ test: host
 	python3 host/test_cheats.py $(HOST_BIN)
 	python3 host/test_tile.py $(HOST_BIN)
 	python3 host/test_games.py $(HOST_BIN)
+	python3 host/test_remote.py $(HOST_BIN)
 
 clean:
 	rm -rf $(BUILD)

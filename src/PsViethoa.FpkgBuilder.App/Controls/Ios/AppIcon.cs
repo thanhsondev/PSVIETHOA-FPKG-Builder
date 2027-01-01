@@ -20,6 +20,8 @@ public class AppIcon : Button
     public static readonly StyledProperty<string?> TextProperty = AvaloniaProperty.Register<AppIcon, string?>(nameof(Text));
     public static readonly StyledProperty<double> GlyphBoxProperty = AvaloniaProperty.Register<AppIcon, double>(nameof(GlyphBox), 20);
 
+    public static readonly StyledProperty<string?> ShortTextProperty = AvaloniaProperty.Register<AppIcon, string?>(nameof(ShortText));
+
     private AppTile? _tile;
 
     /// <summary>Hình nét vẽ trên lưới <see cref="GlyphBox"/>.</summary>
@@ -35,6 +37,9 @@ public class AppIcon : Button
     public Color To { get => GetValue(ToProperty); set => SetValue(ToProperty, value); }
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+
+    /// <summary>Tên ngắn, dùng khi chỗ dưới biểu tượng không đủ cho tên đầy đủ.</summary>
+    public string? ShortText { get => GetValue(ShortTextProperty); set => SetValue(ShortTextProperty, value); }
 
     /// <summary>Ô màu của biểu tượng: đưa cho <see cref="PageHost.ShowAsync"/> làm chỗ bắt đầu (đưa cả biểu tượng cũng được).</summary>
     public Visual Tile => _tile ?? (Visual)this;

@@ -26,6 +26,8 @@
     <StreamGeometry x:Key="IconGamepad">M6.6 5.6h6.8c2.3 0 3.6 1.5 4 3.7l.6 3.2c.3 1.6-.5 2.7-1.8 2.7-.9 0-1.5-.5-2.1-1.3l-.7-1H6.6l-.7 1c-.6.8-1.2 1.3-2.1 1.3-1.3 0-2.1-1.1-1.8-2.7l.6-3.2c.4-2.2 1.7-3.7 4-3.7Z M7 8.2v2.6M5.7 9.5h2.6M12.4 9.5h.01M14.4 8.6h.01</StreamGeometry>
     <StreamGeometry x:Key="IconDisk">M3.33 11.25 L5.17 5.33 A1.5 1.5 0 0 1 6.58 4.33 H13.42 A1.5 1.5 0 0 1 14.83 5.33 L16.67 11.25 V14.58 A1.25 1.25 0 0 1 15.42 15.83 H4.58 A1.25 1.25 0 0 1 3.33 14.58 Z M3.33 11.25 H16.67 M6.58 13.58 A0.25 0.25 0 1 1 6.08 13.58 A0.25 0.25 0 1 1 6.58 13.58 Z M9.08 13.58 A0.25 0.25 0 1 1 8.58 13.58 A0.25 0.25 0 1 1 9.08 13.58 Z</StreamGeometry>
     <StreamGeometry x:Key="IconDevices">M4.17 3.75 H15.83 A1.25 1.25 0 0 1 17.08 5 V12.08 A1.25 1.25 0 0 1 15.83 13.33 H4.17 A1.25 1.25 0 0 1 2.92 12.08 V5 A1.25 1.25 0 0 1 4.17 3.75 Z M10 13.33 V16.25 M6.67 16.25 H13.33</StreamGeometry>
+    <!-- Màn hình có dấu chơi: chơi từ xa -->
+    <StreamGeometry x:Key="IconRemotePlay">M4.6 4 H15.4 A1.8 1.8 0 0 1 17.2 5.8 V12 A1.8 1.8 0 0 1 15.4 13.8 H4.6 A1.8 1.8 0 0 1 2.8 12 V5.800 A1.8 1.8 0 0 1 4.6 4 Z M8.7 6.700 V11.1 L12.3 8.9 Z M7 16.6 H13</StreamGeometry>
     <StreamGeometry x:Key="IconCpu">M6.25 5 H13.75 A1.25 1.25 0 0 1 15 6.25 V13.75 A1.25 1.25 0 0 1 13.75 15 H6.25 A1.25 1.25 0 0 1 5 13.75 V6.25 A1.25 1.25 0 0 1 6.25 5 Z M8.17 8.17 H11.83 V11.83 H8.17 Z M7.92 5 V2.92 M12.08 5 V2.92 M7.92 17.08 V15 M12.08 17.08 V15 M5 7.92 H2.92 M5 12.08 H2.92 M17.08 7.92 H15 M17.08 12.08 H15</StreamGeometry>
     <StreamGeometry x:Key="IconAccount">M6.9,6.8 A3.1,3.1 0 1 0 13.1,6.8 A3.1,3.1 0 1 0 6.9,6.8 Z M3.9 16.2c.7-3 3-4.6 6.1-4.6s5.4 1.6 6.1 4.6</StreamGeometry>
     <StreamGeometry x:Key="IconBackup">M3.6 10a6.4 6.4 0 1 0 2-4.6L3.4 7.4M3.4 3.8v3.6H7 M10 6.6V10l2.4 1.6</StreamGeometry>
@@ -64,6 +66,7 @@
 
     <!-- Trạng thái và thông tin -->
     <StreamGeometry x:Key="IconAlert">M10 3.33 L17.5 16.25 H2.5 Z M10 8.33 V11.67 M10 13.92 V14</StreamGeometry>
+    <StreamGeometry x:Key="IconClock">M17.5 10 A7.5 7.5 0 1 1 2.5 10 A7.5 7.5 0 1 1 17.5 10 Z M10 5.8 V10 L12.8 11.700</StreamGeometry>
     <StreamGeometry x:Key="IconAlertCircle">M17.5 10 A7.5 7.5 0 1 1 2.5 10 A7.5 7.5 0 1 1 17.5 10 Z M10 6.25 V10.67 M10 13.42 V13.5</StreamGeometry>
     <StreamGeometry x:Key="IconInfo">M17.5 10 A7.5 7.5 0 1 1 2.5 10 A7.5 7.5 0 1 1 17.5 10 Z M10 9.33 V13.75 M10 6.5 V6.58</StreamGeometry>
     <StreamGeometry x:Key="IconCodeBrackets">M7.5 5.42 L3.33 10 L7.5 14.58 M12.5 5.42 L16.67 10 L12.5 14.58</StreamGeometry>

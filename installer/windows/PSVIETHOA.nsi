@@ -6,9 +6,9 @@
 ;   -DVERSION=2.1.6  -DDIST=<thư mục dist/win-x64>  -DOUTFILE=<đường dẫn Setup.exe>  -DICON=<app.ico>
 ;
 ; Chế độ cập nhật:  Setup.exe /S /UPDATE /D=<thư mục đang cài>   (/D= đứng cuối, không ngoặc kép)
-; Ứng dụng tự gọi khi người dùng bấm "Cập nhật ngay" (AppUpdater.StartSetupAsync), rồi thoát. Không hỏi gì: chờ ứng dụng thoát, cho bản mới
-; chạy thử, cài đè, mở lại ứng dụng. Bản mới không chạy được hoặc chờ quá lâu thì dừng TRƯỚC khi ghi đè; lần mở sau ứng dụng thấy phiên bản
-; chưa đổi và báo cho người dùng. Bản đã phát hành vẫn gọi với đúng các đối số này — đừng đổi tên.
+; Ứng dụng tự gọi khi người dùng bấm "Cập nhật ngay" (AppUpdater.StartSetupAsync), rồi thoát. Cửa sổ bộ cài hiện ra với thanh tiến độ, không hỏi gì:
+; đóng ứng dụng, cho bản mới chạy thử, cài đè, mở lại ứng dụng. Bản mới không chạy được hoặc ứng dụng không đóng được thì dừng TRƯỚC khi ghi đè; lần
+; mở sau ứng dụng thấy phiên bản chưa đổi và báo cho người dùng. Bản đã phát hành vẫn gọi với đúng các đối số này, kể cả /S — đừng đổi tên.
 
 Unicode true
 !include "MUI2.nsh"
@@ -42,7 +42,7 @@ InstallDirRegKey HKLM "${REGKEY}" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
-BrandingText "PSVIETHOA — Nguyễn Thanh Sơn & Ngô Phi Phương · Main project: Drakmor"
+BrandingText "PSVIETHOA — Nguyễn Thanh Sơn && Ngô Phi Phương · Main project: Drakmor"
 
 ; Phiên bản dạng số cho VIProductVersion (bản test có hậu tố như 2.2.0-test2 thì bỏ hậu tố).
 !ifndef VERSION_NUMERIC
@@ -56,6 +56,9 @@ VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "LegalCopyright" "© 2026 PSVIETHOA — Nguyễn Thanh Sơn & Ngô Phi Phương · Main project: Drakmor (LibProsperoPkg)"
 VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 
+; 1 = đang chạy ở chế độ cập nhật (/S /UPDATE).
+Var UpdateMode
+
 ; ---------- Giao diện ----------
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
@@ -66,9 +69,13 @@ VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 !define MUI_FINISHPAGE_RUN_TEXT "$(RunApp)"
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "$(UninstallNote)"
 
+; Khi cập nhật thì mọi thứ đã được trả lời trong ứng dụng: chỉ còn trang tiến độ.
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -82,6 +89,16 @@ LangString RunApp ${LANG_VIETNAMESE} "Mở ${APPNAME}"
 LangString RunApp ${LANG_ENGLISH} "Launch ${APPNAME}"
 LangString Need64 ${LANG_VIETNAMESE} "${APPNAME} cần Windows 64-bit."
 LangString Need64 ${LANG_ENGLISH} "${APPNAME} requires 64-bit Windows."
+LangString ClosingApp ${LANG_VIETNAMESE} "Đang đóng ${APPNAME}…"
+LangString ClosingApp ${LANG_ENGLISH} "Closing ${APPNAME}…"
+LangString CheckingNew ${LANG_VIETNAMESE} "Đang cho bản mới chạy thử…"
+LangString CheckingNew ${LANG_ENGLISH} "Trying out the new version…"
+LangString StillOpen ${LANG_VIETNAMESE} "${APPNAME} vẫn đang mở, có thể vì nó đang có việc chạy.$\r$\n$\r$\nBấm OK để đóng nó ngay (việc đang chạy sẽ bị dừng), hoặc Cancel để chưa cài lúc này."
+LangString StillOpen ${LANG_ENGLISH} "${APPNAME} is still open, perhaps because it has work running.$\r$\n$\r$\nPress OK to close it now (running work will be stopped), or Cancel to install later."
+LangString FileInUse ${LANG_VIETNAMESE} "Có chương trình khác đang giữ tệp này nên chưa thay được:$\r$\n$INSTDIR\${APPNAME}.exe$\r$\n$\r$\nĐóng chương trình đó rồi bấm Retry."
+LangString FileInUse ${LANG_ENGLISH} "Another program is using this file, so it cannot be replaced yet:$\r$\n$INSTDIR\${APPNAME}.exe$\r$\n$\r$\nClose that program, then press Retry."
+LangString CliRunning ${LANG_VIETNAMESE} "fpkg-cli đang chạy.$\r$\n$\r$\nChờ nó xong hoặc đóng nó, rồi bấm Retry."
+LangString CliRunning ${LANG_ENGLISH} "fpkg-cli is running.$\r$\n$\r$\nWait for it to finish or close it, then press Retry."
 LangString DokanPresent ${LANG_VIETNAMESE} "Driver Dokan đã có sẵn — bỏ qua bước cài driver."
 LangString DokanPresent ${LANG_ENGLISH} "Dokan driver already present — skipping the driver step."
 LangString DokanInstalling ${LANG_VIETNAMESE} "Đang bật gắn ảnh trực tiếp (cài driver Dokan kèm theo)…"
@@ -96,9 +113,6 @@ LangString UninstallNote ${LANG_VIETNAMESE} "Sẽ gỡ ${APPNAME} khỏi máy. D
 LangString UninstallNote ${LANG_ENGLISH} "${APPNAME} will be removed. The Dokan driver (shared by other apps) is kept; remove it separately from Apps & features if you no longer need it."
 
 ; ---------- Khởi tạo ----------
-; 1 = đang chạy ở chế độ cập nhật (/S /UPDATE).
-Var UpdateMode
-
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "$(Need64)"
@@ -114,9 +128,16 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   ${If} $UpdateMode = 1
-    Call WaitForApp
+    ; Ứng dụng gọi kèm /S, nhưng chạy ngầm thì cửa sổ của người dùng biến mất mà không có gì hiện ra thay.
+    SetSilent normal
   ${Else}
     !insertmacro MUI_LANGDLL_DISPLAY
+  ${EndIf}
+FunctionEnd
+
+Function SkipWhenUpdating
+  ${If} $UpdateMode = 1
+    Abort
   ${EndIf}
 FunctionEnd
 
@@ -129,8 +150,12 @@ Function LaunchApp
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APPNAME}.exe"'
 FunctionEnd
 
-; ---------- Chế độ cập nhật ----------
-; Windows không cho mở để ghi tệp của chương trình đang chạy: còn mở được nghĩa là nó đã thoát. $R4 = 1 khi tệp còn bị giữ.
+; ---------- Đóng ứng dụng đang mở ----------
+; Windows không cho ghi đè tệp của chương trình đang chạy. Dù là cập nhật hay người dùng tự mở Setup.exe, bộ cài tự đóng ứng dụng: xin từng cửa sổ đóng
+; lại như khi bấm nút đóng của nó (đang có việc thì chính ứng dụng hỏi người dùng), cái chỉ còn tiến trình mà không còn cửa sổ thì kết thúc luôn. Tìm theo
+; đúng đường dẫn của tệp chạy, không theo tên: bản .zip để ở thư mục khác cũng mang tên này và không liên quan.
+
+; Còn mở được tệp để ghi nghĩa là không ai chạy nó. $R4 = 1 khi tệp còn bị giữ.
 !macro CheckLocked PATH
   ${If} ${FileExists} "${PATH}"
     ClearErrors
@@ -143,32 +168,164 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; Chờ ứng dụng và fpkg-cli thoát, tối đa 60 giây; quá hạn thì dừng, chưa đụng tới gì.
-Function WaitForApp
-  StrCpy $R2 0
+; Chờ tệp $R1 được nhả, tối đa $R2 nửa giây. $R4 = 0 khi đã được nhả.
+Function WaitUnlocked
   ${Do}
     StrCpy $R4 0
-    !insertmacro CheckLocked "$INSTDIR\${APPNAME}.exe"
-    !insertmacro CheckLocked "$INSTDIR\fpkg-cli\fpkg-cli.exe"
+    !insertmacro CheckLocked "$R1"
     ${If} $R4 = 0
+    ${OrIf} $R2 < 1
       Return
     ${EndIf}
-    IntOp $R2 $R2 + 1
-    ${If} $R2 > 120
-      ${ExitDo}
-    ${EndIf}
+    IntOp $R2 $R2 - 1
     Sleep 500
   ${Loop}
-  ; Chỉ fpkg-cli còn chạy: cửa sổ của người dùng đã đóng nên phải mở lại. Chính ứng dụng còn chạy thì nó vẫn đang mở.
-  StrCpy $R4 0
-  !insertmacro CheckLocked "$INSTDIR\${APPNAME}.exe"
-  ${If} $R4 = 0
-    Call LaunchApp
+FunctionEnd
+
+; $R5 = đường dẫn tệp chạy của tiến trình số $R7; rỗng khi không đọc được.
+Function PathOfProcess
+  StrCpy $R5 ""
+  ; 0x1000 = PROCESS_QUERY_LIMITED_INFORMATION: đủ để đọc đường dẫn của tiến trình 64-bit từ bộ cài 32-bit.
+  System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i R7) p .R8'
+  ${If} $R8 <> 0
+    System::Call 'kernel32::QueryFullProcessImageNameW(p R8, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i .R9'
+    ${If} $R9 = 0
+      StrCpy $R5 ""
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p R8)'
+  ${EndIf}
+FunctionEnd
+
+; $R3 = số cửa sổ đang hiện của ứng dụng ($R1). $R0 = 1 thì đồng thời xin từng cái đóng lại.
+Function AppWindows
+  StrCpy $R3 0
+  StrCpy $R6 0
+  StrCpy $R2 0
+  ${Do}
+    FindWindow $R6 "" "" 0 $R6
+    IntOp $R2 $R2 + 1
+    ; Thứ tự cửa sổ có thể đổi giữa chừng: đừng đi vòng mãi.
+    ${If} $R6 = 0
+    ${OrIf} $R2 > 5000
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'user32::IsWindowVisible(p R6) i .R9'
+    ${If} $R9 = 0
+      ${Continue}
+    ${EndIf}
+    ; 4 = GW_OWNER: bảng chọn và hộp thoại có cửa sổ chủ, chỉ nói chuyện với cửa sổ chủ.
+    System::Call 'user32::GetWindow(p R6, i 4) p .R9'
+    ${If} $R9 <> 0
+      ${Continue}
+    ${EndIf}
+    System::Call 'user32::GetWindowThreadProcessId(p R6, *i .R7)'
+    Call PathOfProcess
+    ${If} $R5 == $R1
+      IntOp $R3 $R3 + 1
+      ${If} $R0 = 1
+        System::Call 'user32::PostMessageW(p R6, i ${WM_CLOSE}, p 0, p 0)'
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+FunctionEnd
+
+; Kết thúc mọi tiến trình chạy từ đúng tệp $R1.
+Function EndApp
+  System::Alloc 16384
+  Pop $R0
+  System::Call 'kernel32::K32EnumProcesses(p R0, i 16384, *i .R6) i .R9'
+  ${If} $R9 <> 0
+    IntOp $R6 $R6 / 4
+    StrCpy $R2 0
+    ${DoWhile} $R2 < $R6
+      IntOp $R3 $R2 * 4
+      IntOp $R3 $R0 + $R3
+      System::Call '*$R3(i .R7)'
+      IntOp $R2 $R2 + 1
+      Call PathOfProcess
+      ${If} $R5 == $R1
+        ; 1 = PROCESS_TERMINATE
+        System::Call 'kernel32::OpenProcess(i 1, i 0, i R7) p .R8'
+        ${If} $R8 <> 0
+          System::Call 'kernel32::TerminateProcess(p R8, i 1)'
+          System::Call 'kernel32::CloseHandle(p R8)'
+        ${EndIf}
+      ${EndIf}
+    ${Loop}
+  ${EndIf}
+  System::Free $R0
+FunctionEnd
+
+Function CloseApp
+  StrCpy $R1 "$INSTDIR\${APPNAME}.exe"
+  StrCpy $R2 0
+  ${If} $UpdateMode = 1
+    ; Ứng dụng vừa gọi bộ cài và đang tự đóng.
+    DetailPrint "$(ClosingApp)"
+    StrCpy $R2 20
+  ${EndIf}
+  Call WaitUnlocked
+  ${DoWhile} $R4 = 1
+    DetailPrint "$(ClosingApp)"
+    StrCpy $R0 1
+    Call AppWindows
+    ${If} $R3 > 0
+      StrCpy $R2 30
+    ${Else}
+      StrCpy $R2 4
+    ${EndIf}
+    Call WaitUnlocked
+    ${If} $R4 = 0
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R0 0
+    Call AppWindows
+    ${If} $R3 > 0
+      ${IfNot} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(StillOpen)" /SD IDCANCEL IDOK`
+        Call GiveUp
+      ${EndIf}
+    ${EndIf}
+    Call EndApp
+    StrCpy $R2 10
+    Call WaitUnlocked
+    ${If} $R4 = 1
+      ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(FileInUse)" /SD IDCANCEL IDRETRY`
+        Call GiveUp
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+
+  ; fpkg-cli đang làm theo lệnh của ai đó: không bao giờ đóng hộ.
+  StrCpy $R1 "$INSTDIR\fpkg-cli\fpkg-cli.exe"
+  StrCpy $R2 6
+  Call WaitUnlocked
+  ${DoWhile} $R4 = 1
+    ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CliRunning)" /SD IDCANCEL IDRETRY`
+      Call GiveUp
+    ${EndIf}
+    StrCpy $R2 2
+    Call WaitUnlocked
+  ${Loop}
+FunctionEnd
+
+; Chưa cài được, và chưa đụng tới gì. Cửa sổ của người dùng đã đóng vì việc cập nhật thì mở lại.
+Function GiveUp
+  ${If} $UpdateMode = 1
+    StrCpy $R4 0
+    !insertmacro CheckLocked "$INSTDIR\${APPNAME}.exe"
+    ${If} $R4 = 0
+      Call LaunchApp
+    ${EndIf}
   ${EndIf}
   SetErrorLevel 3
   Quit
 FunctionEnd
 
+Section "-CloseApp"
+  Call CloseApp
+SectionEnd
+
+; ---------- Chế độ cập nhật ----------
 Function .onInstSuccess
   ${If} $UpdateMode = 1
     Call LaunchApp
@@ -187,6 +344,7 @@ FunctionEnd
 Section "-SelfTest"
   ${If} $UpdateMode = 1
     InitPluginsDir
+    DetailPrint "$(CheckingNew)"
     SetOutPath "$PLUGINSDIR\selftest"
     File "${DIST}/app/${APPNAME}.exe"
     nsExec::Exec /TIMEOUT=120000 '"$PLUGINSDIR\selftest\${APPNAME}.exe" --update-self-test'
@@ -194,8 +352,10 @@ Section "-SelfTest"
     SetOutPath "$INSTDIR"
     RMDir /r "$PLUGINSDIR\selftest"
     ${If} $0 != "0"
+      ; Chưa ghi đè gì: mở lại bản đang có, chính nó nói cho người dùng biết.
+      Call LaunchApp
       SetErrorLevel 4
-      Abort
+      Quit
     ${EndIf}
   ${EndIf}
 SectionEnd
@@ -228,6 +388,10 @@ Section "-App"
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKLM "${UNINST_KEY}" "EstimatedSize" "$0"
+
+  ${If} $UpdateMode = 1
+    SetAutoClose true
+  ${EndIf}
 
   ; Cập nhật: đường dẫn không đổi nên lối tắt đang có vẫn dùng được; đừng tạo lại cái người dùng đã xoá.
   ${If} $UpdateMode = 0

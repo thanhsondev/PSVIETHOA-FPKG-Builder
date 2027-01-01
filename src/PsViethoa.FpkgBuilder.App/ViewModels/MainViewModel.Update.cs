@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
     /// <summary>Còn việc đang chạy ở bất kỳ trang nào (tạo gói, hàng chờ, truyền tệp, cài driver…): không khởi động lại để cập nhật lúc này.</summary>
     private bool HasRunningJob =>
         HasRunningBuild || IsInstallingDokan || Queue.IsBusy || Extraction.IsBusy || Ps4.IsBusy || Zstd.IsBusy ||
-        Ftp.IsBusy || Ftp.RemoteLoading || RemotePkg.IsBusy || Save.IsBusy || HasActivity;
+        Ftp.IsBusy || Ftp.RemoteLoading || RemotePkg.IsBusy || Save.IsBusy || HasActivity || RunningWork().Count > 0;
 
     partial void OnUpdateLabelChanged(string value) => NotifyUpdateBadge();
 

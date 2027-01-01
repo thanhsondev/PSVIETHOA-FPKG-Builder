@@ -129,6 +129,18 @@ public sealed class UpdaterOptions
     /// <summary>Tiến trình cài chờ ứng dụng cũ thoát; quá hạn thì bỏ, không đụng tới gì.</summary>
     public TimeSpan OldProcessTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>Chờ các cửa sổ khác của ứng dụng đóng lại theo lời xin, trước khi giao việc cài.</summary>
+    public TimeSpan CloseTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Không có cửa sổ lâu chừng này thì không phải đang mở ra mà là đã đóng rồi kẹt lại.</summary>
+    public TimeSpan StuckAfter { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Tiến trình còn cửa sổ không; null = không biết.</summary>
+    public Func<System.Diagnostics.Process, bool?> HasWindow { get; init; } = AppUpdater.HasWindow;
+
+    /// <summary>Xin một cửa sổ đóng lại, đúng như khi người dùng bấm nút đóng của nó.</summary>
+    public Action<System.Diagnostics.Process> AskToClose { get; init; } = process => process.CloseMainWindow();
+
     /// <summary>Chờ các cửa sổ khác / fpkg-cli thoát trước khi bỏ.</summary>
     public TimeSpan OtherInstanceTimeout { get; init; } = TimeSpan.FromSeconds(10);
 

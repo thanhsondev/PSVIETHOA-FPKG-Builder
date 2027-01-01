@@ -42,6 +42,7 @@ public sealed class HelperBuildTests
     [InlineData("4.0.0", "1.0.0", false)]
     [InlineData("3.5.0-test10", "3.5.0-test9", true)]
     [InlineData("1.0.1", "1.0.0", true)]
+    [InlineData("1.2.0", "1.0.1", true)]
     [InlineData("1.0.0", "1.0.0", false)]
     [InlineData("1.0.0", "2.0.0", false)]
     [InlineData("1.0.0", "0.9.0", true)]

@@ -187,6 +187,22 @@ public sealed class HelperClient(string host, int port = HelperPayload.ControlPo
     public async Task<ulong> SetAccountAsync(uint userId, ulong? accountId, CancellationToken ct = default) =>
         (await SendAsync(Short, ct, "ACCOUNT", userId.ToString("x8"), accountId?.ToString("x16") ?? "auto").ConfigureAwait(false)).Hex("account");
 
+    // ── Remote Play ──
+
+    /// <summary>Đọc hoặc đổi Remote Play của máy: bật, tắt, tạo mã PIN để ghép một thiết bị, bỏ mã đó. Helper tự chờ thiết bị và tự bỏ mã khi hết hạn, kể cả khi ứng dụng đã đóng.</summary>
+    public async Task<RemotePlayStatus> RemotePlayAsync(RemotePlayCommand command = RemotePlayCommand.Read, CancellationToken ct = default)
+    {
+        string[] fields = command switch
+        {
+            RemotePlayCommand.NewPin => ["REMOTEPLAY", "pin"],
+            RemotePlayCommand.Cancel => ["REMOTEPLAY", "cancel"],
+            RemotePlayCommand.TurnOn => ["REMOTEPLAY", "on"],
+            RemotePlayCommand.TurnOff => ["REMOTEPLAY", "off"],
+            _ => ["REMOTEPLAY"],
+        };
+        return RemotePlayStatus.Parse(await SendAsync(command == RemotePlayCommand.NewPin ? TimeSpan.FromSeconds(40) : Short, ct, fields).ConfigureAwait(false));
+    }
+
     // ── Save ──
 
     public async Task<IReadOnlyList<ConsoleSave>> SavesAsync(uint? userId = null, CancellationToken ct = default)

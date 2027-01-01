@@ -18,6 +18,7 @@ public enum AppPage
     Saves,
     SaveResign,
     Cheats,
+    RemotePlay,
     Payloads,
     Accounts,
     Backup,

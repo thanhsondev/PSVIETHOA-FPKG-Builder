@@ -14,7 +14,7 @@
 
     <!-- Bóng của thẻ và của kính vẽ ra ngoài khung: khung chứa không được cắt. -->
     <!-- Tên tệp, tên game, đường dẫn, mã trong giao diện viết từ phải sang (Services/Direction.cs gắn lớp này). Đứng đầu tệp để mọi cách canh chữ khác thắng nó -->
-    <Style Selector="TextBlock.ltr"><Setter Property="FlowDirection" Value="LeftToRight" /><Setter Property="TextAlignment" Value="{DynamicResource UiStart}" /></Style>
+    <Style Selector=":is(TextBlock).ltr"><Setter Property="FlowDirection" Value="LeftToRight" /><Setter Property="TextAlignment" Value="{DynamicResource UiStart}" /></Style>
 
     <Style Selector=":is(UserControl)"><Setter Property="ClipToBounds" Value="False" /></Style>
     <Style Selector="ios|GlassPanel, ios|MiniPlayer, ios|PillBar, ios|AppIcon"><Setter Property="ClipToBounds" Value="False" /></Style>

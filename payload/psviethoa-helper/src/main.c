@@ -153,6 +153,7 @@ void psvh_run_command(char *line, const char *peer, reply_t *r, int *stop, int f
     else if (!strcmp(c, "CLOSE")) cmd_close_game(r);
     else if (!strcmp(c, "USERS")) cmd_users(r);
     else if (!strcmp(c, "ACCOUNT")) cmd_account(argc, argv, r);
+    else if (!strcmp(c, "REMOTEPLAY")) cmd_remoteplay(argc, argv, r);
     else if (!strcmp(c, "SAVES")) cmd_saves(argc, argv, r);
     else if (!strcmp(c, "SAVE_OPEN")) cmd_save_open(argc, argv, r);
     else if (!strcmp(c, "SAVE_CLOSE")) cmd_save_close(argc, argv, r);
@@ -544,6 +545,7 @@ int main(void) {
     close(g_listener);
     page_stop();
     cheats_stop();
+    remoteplay_stop();
     /* Thoát giữa một lệnh Sony có thể làm treo dịch vụ của máy, và giữa lúc ghi save thì để lại dở dang: đợi cả hai xong rồi giữ khoá tới khi thoát. */
     saves_quiesce(20000);
     games_quiesce(20000);

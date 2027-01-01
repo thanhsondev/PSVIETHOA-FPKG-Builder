@@ -24,7 +24,7 @@ public static partial class AppUpdater
     public static async Task<UpdateHandoff> LaunchInstallerAsync(StagedUpdate staged, string folder, CancellationToken cancellationToken, UpdaterOptions? options = null)
     {
         options ??= UpdaterOptions.Default;
-        if (IsRunning(staged.Layout.Programs, Environment.ProcessId))
+        if (!await CloseOthersAsync(staged.Layout, options, cancellationToken).ConfigureAwait(false))
         {
             throw new UpdateException(UpdateFailure.OtherInstance, Loc.T("Updater.Error.OtherInstance"));
         }
@@ -267,14 +267,15 @@ public static partial class AppUpdater
         UpdateLock? gate = null;
         try
         {
-            if (!WaitForExit(plan.OldProcessId, plan.OldProcessStartedUtc, options.OldProcessTimeout))
+            if (!WaitForExit(plan.OldProcessId, plan.OldProcessStartedUtc, options))
             {
                 result.Outcome = UpdateOutcome.OldStillRunning;
                 return result;
             }
 
+            var asked = new HashSet<int>();
             var deadline = Environment.TickCount64 + (long)options.OtherInstanceTimeout.TotalMilliseconds;
-            while ((gate ??= TryLock(plan.StateFolder)) == null || IsRunning(plan.Programs, Environment.ProcessId))
+            while ((gate ??= TryLock(plan.StateFolder)) == null || CloseOthers(plan.Programs, plan.Executable, options, asked) != OthersLeft.None)
             {
                 if (Environment.TickCount64 > deadline)
                 {
@@ -408,14 +409,21 @@ public static partial class AppUpdater
     /// <summary>
     /// Chờ bản cũ thoát hẳn; false = quá hạn mà nó vẫn chạy. Lúc đang thoát có một khoảnh khắc tiến trình còn đó nhưng không đọc được gì, nên phải
     /// xem lại chứ không kết luận từ một lần. macOS / Linux: không đọc được suốt 3 giây thì nó chỉ còn cái tên (cha nó chưa nhận mã thoát), không
-    /// giữ tệp nào nữa; Windows không có trạng thái đó.
+    /// giữ tệp nào nữa; Windows không có trạng thái đó. Ngược lại trên Windows biết được cửa sổ của nó đã đóng: kẹt ở đó quá <see cref="UpdaterOptions.StuckAfter"/>
+    /// thì kết thúc hộ, chứ không bỏ cả lượt cập nhật.
     /// </summary>
-    private static bool WaitForExit(int processId, DateTime? startedUtc, TimeSpan timeout)
+    private static bool WaitForExit(int processId, DateTime? startedUtc, UpdaterOptions options)
     {
         const int pollMilliseconds = 100, unreadableLimit = 3000 / pollMilliseconds;
-        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        var begun = Environment.TickCount64;
+        var deadline = begun + (long)options.OldProcessTimeout.TotalMilliseconds;
         for (var unreadable = 0; ; Thread.Sleep(pollMilliseconds))
         {
+            if (Environment.TickCount64 - begun > options.StuckAfter.TotalMilliseconds)
+            {
+                EndWindowless(processId, startedUtc, options);
+            }
+
             var alive = IsAlive(processId, startedUtc);
             unreadable = alive == null ? unreadable + 1 : 0;
             if (alive == false || (unreadable >= unreadableLimit && !OperatingSystem.IsWindows()))
@@ -427,6 +435,24 @@ public static partial class AppUpdater
             {
                 return false;
             }
+        }
+    }
+
+    /// <summary>Kết thúc bản cũ khi cửa sổ của nó đã đóng mà nó không thoát được.</summary>
+    private static void EndWindowless(int processId, DateTime? startedUtc, UpdaterOptions options)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (IsAlive(processId, startedUtc) == true && options.HasWindow(process) == false)
+            {
+                // Chỉ một mình nó: tiến trình đang chạy đoạn này là con của nó.
+                process.Kill();
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            // Vừa tự thoát.
         }
     }
 
@@ -472,7 +498,10 @@ public static partial class AppUpdater
     /// Có tiến trình nào (trừ <paramref name="exceptProcessId"/>) đang chạy một trong các tệp này không: cửa sổ khác của ứng dụng có thể đang tạo
     /// gói bằng bộ công cụ trong thư mục cài, fpkg-cli cũng vậy — không được rút tệp dưới chân chúng.
     /// </summary>
-    public static bool IsRunning(IReadOnlyList<string> programs, int exceptProcessId)
+    public static bool IsRunning(IReadOnlyList<string> programs, int exceptProcessId) => Running(programs, exceptProcessId).Any();
+
+    /// <summary>Từng tiến trình như thế và tệp nó đang chạy. Tiến trình được trả lại cho hệ điều hành ngay sau lượt của nó.</summary>
+    private static IEnumerable<(Process Process, string Path)> Running(IReadOnlyList<string> programs, int exceptProcessId)
     {
         // Linux và macOS cắt tên tiến trình dài, nên so phần đầu rồi mới đọc đường dẫn đầy đủ (đọc của mọi tiến trình thì chậm).
         var names = programs.Select(program => OperatingSystem.IsWindows() ? Path.GetFileNameWithoutExtension(program) : Path.GetFileName(program)).ToList();
@@ -480,6 +509,7 @@ public static partial class AppUpdater
         {
             using (process)
             {
+                string? path = null;
                 try
                 {
                     var name = process.ProcessName;
@@ -488,19 +518,19 @@ public static partial class AppUpdater
                         continue;
                     }
 
-                    if (process.MainModule?.FileName is { } path && programs.Any(program => string.Equals(program, path, PathComparison)))
-                    {
-                        return true;
-                    }
+                    path = process.MainModule?.FileName;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
                     // Vừa thoát, hoặc của tài khoản khác.
                 }
+
+                if (path != null && programs.Any(program => string.Equals(program, path, PathComparison)))
+                {
+                    yield return (process, path);
+                }
             }
         }
-
-        return false;
     }
 
     /// <summary>

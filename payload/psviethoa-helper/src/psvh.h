@@ -188,6 +188,12 @@ void saves_quiesce(unsigned wait_ms);
 /* Lúc helper khởi động: dọn bản xem còn sót, giữ lại bản sửa chưa ghi của lượt trước. */
 void saves_start(void);
 
+/* ── remoteplay.c ───────────────────────────────────────────────────────── */
+
+int  cmd_remoteplay(int argc, char **argv, reply_t *r);
+/* Bỏ mã PIN còn dùng được trước khi helper dừng. */
+void remoteplay_stop(void);
+
 /* ── sysinfo.c ──────────────────────────────────────────────────────────── */
 
 /* Game đang chạy (kể cả tạm dừng ở nền), để hiện cho người dùng. 1 khi có, 0 khi không, -1 khi không đọc được danh sách tiến trình. */

@@ -151,6 +151,7 @@ public partial class MainWindow : Window
         AppPage.Cleanup => ("Cleanup", () => new CleanupView { DataContext = vm.Storage }),
         AppPage.Saves => ("Saves", () => new SavesView { DataContext = vm.Saves }),
         AppPage.Cheats => ("Cheats", () => new CheatsView { DataContext = vm.Cheats }),
+        AppPage.RemotePlay => ("RemotePlay", () => new RemotePlayView { DataContext = vm.RemotePlay }),
         AppPage.Payloads => ("Payloads", () => new PayloadsView { DataContext = vm.Payloads }),
         AppPage.Accounts => ("Accounts", () => new AccountsView { DataContext = vm.Accounts }),
         AppPage.Backup => ("Backup", () => new BackupView { DataContext = vm.Backup }),
@@ -303,6 +304,7 @@ public partial class MainWindow : Window
         _closeAsked = false;
         if (_closeConfirmed)
         {
+            ExitGuard.Arm();
             Close();
         }
     }

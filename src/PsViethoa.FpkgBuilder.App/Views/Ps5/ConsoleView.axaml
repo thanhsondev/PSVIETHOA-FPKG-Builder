@@ -103,15 +103,18 @@
 
                     <!-- Biểu tượng -->
                     <ios:Card Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Padding="8,0">
-                        <UniformGrid Name="Apps" Columns="4" RowSpacing="5" VerticalAlignment="Center">
+                        <UniformGrid Name="Apps" Columns="5" RowSpacing="5" VerticalAlignment="Center">
+                            <UniformGrid.Styles><Style Selector="ios|AppIcon"><Setter Property="Padding" Value="1,6" /></Style></UniformGrid.Styles>
                             <ios:AppIcon Glyph="{StaticResource IconGamepad}" From="#5B62FF" To="#2B23D4" Text="{l:T Nav.Games}" Tag="{x:Static shell:AppPage.Games}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconFolder}" From="#4CC2FF" To="#0A84FF" Text="{l:T Nav.Files}" Tag="{x:Static shell:AppPage.Files}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconSave}" From="#4FD675" To="#1FA84A" Text="{l:T Nav.Saves}" Tag="{x:Static shell:AppPage.Saves}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconCheat}" From="#FFD046" To="#FF9F0A" Text="{l:T Nav.Cheats}" Tag="{x:Static shell:AppPage.Cheats}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconRemotePlay}" From="#C98BFF" To="#8A3FE8" Text="{l:T Nav.RemotePlay}" ShortText="{l:T Nav.RemotePlay.Short}" Tag="{x:Static shell:AppPage.RemotePlay}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconBolt}" From="#4A4A50" To="#1C1C1F" Text="{l:T Nav.Payloads}" Tag="{x:Static shell:AppPage.Payloads}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconAccount}" From="#5FE0D0" To="#12A594" Text="{l:T Nav.Accounts}" Tag="{x:Static shell:AppPage.Accounts}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconBackup}" From="#FF7D6B" To="#F0392B" Text="{l:T Nav.Backup}" Tag="{x:Static shell:AppPage.Backup}" Click="App_Click" />
                             <ios:AppIcon Glyph="{StaticResource IconBroom}" From="#B4B9C4" To="#7B8190" Text="{l:T Nav.Cleanup}" Tag="{x:Static shell:AppPage.Cleanup}" Click="App_Click" />
+                            <ios:AppIcon Glyph="{StaticResource IconDisk}" From="#7FA0D8" To="#3F5F9E" Text="{l:T Nav.Storage}" Tag="{x:Static shell:AppPage.Storage}" Click="App_Click" />
                         </UniformGrid>
                     </ios:Card>
                 </Grid>

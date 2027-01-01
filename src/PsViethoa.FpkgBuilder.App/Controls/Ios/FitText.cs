@@ -10,7 +10,25 @@ public sealed class FitText : TextBlock
 {
     private const double Least = 0.8;
 
+    /// <summary>Thu nhỏ quá chừng này thì lạc lõng giữa các tên bên cạnh: có tên ngắn thì dùng tên ngắn.</summary>
+    private const double Short = 0.93;
+
+    public static readonly StyledProperty<string?> ShortTextProperty = AvaloniaProperty.Register<FitText, string?>(nameof(ShortText));
+
     private double _room = double.PositiveInfinity;
+
+    /// <summary>Tên thay thế khi tên đầy đủ không vừa.</summary>
+    public string? ShortText { get => GetValue(ShortTextProperty); set => SetValue(ShortTextProperty, value); }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ShortTextProperty)
+        {
+            InvalidateTextLayout();
+            InvalidateMeasure();
+        }
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -26,7 +44,7 @@ public sealed class FitText : TextBlock
     protected override TextLayout CreateTextLayout(string? text)
     {
         TextLayout Lay(double size, bool cut) => new(text ?? string.Empty, new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), size, Foreground, TextAlignment, TextWrapping.NoWrap,
-            cut ? TextTrimming.CharacterEllipsis : TextTrimming.None, maxWidth: cut ? _room : double.PositiveInfinity, letterSpacing: LetterSpacing);
+            cut ? TextTrimming.CharacterEllipsis : TextTrimming.None, flowDirection: FlowDirection, maxWidth: cut ? _room : double.PositiveInfinity, letterSpacing: LetterSpacing);
 
         var full = Lay(FontSize, false);
         if (double.IsInfinity(_room) || full.Width <= _room)
@@ -36,6 +54,11 @@ public sealed class FitText : TextBlock
 
         var part = Math.Max(Least, _room / full.Width * 0.995);
         full.Dispose();
+        if (part < Short && ShortText is { Length: > 0 } brief && brief != text)
+        {
+            return CreateTextLayout(brief);
+        }
+
         return Lay(FontSize * part, part <= Least);
     }
 }

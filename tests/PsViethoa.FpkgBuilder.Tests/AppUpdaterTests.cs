@@ -900,6 +900,211 @@ public sealed class AppUpdaterTests : IDisposable
         Assert.Equal("old exe", File.ReadAllText(layout.ExecutablePath));
     }
 
+    // ===================== Đóng những gì còn mở =====================
+
+    /// <summary>
+    /// Chương trình chỉ biết chờ. Chép /bin/sleep thì không được: macOS giết ngay bản sao của tệp hệ thống, có bản Linux thì mọi lệnh nằm chung một tệp và phân biệt nhau bằng tên. Null = máy không có
+    /// trình biên dịch C.
+    /// </summary>
+    private static readonly Lazy<byte[]?> Waiter = new(() =>
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "ping.exe"));
+        }
+
+        var folder = Directory.CreateTempSubdirectory("psviethoa-waiter-").FullName;
+        try
+        {
+            var source = Write(Path.Combine(folder, "waiter.c"), "#include <unistd.h>\nint main(void) { sleep(90); return 0; }\n");
+            using var cc = Process.Start(new ProcessStartInfo("cc", ["-o", Path.Combine(folder, "waiter"), source]) { RedirectStandardError = true });
+            return cc != null && cc.WaitForExit(30000) && cc.ExitCode == 0 ? File.ReadAllBytes(Path.Combine(folder, "waiter")) : null;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            RobustDelete.Tree(folder);
+        }
+    });
+
+    /// <summary>Một tiến trình thật chạy từ đúng tệp này, đóng vai cửa sổ khác của ứng dụng, fpkg-cli hay bản cũ chưa thoát.</summary>
+    private static Process StartFrom(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, Waiter.Value!);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var process = Process.Start(new ProcessStartInfo(path, OperatingSystem.IsWindows() ? "-n 90 127.0.0.1" : string.Empty) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        Assert.True(SpinWait.SpinUntil(() => process.MainModule?.FileName is { Length: > 0 }, TimeSpan.FromSeconds(5)));
+        return process;
+    }
+
+    /// <summary>Bản đang cài có một cửa sổ khác đang mở, và bản mới đã chuẩn bị xong.</summary>
+    private (StagedUpdate Staged, Process Other) StagedWithAnotherWindow()
+    {
+        var layout = CreateLinuxInstall();
+
+        // Mang tên khác: macOS 27 giết ngay tệp chạy trần có tên kết thúc bằng ".App", vì nó trông như một gói ứng dụng.
+        var other = StartFrom(Path.Combine(layout.AppPath, "fpkg-builder"));
+        var update = Path.Combine(layout.StagingParent, AppUpdater.FolderPrefix + "test");
+        CreateStaged(update, withCli: false);
+        var runner = Executable(Path.Combine(update, "runner", "psviethoa-runner"), "touch \"$(dirname \"$2\")/ready\"; sleep 30");
+
+        // macOS: /var là liên kết tới /private/var, tiến trình thì báo đường dẫn thật.
+        return (new StagedUpdate(layout with { ExecutablePath = other.MainModule!.FileName }, OldVersion, NewVersion, "x", "x", update, runner), other);
+    }
+
+    private Task<UpdateHandoff> LaunchAsync(StagedUpdate staged, UpdaterOptions options) =>
+        AppUpdater.LaunchInstallerAsync(staged, Path.Combine(_root, "state"), CancellationToken.None, options);
+
+    /// <summary>Lỗi gặp trên Windows: còn một cửa sổ khác đang mở thì bản cập nhật chỉ báo lỗi, bắt người dùng tự đi tìm mà đóng.</summary>
+    [Fact]
+    public async Task LaunchInstaller_ClosesAnotherWindowOfTheApp()
+    {
+        if (OperatingSystem.IsWindows() || Waiter.Value == null)
+        {
+            return; // tiến trình cài giả là kịch bản sh
+        }
+
+        var (staged, other) = StagedWithAnotherWindow();
+        using (other)
+        {
+            var asked = new List<int>();
+            using var handoff = await LaunchAsync(staged, new UpdaterOptions
+            {
+                HasWindow = _ => true,
+                AskToClose = process =>
+                {
+                    asked.Add(process.Id);
+                    _ = Task.Delay(400).ContinueWith(_ => other.Kill());
+                },
+            });
+            Assert.Equal([other.Id], asked);
+            Assert.True(other.WaitForExit(2000));
+            handoff.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task LaunchInstaller_StopsWhenTheOtherWindowHasWorkToDo()
+    {
+        if (Waiter.Value == null)
+        {
+            return;
+        }
+
+        var (staged, other) = StagedWithAnotherWindow();
+        using (other)
+        {
+            var asked = 0;
+            var ex = await Assert.ThrowsAsync<UpdateException>(() => LaunchAsync(staged, new UpdaterOptions { CloseTimeout = TimeSpan.FromMilliseconds(900), HasWindow = _ => true, AskToClose = _ => asked++ }));
+            Assert.Equal(UpdateFailure.OtherInstance, ex.Reason);
+            Assert.Equal(1, asked); // hỏi đi hỏi lại thì người dùng thấy một loạt hộp thoại
+            Assert.False(other.HasExited);
+            other.Kill();
+        }
+    }
+
+    /// <summary>Đã đóng cửa sổ mà kẹt lúc thoát: người dùng không thấy gì để đóng cả. Vừa mở, chưa kịp hiện cửa sổ thì không phải như vậy.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(60, false)]
+    public async Task LaunchInstaller_EndsOnlyWhatLostItsWindow(int stuckAfterSeconds, bool ends)
+    {
+        if (Waiter.Value == null)
+        {
+            return;
+        }
+
+        var (staged, other) = StagedWithAnotherWindow();
+        using (other)
+        {
+            var options = new UpdaterOptions
+            {
+                CloseTimeout = TimeSpan.FromMilliseconds(ends ? 8000 : 700), StuckAfter = TimeSpan.FromSeconds(stuckAfterSeconds), HasWindow = _ => false, AskToClose = _ => Assert.Fail("asked"),
+            };
+            if (ends && OperatingSystem.IsWindows())
+            {
+                await Assert.ThrowsAnyAsync<Exception>(() => LaunchAsync(staged, options)); // tới được bước chạy tiến trình cài giả (kịch bản sh)
+            }
+            else if (ends)
+            {
+                using var handoff = await LaunchAsync(staged, options);
+                handoff.Cancel();
+            }
+            else
+            {
+                Assert.Equal(UpdateFailure.OtherInstance, (await Assert.ThrowsAsync<UpdateException>(() => LaunchAsync(staged, options))).Reason);
+            }
+
+            Assert.Equal(ends, other.WaitForExit(ends ? 3000 : 0));
+            if (!ends)
+            {
+                other.Kill();
+            }
+        }
+    }
+
+    /// <summary>fpkg-cli đang tạo gói thì không bị đụng tới, và khi đằng nào cũng chưa cài được thì cửa sổ khác cũng không bị đóng oan.</summary>
+    [Fact]
+    public async Task LaunchInstaller_NeverClosesTheCommandLine()
+    {
+        if (Waiter.Value == null)
+        {
+            return;
+        }
+
+        var (staged, other) = StagedWithAnotherWindow();
+        using var cli = StartFrom(Path.Combine(_root, "installed", "fpkg-cli", AppUpdater.CliFileName(UpdatePlatform.Linux)));
+        using (other)
+        {
+            var layout = staged.Layout with { CliFolder = Path.GetDirectoryName(cli.MainModule!.FileName) };
+            var watch = Stopwatch.StartNew();
+            var ex = await Assert.ThrowsAsync<UpdateException>(() => LaunchAsync(staged with { Layout = layout }, new UpdaterOptions { HasWindow = _ => true, AskToClose = _ => Assert.Fail("asked") }));
+            Assert.Equal(UpdateFailure.OtherInstance, ex.Reason);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "waited " + watch.Elapsed);
+            Assert.False(cli.HasExited);
+            Assert.False(other.HasExited);
+            cli.Kill();
+            other.Kill();
+        }
+    }
+
+    /// <summary>Tiến trình cài: cửa sổ của bản cũ đã đóng mà nó kẹt lại thì kết thúc hộ rồi cài; cửa sổ còn mở (người dùng đổi ý) thì không bao giờ.</summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void Apply_EndsTheOldVersionOnlyWhenItsWindowIsGone(bool window, int exitCode)
+    {
+        if (Waiter.Value == null)
+        {
+            return;
+        }
+
+        var layout = CreateLinuxInstall();
+        var plan = CreatePlan(layout, withCli: false);
+        using var old = StartFrom(Path.Combine(_root, "elsewhere", "old-version"));
+        plan.OldProcessId = old.Id;
+        plan.OldProcessStartedUtc = old.StartTime.ToUniversalTime();
+        var options = new UpdaterOptions
+        {
+            OldProcessTimeout = TimeSpan.FromSeconds(window ? 1 : 15), StuckAfter = TimeSpan.FromMilliseconds(300), HasWindow = _ => window, Relaunch = _ => { },
+        };
+        Assert.Equal(exitCode, AppUpdater.Apply(SavePlan(plan), options));
+        Assert.Equal(!window, old.WaitForExit(window ? 0 : 3000));
+        Assert.Equal(window ? "old exe" : "new exe", File.ReadAllText(layout.ExecutablePath));
+        if (window)
+        {
+            old.Kill();
+        }
+    }
+
     // ===================== Đồ nghề =====================
 
     private static byte[] RandomBytes(int length)
