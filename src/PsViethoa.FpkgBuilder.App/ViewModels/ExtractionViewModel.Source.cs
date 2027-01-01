@@ -9,6 +9,7 @@ using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Models;
 using PsViethoa.FpkgBuilder.Core.Ps5;
 using PsViethoa.FpkgBuilder.Core.Services;
+using PsViethoa.FpkgBuilder.Core.Services.Delta;
 
 namespace PsViethoa.FpkgBuilder.App.ViewModels;
 
@@ -31,7 +32,8 @@ public sealed partial class ExtractionViewModel
 
     public string? PackageNeed => HasPackage || IsLoading ? null : Loc.T("Extract.EmptyHint");
 
-    public string? PackageKind => HasPackage ? ".pkg" : null;
+    /// <summary>Bản update nhận bằng dấu trong ruột tệp (LIH thay vì FIH), không nhìn tên: đổi tên vẫn hiện đúng.</summary>
+    public string? PackageKind => !HasPackage ? null : _info?.Kind == PackageContainerKind.Update ? Loc.T("InstallPage.Tag.Update") : ".pkg";
 
     public string? PackageFile => HasPackagePath ? SourceFormats.NameOf(PackagePath) : null;
 
@@ -51,7 +53,7 @@ public sealed partial class ExtractionViewModel
     public SourceTone PackageTone => PackageChoices != null || Mismatch?.Target != null || (NeedsBase && _baseProblem == null) ? SourceTone.Plain : SourceTone.Error;
 
     /// <summary>Đọc bản update với gói nào.</summary>
-    public string? PackageNoteText => PackageNote ?? (CanExtract && UpdateBase.Count > 0 ? Loc.F("Extract.Base.With", string.Join(", ", UpdateBase.Select(SourceFormats.NameOf))) : null);
+    public string? PackageNoteText => PackageNote ?? (CanExtract && UpdateBase.Count > 0 ? Loc.F(_baseFound ? "Extract.Base.Found" : "Extract.Base.With", string.Join(", ", UpdateBase.Select(SourceFormats.NameOf))) : null);
 
     public string? PackageFixText => Mismatch?.TargetText ?? (NeedsBase ? Loc.T("Extract.Base.Pick") : null);
 
@@ -76,7 +78,7 @@ public sealed partial class ExtractionViewModel
     }
 
     [RelayCommand]
-    private Task UsePackageAsync(string path) => AcceptAsync(path);
+    private Task UsePackageAsync(string path) => OpenAsync(path);
 
     // ───────── Bản update cần gói gốc ─────────
 
@@ -90,6 +92,31 @@ public sealed partial class ExtractionViewModel
     public string? BlockedBanner => NeedsBase ? null : BlockedReason;
 
     private string? _baseProblem;
+
+    /// <summary>Gói gốc do app tự tìm thấy, không phải người dùng chọn.</summary>
+    private bool _baseFound;
+
+    /// <summary>Những nơi khác có thể có gói gốc: trang Update và thư mục xuất của khung chính.</summary>
+    public Func<IEnumerable<string>>? KnownFolders { get; set; }
+
+    /// <summary>
+    /// Gói gốc nằm gần bản update hoặc ở nơi vừa dùng thì tự lấy, khỏi bắt người dùng chọn. Nhận bằng mã băm ghi trong bản update nên không thể nhầm gói. Tìm quá
+    /// 5 giây (ổ mạng, ổ đang ngủ) thì thôi: thẻ gói vẫn có nút chọn tay như trước.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> FindBaseAsync(string update, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(5));
+        var more = KnownFolders?.Invoke().ToList() ?? [];
+        try
+        {
+            return await Task.Run(() => UpdateBaseFinder.Find(update, UpdateBaseFinder.Near(update).Concat(more), limit.Token) ?? [], cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
 
     [RelayCommand]
     private async Task PickBaseAsync() =>
@@ -112,6 +139,7 @@ public sealed partial class ExtractionViewModel
         }
 
         _baseProblem = null;
+        _baseFound = false;
         UpdateBase = [main, .. files.Where(file => file != main && file != PackagePath.Trim())];
         StartLoad();
     }
@@ -121,6 +149,20 @@ public sealed partial class ExtractionViewModel
         _baseProblem = Loc.F("Patch.InstalledMismatch", update);
         UpdateBase = [];
         Dispatcher.UIThread.Post(StartLoad);
+    }
+
+    /// <summary>Gói gốc của đúng game mà bản update đang mở thuộc về (cùng mã game trong Content ID).</summary>
+    private static bool IsBaseOf(string file, string updateId)
+    {
+        try
+        {
+            var found = PkgProbe.Read(file);
+            return found.Role == PackageRole.Base && found.TitleId.Length > 0 && updateId.Contains(found.TitleId, StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static PackageRole? RoleOf(string file)
@@ -174,7 +216,7 @@ public sealed partial class ExtractionViewModel
         if (packages.Count == 1)
         {
             _nextPackageNote = Loc.F("Source.Took", Path.GetFileName(packages[0]));
-            _ = AcceptAsync(packages[0]);
+            _ = OpenAsync(packages[0]);
         }
         else if (packages.Count > 1)
         {

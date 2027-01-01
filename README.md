@@ -6,9 +6,9 @@
 
 Turn a game folder into a PS5 or PS4 package, send it to the console,<br />and look after the console from the same window.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="docs/media/get-linux.png" alt="Download for Linux" height="58" /></a>
 
 [Tiếng Việt](docs/README.vi.md) | [First start](#download-and-install) | [Connect your PS5](#connect-your-ps5) | [Command line](#command-line) | [Changelog](CHANGELOG.md)
@@ -141,7 +141,7 @@ Version 4.0.0 on a Mac with Apple M5 Pro. The games were read from an external S
 | PS5 DLC packages | God of War Ragnarök (`PPSA08330`) | 3 packages, 15.4 GB of data → 8.2 GB | 1 min 3 s |
 | PS4 Merge Base + Update | Red Dead Redemption (`CUSA36843`) | 9.0 GB package | 55 s |
 
-Installing, file transfers, saves, cheats and the page on the console were tested on a PS5 Pro with firmware 10.20.
+Installing, file transfers, saves, cheats and the page on the console were tested on a PS5 Pro with firmware 10.20. PSVIETHOA Helper knows firmware 1.00 to 14.42.
 
 The Linux builds were tested in clean Debian containers: PS5 package and update, PS4 base and update, ZSTD. Test builds of 4.0 ran on a Windows PC, the released Windows files have not.
 <!-- tested:end -->
@@ -186,6 +186,8 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 </details>
 
 ## New in 4.0
+
+**4.0.1** adds firmware 14.40 and 14.42. Open an update package on *Extract* and the app finds its base package by itself, and after an update build it lists which of your files are in the update.
 
 The console pages, the new interface, the browser extension, the languages and the self-update are new in this version. Two more things matter if you come from 3.x:
 

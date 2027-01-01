@@ -280,6 +280,135 @@ public sealed class DeltaUpdateTests(DeltaUpdateTests.OldEngineBase oldEngineBas
         Assert.Empty(Directory.EnumerateFileSystemEntries(request.TemporaryFolder));
     }
 
+    /// <summary>
+    /// "Tệp tôi bỏ vào thư mục update có nằm trong gói không": tạo xong thì ghép với gói gốc và so từng byte. Tệp đã sửa và tệp mới thì nói là đã vào, tệp giống hệt
+    /// bản đang cài thì nói là không đổi gì, và ghép ra khác nguồn thì bị phát hiện.
+    /// </summary>
+    [Fact]
+    public async Task UpdateFolder_IsComparedWithWhatTheUpdateGivesBack()
+    {
+        if (!CanBuild)
+        {
+            return;
+        }
+
+        var source = MakeSource("game");
+        var basePackage = await BuildBase(source, "base");
+        var folder = Path.Combine(_root, "only-changes");
+        Directory.CreateDirectory(Path.Combine(folder, "data"));
+        string changed = Path.Combine(folder, "data", "c_small.txt"), added = Path.Combine(folder, "data", "moi.bin"), empty = Path.Combine(folder, "data", "rong.bin");
+        File.WriteAllBytes(changed, Text(77, 40_000));
+        File.WriteAllBytes(added, Random(78, 9_500_000));
+        File.WriteAllBytes(empty, []);
+        var same = Directory.EnumerateFiles(Path.Combine(source, "data"), "*", SearchOption.AllDirectories).First(file => Path.GetFileName(file) != "c_small.txt" && new FileInfo(file).Length > 1000);
+        var sameName = Path.GetRelativePath(source, same).Replace('\\', '/');
+        var copy = Path.Combine(folder, sameName);
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(same, copy);
+        var request = Request(folder, "merged", "01.001.000", basePackage);
+        request.SdkPatchExactSource = false;
+        request.SdkPatchOutput = SdkPatchOutput.UpdateOnly;
+        var log = new List<LogEntry>();
+        var outcome = await new BuildEngine().BuildAsync(request, entry => { lock (log) { log.Add(entry); } }, null, CancellationToken.None);
+
+        Assert.Equal(3, outcome.UpdatedFiles);
+        var inside = Assert.Single(log, entry => entry.Level == LogLevel.Success && entry.Message.Contains("data/moi.bin", StringComparison.Ordinal));
+        Assert.Contains("data/c_small.txt", inside.Message);
+        Assert.DoesNotContain(sameName, inside.Message);
+        Assert.Contains(log, entry => entry.Message.Contains(sameName + " (", StringComparison.Ordinal) && !entry.Message.Contains("data/moi.bin", StringComparison.Ordinal));
+
+        // Tệp nguồn đổi sau khi tạo: ghép ra không còn giống nó nữa. Đổi một byte ở cuối tệp nhiều đoạn, và đổi cỡ.
+        IReadOnlyList<UpdatedFile> Check(params string[] files) => UpdateFolderCheck.Run(basePackage, [], outcome.OutputPath, files.Select(file => (Path.GetRelativePath(folder, file), file)), Passcode, null, CancellationToken.None);
+        Assert.All(Check(changed, added, empty, copy), file => Assert.True(file.Inside));
+        using (var stream = File.Open(added, FileMode.Open, FileAccess.ReadWrite))
+        {
+            stream.Seek(-1, SeekOrigin.End);
+            var last = stream.ReadByte();
+            stream.Seek(-1, SeekOrigin.End);
+            stream.WriteByte((byte)(last ^ 1));
+        }
+
+        File.AppendAllText(changed, "x");
+        Assert.All(Check(changed, added), file => Assert.False(file.Inside));
+    }
+
+    /// <summary>
+    /// Mở một bản update để giải nén thì app tự tìm gói gốc ở gần nó: nhận bằng dấu và mã băm trong ruột tệp, nên đổi tên cũng vẫn đúng, và không bao giờ lấy nhầm
+    /// gói khác của cùng game.
+    /// </summary>
+    [Fact]
+    public async Task BaseOfAnUpdate_IsFoundByWhatIsInTheFiles()
+    {
+        if (!CanBuild)
+        {
+            return;
+        }
+
+        var source = MakeSource("game");
+        var basePackage = await BuildBase(source, "game-pkg");
+        Change(source, "new-file");
+        var (first, whole) = await BuildUpdate(Request(source, "one-pkg", "01.001.000", basePackage));
+        Change(source, "byte-in-random");
+        var last = Request(source, "two-pkg", "01.002.000", basePackage);
+        last.InstalledUpdates = [first];
+        var (second, _) = await BuildUpdate(last);
+        // Gói cùng game nhưng dựng từ nội dung khác: không phải gói gốc của hai bản update trên.
+        var other = await BuildBase(source, "other-pkg");
+
+        IReadOnlyList<string>? Find(string update) => UpdateBaseFinder.Find(update, UpdateBaseFinder.Near(update), CancellationToken.None);
+        Assert.Equal([basePackage], Find(first));
+        // Gói đầy đủ đi kèm của bản trước chính là trạng thái bản sau đứng trên: một tệp đó là đủ.
+        Assert.Equal([whole], Find(second));
+        AssertContents(source, whole, [second]);
+        File.Delete(whole);
+        Assert.Equal([basePackage, first], Find(second));
+        AssertContents(source, basePackage, [.. Find(second)!.Skip(1), second]);
+
+        // Đổi tên cả ba: bản update vẫn là bản update, gói gốc vẫn là gói gốc.
+        string Rename(string file, string name)
+        {
+            var to = Path.Combine(Path.GetDirectoryName(file)!, name);
+            File.Move(file, to);
+            return to;
+        }
+
+        var renamedBase = Rename(basePackage, "UPDATE_ten nham.pkg");
+        var renamedFirst = Rename(first, "goi goc.pkg");
+        var renamedSecond = Rename(second, "a.pkg");
+        Assert.Equal([renamedBase, renamedFirst], Find(renamedSecond));
+        Assert.Equal(PackageContainerKind.Update, PackageInspector.Inspect(renamedFirst, Passcode, CancellationToken.None).Kind);
+        Assert.NotEqual(PackageContainerKind.Update, PackageInspector.Inspect(renamedBase, Passcode, CancellationToken.None).Kind);
+
+        // Thiếu một mắt thì không có câu trả lời, chứ không lấy tạm gói khác.
+        File.Move(renamedFirst, Path.Combine(Path.GetDirectoryName(renamedFirst)!, "goi goc.bak"));
+        Assert.Null(Find(renamedSecond));
+        File.Delete(renamedBase);
+        Assert.True(File.Exists(other));
+        Assert.Null(Find(renamedSecond));
+    }
+
+    /// <summary>Tìm gói gốc không được đi vào thư mục nhà hay sang ổ khác: macOS hiện hộp hỏi quyền vào Desktop, Documents, và đó không phải chỗ của ứng dụng.</summary>
+    [Fact]
+    public void BaseOfAnUpdate_IsNeverLookedForInTheHomeFolder()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal([home], UpdateBaseFinder.Near(Path.Combine(home, "UPDATE_x.pkg")));
+        var downloads = Path.Combine(home, "Downloads");
+        var near = UpdateBaseFinder.Near(Path.Combine(downloads, "UPDATE_x.pkg")).ToList();
+        Assert.Equal(downloads, near[0]);
+        Assert.All(near, folder => Assert.StartsWith(downloads, folder));
+        if (!OperatingSystem.IsWindows())
+        {
+            var drive = UpdateBaseFinder.Near("/Volumes/USB-khong-co-that/UPDATE_x.pkg").ToList();
+            Assert.Equal(["/Volumes/USB-khong-co-that"], drive);
+        }
+
+        // Thư mục thường thì vẫn nhìn sang hàng xóm: gói gốc hay nằm ở "Tên game-pkg" bên cạnh.
+        var root = Directory.CreateDirectory(Path.Combine(_root, "near")).FullName;
+        var sister = Directory.CreateDirectory(Path.Combine(root, "game-pkg")).FullName;
+        Assert.Contains(sister, UpdateBaseFinder.Near(Path.Combine(root, "update-pkg", "UPDATE_x.pkg")));
+    }
+
     // ===================== Từ chối =====================
 
     [Fact]

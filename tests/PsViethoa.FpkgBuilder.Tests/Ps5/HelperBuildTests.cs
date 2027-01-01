@@ -59,12 +59,31 @@ public sealed class HelperBuildTests
         // Cùng cách tính với PSVH_BUILD trong Makefile: shasum của từng tệp, tên theo thứ tự byte, rồi băm cả danh sách.
         var home = Path.Combine(root, "payload", "psviethoa-helper");
         var list = new StringBuilder();
-        foreach (var name in Sources(home, "src").Concat(Sources(home, "page").Where(name => !name.StartsWith("page/tests/", StringComparison.Ordinal) && !name.StartsWith("page/demo/", StringComparison.Ordinal) && name != "page/README.md")))
+        foreach (var name in Sources(home, "src").Concat(Sources(home, "page").Where(name => !name.StartsWith("page/tests/", StringComparison.Ordinal) && !name.StartsWith("page/demo/", StringComparison.Ordinal) && name != "page/README.md"))
+            .Concat(Sources(home, "third_party/sdk-crt")))
         {
             list.Append(Hash(File.ReadAllBytes(Path.Combine(home, name)))).Append("  ").Append(name).Append('\n');
         }
 
         Assert.Equal(Hash(Encoding.UTF8.GetBytes(list.ToString()))[..8], HelperPayload.Build);
+    }
+
+    /// <summary>
+    /// Firmware nằm ngoài bảng của mã khởi động thì helper tắt trước cả dòng đầu tiên. Bài này hỏng khi tệp được build bằng mã khởi động cũ của SDK,
+    /// hoặc khi thay third_party/sdk-crt mà làm rơi một bản.
+    /// </summary>
+    [Theory]
+    [InlineData("10.20")]
+    [InlineData("13.60")]
+    [InlineData("14.20")]
+    [InlineData("14.22")]
+    [InlineData("14.23")]
+    [InlineData("14.40")]
+    [InlineData("14.42")]
+    public void Helper_KnowsTheFirmware(string firmware)
+    {
+        var number = Convert.ToUInt32(firmware.Replace(".", string.Empty, StringComparison.Ordinal) + "0000", 16);
+        Assert.True(HelperPayload.Elf().AsSpan().IndexOf(BitConverter.GetBytes(number)) > 0, firmware);
     }
 
     private static IEnumerable<string> Sources(string home, string folder) =>

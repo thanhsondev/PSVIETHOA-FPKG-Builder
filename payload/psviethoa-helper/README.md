@@ -49,5 +49,5 @@ GNU GPL 3.0 or later ([LICENSE](LICENSE)). The desktop app is a separate program
 | Install call and credentials (`src/install.c`, `creds.c`) | after ps5upload and [PS5 Dump Forge](https://github.com/quer3q/ps5-dump-forge) | GPL-3.0-or-later |
 | HTTP page and PSVIETHOA tile (`src/page.c`, `src/tile.c`) | original code, with the tile staging and safety ideas ported from [ps5upload](https://github.com/phantomptr/ps5upload) (`webui_tile.c`, `register.c`) | GPL-3.0-or-later |
 | Account slots (`src/accounts.c`) | [offact](https://github.com/ps5-payload-dev/offact), via ps5upload | GPL-3.0 |
-| Startup code | PS5 Payload SDK, John Törnblom | GPL-3.0-or-later |
+| Startup code (`third_party/sdk-crt`, with three small changes listed in its README) | [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk), John Törnblom; firmware 14.23 to 14.42 by EchoStretch | GPL-3.0-or-later |
 | [SQLite](https://sqlite.org) | D. Richard Hipp and others | Public domain |

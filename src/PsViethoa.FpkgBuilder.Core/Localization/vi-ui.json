@@ -271,6 +271,7 @@
   "Extract.After": "Sau khi giải nén",
   "Extract.Base.None": "Trong các tệp vừa chọn không có gói gốc.",
   "Extract.Base.Pick": "Chọn gói gốc…",
+  "Extract.Base.Found": "Đây là bản update. App đã tự tìm thấy gói gốc của nó: {0}.",
   "Extract.Base.With": "Đọc cùng gói gốc: {0}.",
   "Extract.Check": "Kiểm tra gói",
   "Extract.ChooseFiles": "Chọn từng tệp",

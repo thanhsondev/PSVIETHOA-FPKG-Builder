@@ -37,12 +37,76 @@ public sealed partial class BuildEngine
 
     private static string ContentVersion(byte[] paramJson) => (string?)JsonNode.Parse(paramJson)?["contentVersion"] ?? "—";
 
+    /// <summary>
+    /// Ghép bản update vừa tạo với gói đang cài rồi so với thư mục update của người dùng: nói tệp nào đã vào, tệp nào vốn giống bản đang cài. Không so được (lỗi đọc)
+    /// thì chỉ cảnh báo, vì bản thân gói đã qua các bước kiểm tra trước.
+    /// </summary>
+    /// <param name="taken">Các tệp của thư mục update đã vào gói nguyên vẹn; trống khi nguồn là cả bản game mới.</param>
+    /// <param name="ownEngine">Gói do engine của ứng dụng ghi: ghép ra khác nguồn là gói hỏng, lượt tạo phải dừng.</param>
+    /// <returns>Số tệp thật sự đổi; null khi không có gì để so.</returns>
+    private static async Task<int?> ConfirmUpdateFolderAsync(BuildRequest request, string updatePath, IReadOnlyList<(string Name, string Source)> taken, bool ownEngine, ProgressTracker tracker, Action<LogEntry> log, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
+    {
+        if (taken.Count == 0 || string.IsNullOrWhiteSpace(request.SdkReferencePackage))
+        {
+            return null;
+        }
+
+        IReadOnlyList<UpdatedFile> files;
+        try
+        {
+            files = await Task.Run(
+                () => UpdateFolderCheck.Run(Path.GetFullPath(request.SdkReferencePackage!), request.InstalledUpdates, updatePath, taken, request.Passcode, request.TemporaryFolder, cancellationToken, percent => progress?.Report(tracker.UpdatePhasePercent(percent))),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            log(new LogEntry(LogLevel.Warning, Loc.F("Patch.FolderUnchecked", ex.GetBaseException().Message)));
+            return null;
+        }
+
+        if (files.Where(file => !file.Inside).ToList() is { Count: > 0 } wrong)
+        {
+            // Gói do công cụ của Sony ghi thì chỗ sai dễ là cách đọc ở đây hơn là chính gói: nói rõ cho người dùng, nhưng không vứt một bản update có thể vẫn tốt.
+            var text = Loc.F("Patch.FolderWrong", Names(wrong));
+            log(new LogEntry(LogLevel.Error, text));
+            if (ownEngine)
+            {
+                throw new InvalidDataException(text);
+            }
+        }
+
+        var changed = files.Where(file => file.Changed && file.Inside).ToList();
+        var same = files.Where(file => !file.Changed).ToList();
+        if (changed.Count > 0)
+        {
+            log(new LogEntry(LogLevel.Success, Loc.F("Patch.FolderInside", changed.Count, Names(changed))));
+        }
+
+        if (same.Count > 0)
+        {
+            log(new LogEntry(changed.Count == 0 ? LogLevel.Warning : LogLevel.Info, Loc.F("Patch.FolderSame", same.Count, Names(same))));
+        }
+
+        return changed.Count;
+
+        // Tệp lớn nói trước: đó thường là tệp người dùng quan tâm.
+        static string Names(IReadOnlyList<UpdatedFile> list) =>
+            string.Join(", ", list.OrderByDescending(file => file.Size).Take(12).Select(file => $"{file.Path} ({Formatters.Size(file.Size)})")) + (list.Count > 12 ? ", …" : string.Empty);
+    }
+
+    private static bool IsUnder(string path, string folder)
+    {
+        var relative = Path.GetRelativePath(folder, path);
+        return relative != "." && !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+    }
+
     private static async Task<BuildOutcome> BuildNativeUpdateAsync(
         BuildRequest request,
         DeltaReference reference,
         NativePackageProject project,
         string work,
         IReadOnlyList<string>? dlcEmu,
+        string? updateFolder,
         ProgressTracker tracker,
         Stopwatch stopwatch,
         Action<string> report,
@@ -121,6 +185,10 @@ public sealed partial class BuildEngine
                 : new LogEntry(LogLevel.Warning, Loc.F("Plan.DlcEmuMissingInPackage", string.Join(", ", missing))));
         }
 
+        // Dự án ghi đường dẫn thật của tệp (macOS: /var là liên kết tới /private/var), nên thư mục update cũng phải theo đường dẫn thật.
+        var updateRoot = updateFolder == null ? null : SonySdkProject.RealPath(updateFolder);
+        IReadOnlyList<(string, string)> taken = updateRoot == null ? [] : project.Files.Where(file => !file.Executable && file.Source is { } from && IsUnder(from, updateRoot)).Select(file => (file.Path, file.Source!)).ToList();
+        var updatedFiles = updatePath == null ? null : await ConfirmUpdateFolderAsync(request, updatePath, taken, ownEngine: true, tracker, log, progress, cancellationToken).ConfigureAwait(false);
         if (updatePath != null)
         {
             log(new LogEntry(LogLevel.Warning, request.InstalledUpdates.Count == 0
@@ -131,7 +199,7 @@ public sealed partial class BuildEngine
         stopwatch.Stop();
         progress?.Report(tracker.Complete());
         var kept = updatePath ?? fullPath!;
-        return new BuildOutcome(kept, [], verification with { Length = new FileInfo(kept).Length }, stopwatch.Elapsed);
+        return new BuildOutcome(kept, [], verification with { Length = new FileInfo(kept).Length }, stopwatch.Elapsed) { UpdatedFiles = updatedFiles };
 
         async Task AcceptAsync(ContentVerification result, string? packagePath)
         {

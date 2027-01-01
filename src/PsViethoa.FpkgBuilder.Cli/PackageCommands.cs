@@ -109,7 +109,7 @@ internal static class PackageCommands
         var quiet = arguments.Has("quiet", "q");
 
         var info = PackageInspector.Inspect(path, passcode, CancellationToken.None);
-        var chain = Installed(arguments, path);
+        var chain = Installed(arguments, path) ?? FoundBase(path);
         if (!info.CanExtract && chain == null)
         {
             Console.Error.WriteLine(info.ExtractBlockedReason);
@@ -190,6 +190,18 @@ internal static class PackageCommands
         arguments.Get("base") is { Length: > 0 } basePath && DeltaUpdateView.IsUpdateFile(updatePath)
             ? [basePath, .. arguments.GetAll("installed-update"), updatePath]
             : null;
+
+    /// <summary>Bản update mà không kèm --base: tự tìm gói gốc ở gần nó, nhận bằng mã băm ghi trong bản update.</summary>
+    private static string[]? FoundBase(string path)
+    {
+        if (!DeltaUpdateView.IsUpdateFile(path) || UpdateBaseFinder.Find(path, UpdateBaseFinder.Near(path), CancellationToken.None) is not { } chain)
+        {
+            return null;
+        }
+
+        Console.Error.WriteLine(Loc.F("Extract.Base.Found", string.Join(", ", chain)));
+        return [.. chain, path];
+    }
 
     private static bool TryGetPackage(Arguments arguments, out string path)
     {

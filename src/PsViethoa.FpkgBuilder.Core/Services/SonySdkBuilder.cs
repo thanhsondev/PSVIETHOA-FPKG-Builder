@@ -15,6 +15,9 @@ public sealed record SonySdkBuildResult(string OutputPath, string ProjectPath, s
 {
     /// <summary>sdkVersion / requiredSystemSoftwareVersion của param.json chuẩn hoá đưa cho SDK (để biết SDK có ghi lại khác đi không).</summary>
     public (string? Sdk, string? Required) ParamVersions { get; init; }
+
+    /// <summary>Bản update: những tệp của thư mục update đã vào gói nguyên vẹn (không kể tệp được sửa hay thay khi chuẩn bị).</summary>
+    public IReadOnlyList<string> UpdateFiles { get; init; } = [];
 }
 
 /// <summary>
@@ -445,7 +448,12 @@ public static class SonySdkBuilder
                 log(new LogEntry(LogLevel.Success, Loc.F("Patch.Done", Path.GetFileName(finalPath), Formatters.Size(new FileInfo(finalPath).Length), Path.GetFileName(finalRemastered), Formatters.Size(new FileInfo(finalRemastered).Length))));
                 progress(PhaseCatalog.SdkConvert, 100, null);
                 CleanIntermediate(request, projectPath, scenarioPath, assetsFolder, logFolder, stem, log);
-                return new SonySdkBuildResult(finalPath, projectPath, logFolder, warnings, null, finalRemastered) { ParamVersions = paramVersions };
+                var touched = project.RepairedSelfs.Select(item => item.Relative).Concat(plan.Replace.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                return new SonySdkBuildResult(finalPath, projectPath, logFolder, warnings, null, finalRemastered)
+                {
+                    ParamVersions = paramVersions,
+                    UpdateFiles = project.OverlayReplaced.Concat(project.OverlayAdded).Where(name => !touched.Contains(name)).ToList(),
+                };
             }
 
             // Bộ công cụ fix6 (profile direct-v3): img_create đã ghi thẳng gói PLAINTEXT_NOAUTH — chỉ đổi tên, không còn bước chuyển đổi.

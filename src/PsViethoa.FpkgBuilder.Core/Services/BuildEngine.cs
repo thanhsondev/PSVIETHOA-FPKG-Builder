@@ -892,6 +892,8 @@ public sealed partial class BuildEngine
                 await Task.Run(() => ConfirmDlcEmuInPackage(request, result.RemasteredPath, patchDlcEmu, log, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
+            var updatedFiles = await ConfirmUpdateFolderAsync(request, result.OutputPath, plan.OverlayRoot is { } updateRoot ? result.UpdateFiles.Select(name => (name, Path.Combine(updateRoot, name.Replace('/', Path.DirectorySeparatorChar)))).ToList() : [], ownEngine: false, tracker, log, progress, cancellationToken).ConfigureAwait(false);
+
             // Người dùng chọn tệp xuất ra: Publishing Tools luôn ghi cả hai, tệp không cần bị xoá SAU khi đã kiểm tra cấu trúc. Hai tệp chuyển
             // đổi qua lại được bằng img_convert (remastered ⇄ patch + gói base), nên không mất gì.
             var keptPath = result.OutputPath;
@@ -914,7 +916,7 @@ public sealed partial class BuildEngine
 
             stopwatch.Stop();
             progress?.Report(tracker.Complete());
-            return new BuildOutcome(keptPath, result.Warnings.ToArray(), verification with { Length = new FileInfo(keptPath).Length }, stopwatch.Elapsed);
+            return new BuildOutcome(keptPath, result.Warnings.ToArray(), verification with { Length = new FileInfo(keptPath).Length }, stopwatch.Elapsed) { UpdatedFiles = updatedFiles };
         }
 
         var dlcEmu = await Task.Run(() => ExpectedDlcEmuPaths(request, appFolder, plan.OverlayRoot), cancellationToken).ConfigureAwait(false);

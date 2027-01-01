@@ -467,6 +467,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
         {
             UpdateBase = [];
             _baseProblem = null;
+            _baseFound = false;
         }
 
         if (!File.Exists(path))
@@ -515,6 +516,13 @@ public sealed partial class ExtractionViewModel : ObservableObject
             cancellationToken.ThrowIfCancellationRequested();
             IconImage = icon;
             Log(LogLevel.Info, Loc.F("Extract.Inspected", path));
+
+            if (info.Kind == PackageContainerKind.Update && UpdateBase.Count == 0 && _baseProblem == null)
+            {
+                UpdateBase = await FindBaseAsync(path, cancellationToken);
+                _baseFound = UpdateBase.Count > 0;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
 
             var chain = info.Kind == PackageContainerKind.Update ? UpdateBase : [];
             if (info.CanList || chain.Count > 0)
@@ -1235,7 +1243,7 @@ public sealed partial class ExtractionViewModel : ObservableObject
             new FilePickerFileType(Loc.T("Pick.AllFiles")) { Patterns = ["*"] });
         if (file != null)
         {
-            await AcceptAsync(file);
+            await OpenAsync(file);
         }
     }
 

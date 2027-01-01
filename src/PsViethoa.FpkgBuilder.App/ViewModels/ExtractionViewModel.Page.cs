@@ -15,16 +15,22 @@ public sealed partial class ExtractionViewModel
     /// <summary>Hỏi khung chính xem gói này có thuộc PS4 không; true = đã lo xong, đừng nạp ở đây.</summary>
     public Func<string, Task<bool>>? BelongsElsewhere { get; set; }
 
-    /// <summary>Gói vừa chọn hoặc thả vào trang.</summary>
+    /// <summary>Gói vừa thả vào trang.</summary>
     public async Task AcceptAsync(string path)
     {
-        // Đang mở một bản update mà thả gói gốc vào: đó là phần còn thiếu, không phải gói mới để xem.
-        if (NeedsBase && File.Exists(path) && await Task.Run(() => RoleOf(path)) == PackageRole.Base)
+        // Đang mở một bản update mà thả gói gốc của chính game đó vào: đó là phần còn thiếu, không phải gói mới để xem.
+        if (NeedsBase && File.Exists(path) && _info?.ContentId is { Length: > 0 } update && await Task.Run(() => IsBaseOf(path, update)))
         {
             await UseBaseAsync([path]);
             return;
         }
 
+        await OpenAsync(path);
+    }
+
+    /// <summary>Gói chọn bằng nút "Tệp…": đã bấm đổi gói thì luôn đổi. Bản 4.0.0 đoán gói gốc ở cả đây, nên đang mở bản update thì không sang gói khác được.</summary>
+    private async Task OpenAsync(string path)
+    {
         if (BelongsElsewhere is not { } check || !await check(path))
         {
             LoadPackage(path);

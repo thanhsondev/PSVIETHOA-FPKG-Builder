@@ -2933,7 +2933,7 @@ public sealed partial class MainViewModel : ObservableObject
         // Bản update: thư mục nguồn thường chỉ có tệp đã sửa nên so dung lượng với nó không nói lên gì.
         ResultRatio = _sourceBytes > 0 && !_jobIsUpdate
             ? Loc.F("Result.Ratio", Formatters.Size(_sourceBytes), Formatters.Size(v.Length), (v.Length * 100.0 / _sourceBytes).ToString("0.#"))
-            : string.Empty;
+            : outcome.UpdatedFiles is { } changed ? Loc.F("Result.UpdateParts", changed) : string.Empty;
         HasResult = true;
     }
 

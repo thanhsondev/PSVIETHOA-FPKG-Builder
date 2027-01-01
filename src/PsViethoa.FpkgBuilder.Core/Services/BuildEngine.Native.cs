@@ -266,7 +266,7 @@ public sealed partial class BuildEngine
             var diskFull = diskFullRetry == null ? null : (Func<string, bool>)AskDiskFull;
             if (reference != null)
             {
-                var updated = await BuildNativeUpdateAsync(request, reference, project, work, dlcEmu, tracker, stopwatch, Report, (done, all, written) => Show(tracker.ReportBytes(done, all, written, true)), diskFull, log, progress, cancellationToken).ConfigureAwait(false);
+                var updated = await BuildNativeUpdateAsync(request, reference, project, work, dlcEmu, plan.OverlayRoot, tracker, stopwatch, Report, (done, all, written) => Show(tracker.ReportBytes(done, all, written, true)), diskFull, log, progress, cancellationToken).ConfigureAwait(false);
                 await KeepProjectAsync().ConfigureAwait(false);
                 return updated;
             }

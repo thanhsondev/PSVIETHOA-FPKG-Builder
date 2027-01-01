@@ -9,7 +9,7 @@ BUILD  := build
 PSVH_VERSION ?= $(shell sed -n 's:.*<HelperVersion>\([^<]*\)</HelperVersion>.*:\1:p' ../../Directory.Build.props | head -1)
 PAGE_INPUTS := $(shell find page -type f ! -path 'page/tests/*' ! -path 'page/demo/*' ! -path 'page/README.md' ! -path '*/__pycache__/*' ! -name '*.pyc' -print 2>/dev/null | LC_ALL=C sort)
 # Thứ tự byte (LC_ALL=C): cùng mã nguồn thì mọi máy ra cùng một mã, và bài test HelperBuildTests tính lại được.
-PSVH_INPUTS := $(shell find src -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print 2>/dev/null | LC_ALL=C sort) $(PAGE_INPUTS)
+PSVH_INPUTS := $(shell find src -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print 2>/dev/null | LC_ALL=C sort) $(PAGE_INPUTS) $(shell find third_party/sdk-crt -type f -print 2>/dev/null | LC_ALL=C sort)
 PSVH_BUILD ?= $(shell for f in $(PSVH_INPUTS); do shasum -a 256 "$$f"; done | shasum -a 256 | cut -c1-8)
 PSVH_META := $(BUILD)/psvh_build.h
 PAGE_DATA := $(BUILD)/page_data.c
@@ -17,6 +17,7 @@ FTPSRV := third_party/ftpsrv
 CACHE  ?= ../../.cache
 CHEATS := third_party/ps5upload-cheats
 AES    := third_party/tiny-aes-c
+CRT    := third_party/sdk-crt
 
 # SQLite (public domain): đọc và cập nhật savedata.db / app.db của máy. Không firmware nào có sẵn libSceSqlite.
 SQLITE_VERSION := 3550000
@@ -69,6 +70,26 @@ PS5_OBJS := $(patsubst src/%.c,$(BUILD)/ps5/%.o,$(SRCS)) $(BUILD)/ps5/page_data.
 # Mọi lần đọc / ghi nhân đi qua một khoá chung (src/cheats_mem.c), kể cả lời gọi bên trong mã khởi động của SDK.
 PS5_LINK := -Wl,--wrap=kernel_copyin -Wl,--wrap=kernel_copyout
 
+# Mã khởi động (crt1.o) dựng từ third_party/sdk-crt thay cho tệp có sẵn trong SDK: biết firmware mới hơn bản SDK đã phát hành, và không tắt ngang
+# khi một lần dò trong nhân không thấy gì. Cờ dịch và cách gộp giống crt/Makefile của SDK.
+CRT1      := $(BUILD)/ps5/crt1.o
+CRT_OBJS  := $(addprefix $(BUILD)/ps5/crt/,$(addsuffix .o,crt syscall klog nid kernel rtld rtld_so rtld_sprx rtld_payload rtld_dlfcn mdbg patch kernel_procio kernel_iommu _start))
+CRT_FLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -target x86_64-sie-ps5 -fno-plt -fno-stack-protector -fvisibility-nodllstorageclass=default \
+             -Wall -fms-extensions -Wno-microsoft-anon-tag -O1 -ffile-prefix-map=$(abspath .)=.
+LLVM_BIN  := $(shell $(PS5_PAYLOAD_SDK)/bin/prospero-llvm-config --bindir 2>/dev/null)
+CRT_LD    := $(firstword $(wildcard $(LLVM_BIN)/ld.lld) $(shell command -v ld.lld 2>/dev/null) $(wildcard $(shell brew --prefix lld 2>/dev/null)/bin/ld.lld))
+
+$(CRT1): $(CRT_OBJS)
+	$(CRT_LD) -m elf_x86_64 -r -o $@ $^
+
+$(BUILD)/ps5/crt/%.o: $(CRT)/%.c $(wildcard $(CRT)/*.h) Makefile
+	@mkdir -p $(@D)
+	$(PS5_PAYLOAD_SDK)/bin/clang -c $(CRT_FLAGS) -o $@ $<
+
+$(BUILD)/ps5/crt/%.o: $(CRT)/%.S Makefile
+	@mkdir -p $(@D)
+	$(PS5_PAYLOAD_SDK)/bin/clang -c $(CRT_FLAGS) -masm=intel -o $@ $<
+
 $(BUILD)/ps5/%.o: src/%.c $(HEADERS) $(SQLITE_DIR)/sqlite3.c Makefile $(PSVH_META)
 	@mkdir -p $(@D)
 	$(PS5_CC) $(CFLAGS) -Werror -include $(PSVH_META) -c -o $@ $<
@@ -85,8 +106,9 @@ $(BUILD)/ps5/sqlite3.o: $(SQLITE_DIR)/sqlite3.c Makefile
 	@mkdir -p $(@D)
 	$(PS5_CC) $(SQLITE_FLAGS) -c -o $@ $<
 
-$(ELF): $(PS5_OBJS)
-	$(PS5_CC) $(PS5_LINK) -o $@ $^ $(PS5_LIBS)
+$(ELF): $(CRT1) $(PS5_OBJS)
+	@# crt1.o nằm cuối như SDK tự xếp: đứng đầu thì _start rơi vào địa chỉ 0, mà có bộ nạp coi e_entry = 0 là tệp không chạy được.
+	$(PS5_CC) $(PS5_LINK) -nostartfiles -Wno-unused-command-line-argument -o $@ $(PS5_OBJS) $(PS5_LIBS) $(CRT1)
 	$(PS5_STRIP) --strip-debug $@
 
 # ── Máy tính (test) ───────────────────────────────────────────────────────

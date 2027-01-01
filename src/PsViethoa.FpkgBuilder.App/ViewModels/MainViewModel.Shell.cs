@@ -117,6 +117,8 @@ public partial class MainViewModel
         Install.ReadLinkConnections = () => LinkConnections;
         Install.WriteLinkConnections = value => LinkConnections = value;
         Extraction.BelongsElsewhere = path => BelongsElsewhereAsync(path, SavePlatform.Ps5);
+        // Gói gốc của trang Update và thư mục xuất: hai nơi hay có gói gốc của một bản update vừa mở để giải nén.
+        Extraction.KnownFolders = () => new[] { Path.GetDirectoryName(ReferencePackagePath.Trim()), OutputFolder.Trim() }.OfType<string>().Where(Path.IsPathRooted);
         Queue.BelongsElsewhere = path => BelongsElsewhereAsync(path, SavePlatform.Ps5);
         Ps4.ReadInstallWhenDone = Queue.ReadInstallWhenDone = () => InstallWhenDone;
         Ps4.WriteInstallWhenDone = Queue.WriteInstallWhenDone = value => InstallWhenDone = value;

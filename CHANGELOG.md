@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.1 — 2027-01-01
+
+- **Firmware 14.40 and 14.42.** PSVIETHOA Helper 1.0.1 knows every firmware from 1.00 to 14.42. The helper of 4.0.0 ended on these two before it started, because the startup code of the PS5 Payload SDK did not know them yet. Connect once with the new app and it replaces the helper by itself. Tested on firmware 10.20; we have not tried it on 14.40 or 14.42 ourselves.
+- **The helper also starts when a search in the kernel finds nothing.** The startup code of the SDK stopped every program then, before its first line; other tools met this on firmware 5.50. Only some cheats need what it looks for. They are refused in that case, everything else works.
+- **Open an update on *Extract* and it is ready to be extracted.** The app finds the base package, and any updates that come before it, by itself: next to the update, in the folders around it, next to the base package of the *Update* page, and in the output folder. It compares the fingerprint that every update carries, not the file name, so renamed files are found and a wrong package is never taken. The card shows *Update* instead of *.pkg*. `fpkg-cli pkg-extract` does the same when `--base` is missing. If nothing is found, *Choose the base package…* works as before.
+- **Fixed: on *Extract*, an open update could not be swapped for another package.** With an update (`UPDATE_….pkg`) on the page, *File…* took the package you chose as the base of that update, showed an error when it did not fit, and kept the update. *File…* now always opens what you choose.
+- **After an update build the app says which of your files are in it.** An update only holds the parts that changed, so it is often much smaller than the files you put in the update folder, and it looks as if they were missing. The app now puts the update together with the installed game, as the PS5 does, compares the data files with your folder byte for byte (beyond 12 GB in total, the largest ones in samples), and lists them in the log. Files that are the same as in the installed game are named too: the update cannot change anything there. The card at the end shows how many files changed.
+
 ## 4.0.0 — 2026-12-31
 
 The app now manages the PS5 as well as building packages: it installs games by streaming, moves files, and looks after games, saves, cheats, accounts and backups. The interface is new. On macOS and Linux it builds every package with its own engine, without Wine. Everything that builds, unpacks or merges packages is still there and works as before.

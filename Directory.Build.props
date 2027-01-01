@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RollForward>LatestMajor</RollForward>
-    <Version>4.0.0</Version>
+    <Version>4.0.1</Version>
     <!-- PSVIETHOA Helper (payload/psviethoa-helper) có số riêng; tăng khi helper đổi, rồi `make` lại -->
-    <HelperVersion>1.0.0</HelperVersion>
+    <HelperVersion>1.0.1</HelperVersion>
     <Authors>PSVIETHOA — Nguyễn Thanh Sơn &amp; Ngô Phi Phương</Authors>
     <Company>PSVIETHOA</Company>
     <Product>PSVIETHOA FPKG Builder</Product>

@@ -271,6 +271,7 @@
   "Extract.After": "After extracting",
   "Extract.Base.None": "None of the files you chose is the base package.",
   "Extract.Base.Pick": "Choose the base package…",
+  "Extract.Base.Found": "This is an update. The app found its base package by itself: {0}.",
   "Extract.Base.With": "Read together with the base package: {0}.",
   "Extract.Check": "Check package",
   "Extract.ChooseFiles": "Choose files",

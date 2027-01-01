@@ -6,9 +6,9 @@
 
 Biến thư mục game thành gói PS5 hoặc PS4, gửi lên máy,<br />và quản lý luôn cả PS5 trong cùng một cửa sổ.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.0/PSVIETHOA-FPKG-Builder-4.0.0-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.0.1/PSVIETHOA-FPKG-Builder-4.0.1-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="media/get-linux.png" alt="Tải cho Linux" height="58" /></a>
 
 [English](../README.md) | [Mở lần đầu](#tải-về-và-cài-đặt) | [Kết nối PS5](#kết-nối-ps5) | [Dòng lệnh](#dòng-lệnh) | [Nhật ký thay đổi](../CHANGELOG.md)
@@ -141,7 +141,7 @@ Bản 4.0.0 trên máy Mac Apple M5 Pro. Game đọc từ ổ SSD ngoài, gói g
 | Gói DLC PS5 | God of War Ragnarök (`PPSA08330`) | 3 gói, 15,4 GB dữ liệu → 8,2 GB | 1 phút 3 giây |
 | Gộp PS4 Base + Update | Red Dead Redemption (`CUSA36843`) | Gói 9,0 GB | 55 giây |
 
-Phần cài đặt, chép tệp, save, cheat và trang trên máy đã thử trên một PS5 Pro firmware 10.20.
+Phần cài đặt, chép tệp, save, cheat và trang trên máy đã thử trên một PS5 Pro firmware 10.20. PSVIETHOA Helper nhận firmware từ 1.00 tới 14.42.
 
 Bản Linux đã thử trong container Debian sạch: gói và bản update PS5, base và update PS4, ZSTD. Các bản thử của 4.0 đã chạy trên một máy Windows, còn đúng tệp Windows phát hành thì chưa.
 <!-- tested:end -->
@@ -186,6 +186,8 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 </details>
 
 ## Mới trong 4.0
+
+**4.0.1** thêm firmware 14.40 và 14.42. Mở một gói update ở trang *Giải nén* thì ứng dụng tự tìm gói gốc của nó, và tạo xong một bản update thì ứng dụng ghi rõ những tệp nào của bạn đã nằm trong đó.
 
 Các trang quản lý PS5, giao diện, tiện ích trình duyệt, các ngôn ngữ và phần tự cập nhật đều mới có từ bản này. Nếu bạn lên từ 3.x thì còn hai điều đáng biết:
 

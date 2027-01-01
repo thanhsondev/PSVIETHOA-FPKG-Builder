@@ -10,6 +10,9 @@ public sealed record BuildOutcome(
     /// <summary>Các gói DLC tạo cùng lượt (<see cref="BuildRequest.DlcAsPackages"/>), kể cả gói hỏng; gói game vẫn xong khi một gói DLC hỏng.</summary>
     public IReadOnlyList<Services.DlcBuildResult> Dlc { get; init; } = [];
 
+    /// <summary>Bản update tạo từ một thư mục update: số tệp dữ liệu trong thư mục đó mà nó thật sự đổi. Null khi không so.</summary>
+    public int? UpdatedFiles { get; init; }
+
     /// <summary>Mọi gói của lượt, theo thứ tự phải cài: game trước, rồi DLC.</summary>
     public IReadOnlyList<string> Packages => [OutputPath, .. Dlc.Select(item => item.OutputPath).OfType<string>()];
 }

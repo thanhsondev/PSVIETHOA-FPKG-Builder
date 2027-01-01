@@ -179,11 +179,19 @@ internal sealed class FakeConsole : IAsyncDisposable
                     Read += count;
                 }
             }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException or OperationCanceledException && !ct.IsCancellationRequested)
             {
-                // Bị huỷ giữa chừng (RST), hoặc im lặng quá lâu: không chạy gì cả.
-                client.Client.LingerState = new LingerOption(true, 0);
+                // Bị huỷ giữa chừng (RST), hoặc im lặng quá lâu: không chạy gì cả. Ghi lại trước đã: đầu kia cắt hẳn rồi thì macOS không cho đặt gì lên socket nữa
+                // (EINVAL), và máy đang nặng thì kết nối có thể đã bị huỷ ngay khi vừa nhận, lúc đó GetStream cũng ném lỗi.
                 Story.Enqueue("dropped");
+                try
+                {
+                    client.Client.LingerState = new LingerOption(true, 0);
+                }
+                catch (SocketException)
+                {
+                }
+
                 continue;
             }
 
