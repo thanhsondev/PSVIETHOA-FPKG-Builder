@@ -1,0 +1,81 @@
+{
+  "file": "ps5kit/sony-sdk/toolchain/prospero-pub-cmd.exe",
+  "original_sha256": "c9c48a6651ec8de76fa30d30d36862cfced35596ac98aaec6bda14736def3a1f",
+  "original_kept_at": "artifacts/originals/prospero-pub-cmd.exe",
+  "patched_sha256": "7330d0a03adffaaeb23710b0769a38bb28cf79efdd9e152c6ae3a4fac96e88f5",
+  "new_ceiling_bytes": 2199023255552,
+  "endianness": "imm64 little-endian (movabs)",
+  "patches": [
+    {
+      "va": "0x140326e61",
+      "file_offset": "0x326261",
+      "before": "48b90000a0d625000000",
+      "after": "48b90000000000020000",
+      "purpose": "A: default ceiling (rcx -> rsi)"
+    },
+    {
+      "va": "0x140326e9a",
+      "file_offset": "0x32629a",
+      "before": "48be000040a33c000000",
+      "after": "48be0000000000020000",
+      "purpose": "A: ceiling that rejected PPSA01628"
+    },
+    {
+      "va": "0x14032704e",
+      "file_offset": "0x32644e",
+      "before": "48be000000ce16000000",
+      "after": "48be0000000000020000",
+      "purpose": "A: type-2 ceiling"
+    },
+    {
+      "va": "0x14032707e",
+      "file_offset": "0x32647e",
+      "before": "48be0000409b2d000000",
+      "after": "48be0000000000020000",
+      "purpose": "A: flag/large-file-count ceiling"
+    },
+    {
+      "va": "0x140500c39",
+      "file_offset": "0x500039",
+      "before": "48bf000040a33c000000",
+      "after": "48bf0000000000020000",
+      "purpose": "B: ceiling that rejected PPSA01628"
+    },
+    {
+      "va": "0x140500c5c",
+      "file_offset": "0x50005c",
+      "before": "48bf0000409b2d000000",
+      "after": "48bf0000000000020000",
+      "purpose": "B: flag ceiling"
+    },
+    {
+      "va": "0x140500c68",
+      "file_offset": "0x500068",
+      "before": "48bf0000a0d625000000",
+      "after": "48bf0000000000020000",
+      "purpose": "B: default ceiling"
+    },
+    {
+      "va": "0x140500c78",
+      "file_offset": "0x500078",
+      "before": "48bf000000ce16000000",
+      "after": "48bf0000000000020000",
+      "purpose": "B: type-2 ceiling"
+    },
+    {
+      "va": "0x140500c97",
+      "file_offset": "0x500097",
+      "before": "48b80000a0d625000000",
+      "after": "48b80000000000020000",
+      "purpose": "B: type-1 ceiling (cmov source)"
+    },
+    {
+      "va": "0x140500ca1",
+      "file_offset": "0x5000a1",
+      "before": "48bf0000409b2d000000",
+      "after": "48bf0000000000020000",
+      "purpose": "B: type-1 ceiling (cmov source)"
+    }
+  ],
+  "unchanged": "0x140327099 warning threshold 0x25D6A00000; 32 GB/64 GB/256 MB ceilings of other content types"
+}

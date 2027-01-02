@@ -1,0 +1,6 @@
+target/
+tmp/
+# .gitignore ở gốc kho bỏ qua mọi thư mục dist; ở đây giữ bộ công cụ trong dist/tools
+!dist/
+dist/*
+!dist/tools/

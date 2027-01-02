@@ -1,0 +1,95 @@
+[workspace]
+resolver = "3"
+members = ["crates/studio-core", "crates/studio-tools", "crates/studio-cli", "crates/studio-app"]
+
+[workspace.package]
+version = "3.0.0-dev"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[workspace.dependencies]
+studio-core = { path = "crates/studio-core" }
+studio-tools = { path = "crates/studio-tools" }
+aes = "0.8"
+bcdec_rs = "0.2"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "wgpu"] }
+egui_extras = { version = "0.38", default-features = false }
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+rfd = { version = "0.18", default-features = false }
+clap = { version = "4", features = ["derive", "env"] }
+crc32c = "0.6"
+crc32fast = "1"
+crossbeam-channel = "0.5"
+ctrlc = "3"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+getrandom = "0.3"
+jiff = "0.2"
+num-bigint = "0.4"
+png = "0.18"
+zune-jpeg = "0.5"
+winresource = "0.1"
+roxmltree = "0.20"
+md-5 = "0.10"
+memchr = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+socket2 = "0.6"
+tempfile = "3"
+thiserror = "2"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com_Marshal",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62"
+windows-sys = "0.61"
+# Ghim zstd 1.5.7: cùng bản với ZstdSharp 0.8.6 của Studio C#, để file nén giống nhau từng byte.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+zstd = { version = "=0.13.3", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+undocumented_unsafe_blocks = "deny"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+redundant_clone = "warn"
+needless_pass_by_value = "warn"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Nén bộ công cụ nhúng vào exe: không tối ưu thì mất vài phút.
+[profile.release.build-override]
+opt-level = 3
+
+# Bản dùng khi đang làm: gần nhanh bằng release nhưng dựng nhanh hơn nhiều.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
+# Kiểm thử và chạy thử nhanh: thư viện nén vẫn tối ưu.
+[profile.dev.package."*"]
+opt-level = 3

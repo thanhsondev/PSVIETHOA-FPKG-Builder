@@ -1,0 +1,10 @@
+[build]
+target-dir = "target"
+
+# Gắn luôn CRT vào exe: chạy được trên máy chưa cài VC++ Redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Bỏ qua bản thư viện vừa phát hành (phòng bản bị cài mã độc). Có tác dụng từ cargo 1.100.
+[registry]
+global-min-publish-age = "7 days"

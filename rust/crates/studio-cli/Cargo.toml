@@ -1,0 +1,23 @@
+[package]
+name = "studio-cli"
+description = "Dòng lệnh PSVIETHOA STUDIO"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "studio-cli"
+path = "src/main.rs"
+
+[dependencies]
+studio-core.workspace = true
+studio-tools.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

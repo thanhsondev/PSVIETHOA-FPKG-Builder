@@ -1,0 +1,21 @@
+[package]
+name = "studio-tools"
+description = "Bộ công cụ ngoài nhúng sẵn trong exe: SDK Sony, chương trình đóng PKG PS4, garlic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+studio-core.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+sha2.workspace = true
+zstd.workspace = true
+
+[lints]
+workspace = true
