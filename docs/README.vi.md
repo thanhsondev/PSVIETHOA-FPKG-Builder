@@ -11,7 +11,7 @@ Biến thư mục game thành gói PS5 hoặc PS4, gửi lên máy,<br />và qu�
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="media/get-linux.png" alt="Tải cho Linux" height="58" /></a>
 
-[English](../README.md) | [Mở lần đầu](#tải-về-và-cài-đặt) | [Kết nối PS5](#kết-nối-ps5) | [Dòng lệnh](#dòng-lệnh) | [Nhật ký thay đổi](../CHANGELOG.md)
+[English](../README.md) | [Mở lần đầu](#tải-về-và-cài-đặt) | [Kết nối PS5](#kết-nối-ps5) | [Dòng lệnh](#dòng-lệnh) | [Nhật ký thay đổi](../CHANGELOG.md) | [Giấy phép](#ghi-công-và-giấy-phép)
 
 </div>
 
@@ -243,11 +243,13 @@ libs/                               của bên thứ ba, chỉ thay nguyên kh�
 
 ## Ghi công và giấy phép
 
-PSVIETHOA FPKG Builder do **Nguyễn Thanh Sơn** và **Ngô Phi Phương** làm. Công cụ PS4 PKG, ZSTD, FTP và save bắt đầu từ PSVIETHOA STUDIO của Ngô Phi Phương. PSVIETHOA Helper là chương trình riêng theo giấy phép GPL; [README của nó](../payload/psviethoa-helper/README.md) ghi rõ từng nguồn.
+Đây là phần mềm tự do: bạn được dùng, chia sẻ và sửa đổi theo [GNU General Public License](../LICENSE), phiên bản 3 trở lên. Nếu chia sẻ bản đã sửa, hãy đưa kèm mã nguồn của nó theo cùng giấy phép này, và đặt cho nó tên và biểu tượng riêng. [NOTICE.md](../NOTICE.md) ghi những phần do người khác làm và những gì giấy phép không bao gồm, chẳng hạn chương trình của Sony.
+
+PSVIETHOA FPKG Builder do **Nguyễn Thanh Sơn** và **Ngô Phi Phương** làm. Công cụ PS4 PKG, ZSTD, FTP và save bắt đầu từ PSVIETHOA STUDIO của Ngô Phi Phương. PSVIETHOA Helper là chương trình riêng, cùng giấy phép này; [README của nó](../payload/psviethoa-helper/README.md) ghi rõ từng nguồn.
 
 | Dự án | Tác giả | Dùng cho |
 |---|---|---|
-| LibProsperoPkg (main project) | Drakmor | Engine FPKG PS5 |
+| [LibProsperoPkg](https://github.com/SvenGDK/LibProsperoPKG) (main project) | SvenGDK, [Drakmor](https://github.com/drakmor/LibProsperoPKG) | Engine FPKG PS5 (GPL-3.0-or-later) |
 | [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) | Maxton | Gói PS4 (LGPL-3.0, assembly riêng, mã nguồn ở `libs/LibOrbisPkg`) |
 | PS4 Fake PKG Tools 3.87 | CyB1K | `orbis-pub-cmd` |
 | [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Phần save, cheat, thư mục game và quản lý máy của PSVIETHOA Helper (GPL-3.0-or-later) |

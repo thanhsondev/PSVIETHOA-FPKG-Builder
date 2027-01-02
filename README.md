@@ -11,7 +11,7 @@ Turn a game folder into a PS5 or PS4 package, send it to the console,<br />and l
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="docs/media/get-linux.png" alt="Download for Linux" height="58" /></a>
 
-[Tiếng Việt](docs/README.vi.md) | [First start](#download-and-install) | [Connect your PS5](#connect-your-ps5) | [Command line](#command-line) | [Changelog](CHANGELOG.md)
+[Tiếng Việt](docs/README.vi.md) | [First start](#download-and-install) | [Connect your PS5](#connect-your-ps5) | [Command line](#command-line) | [Changelog](CHANGELOG.md) | [License](#credits-and-licenses)
 
 </div>
 
@@ -243,11 +243,13 @@ libs/                               third-party, replaced only as a whole
 
 ## Credits and licenses
 
-PSVIETHOA FPKG Builder is made by **Nguyễn Thanh Sơn** and **Ngô Phi Phương**. The PS4 PKG, ZSTD, FTP and save tools started in PSVIETHOA STUDIO by Ngô Phi Phương. PSVIETHOA Helper is a separate program under the GPL; its [README](payload/psviethoa-helper/README.md) lists every source it is made of.
+This is free software: you may use, share and change it under the [GNU General Public License](LICENSE), version 3 or later. If you share a changed version, share its source code under the same license, and give it a name and an icon of its own. [NOTICE.md](NOTICE.md) lists the parts made by others and what the license does not cover, such as Sony's programs.
+
+PSVIETHOA FPKG Builder is made by **Nguyễn Thanh Sơn** and **Ngô Phi Phương**. The PS4 PKG, ZSTD, FTP and save tools started in PSVIETHOA STUDIO by Ngô Phi Phương. PSVIETHOA Helper is a separate program under the same license; its [README](payload/psviethoa-helper/README.md) lists every source it is made of.
 
 | Project | Author | Used for |
 |---|---|---|
-| LibProsperoPkg (main project) | Drakmor | PS5 FPKG engine |
+| [LibProsperoPkg](https://github.com/SvenGDK/LibProsperoPKG) (main project) | SvenGDK, [Drakmor](https://github.com/drakmor/LibProsperoPKG) | PS5 FPKG engine (GPL-3.0-or-later) |
 | [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) | Maxton | PS4 packages (LGPL-3.0, separate assembly, source in `libs/LibOrbisPkg`) |
 | PS4 Fake PKG Tools 3.87 | CyB1K | `orbis-pub-cmd` |
 | [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Save, cheat, game folder and console code of PSVIETHOA Helper (GPL-3.0-or-later) |
