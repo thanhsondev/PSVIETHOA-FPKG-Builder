@@ -22,6 +22,9 @@ public sealed partial class ActivityJob(AppPage page, string name, Action? stop)
     /// <summary>Bấm vào việc thì mở trang này.</summary>
     public AppPage Page { get; } = page;
 
+    /// <summary>Việc có tấm riêng thì mở luôn tấm đó, sau khi trang đã hiện.</summary>
+    public Action? Open { get; init; }
+
     [ObservableProperty] private string _name = name;
 
     /// <summary>Tên game của việc; việc không có game thì là tên việc.</summary>

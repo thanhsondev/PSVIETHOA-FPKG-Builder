@@ -200,7 +200,7 @@ await step('máy mới: chưa cài gì, chưa ai lưu gì', async see => {
   await until(async () => /Chưa cài game nào/.test(await text(p, '.hero')), 'lời mời cài game');
   if (await p.locator('.shelf').isVisible()) throw new Error('hàng "Mới cài" trống vẫn hiện');
   for (const [n, want] of [[2, /Chưa có cheat nào/], [3, /Chưa cài game nào/]]) { await p.click(`.pill button:nth-of-type(${n})`); await until(async () => want.test(await text(p, '.page.on')), String(want)); }
-  await p.click('.pill button:nth-of-type(1)'); await p.click('.app >> nth=0'); await until(async () => /PS5 chưa có save nào/.test(await text(p, '.page.on')), 'chưa có save');
+  await p.click('.pill button:nth-of-type(1)'); await p.click('.app >> nth=2'); await until(async () => /PS5 chưa có save nào/.test(await text(p, '.page.on')), 'chưa có save');
 });
 console.log(`${steps - failed}/${steps} tình huống đạt (${engine})`);
 await browser.close();

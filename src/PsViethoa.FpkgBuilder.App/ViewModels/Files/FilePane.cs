@@ -128,7 +128,9 @@ public sealed partial class FilePane : ObservableObject
     private Task Up() => Source.ParentOf(Path) is { } parent ? GoAsync(parent) : Task.CompletedTask;
 
     [RelayCommand]
-    private Task Home() => GoAsync(Source.Home);
+    private Task Home() => GoAsync(Source.Top);
+
+    public string HomeTip => Loc.T(Source.IsConsole ? "Files.Root" : "Files.Home");
 
     [RelayCommand]
     private Task Back()
@@ -392,6 +394,7 @@ public sealed partial class FilePane : ObservableObject
             item.RefreshTexts();
         }
 
+        OnPropertyChanged(nameof(HomeTip));
         OnPropertyChanged(nameof(NameHeader));
         OnPropertyChanged(nameof(SortsByName));
         OnPropertyChanged(nameof(SortsBySize));

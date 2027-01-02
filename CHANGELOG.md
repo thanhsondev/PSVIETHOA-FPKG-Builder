@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.3.0 — 2027-01-02
+
+- **Dump a game.** Pick a game under *Games* and choose *Dump game…*, in the app, on the TV or on your phone. The PS5 copies the game out of its package into a folder: on a USB drive, an M.2 drive or its internal storage, or, from the app, straight onto your computer. Only for games you own.
+  - With *Decrypt for FPKG* the executables are decrypted and signed again, so that the folder can be packed. *Build FPKG…* opens it on the packaging page. This works on firmware 1.00 to 13.60. On 14.xx it would crash the PS5, so it is not offered there. A game installed from an FPKG is not encrypted and can be dumped on every firmware.
+  - DLC come along if you want them. A dump that was stopped, or cut off by a crash or a power cut, goes on where it ended. Files that this PS5 does not have, for example languages you did not install, are listed next to the folder.
+  - Plug in a USB drive while the sheet is open and it appears after a few seconds, with the port it is in. Pull it out and it is gone.
+  - A dump to a drive of the PS5 goes on when you close the app. Open the app again and it shows the progress.
+  - The dump code comes from [ps5upload](https://github.com/phantomptr/ps5upload), a port of [ps5-app-dumper](https://github.com/EchoStretch/ps5-app-dumper) by EchoStretch and slopmaster33.
+- **Removing a game tells you what it is:** an FPKG, an original, a folder or a disk image. For a folder or a disk image the question shows where it lies, and a switch deletes it as well, with the space that frees. The switch is never on by itself.
+  - Games that ShadowMount+ or another tool put on the home screen can be removed too. While the tool is running it would add the game again, so you either delete the files as well or turn the tool off first.
+  - A folder that another game uses too, or that has another game inside, is never deleted.
+  - An original game cannot be downloaded again on a PS5 with a jailbreak. The question says so.
+- **Apps have a shelf of their own** next to the games: homebrew, media apps and icons that open a web page. You can open and remove them.
+- **Files: you see at once what is on a USB drive.** Its folders are orange. In `/mnt` every port says which drive is in it and how much is free, and empty ports are faded. The house button goes to the root of the PS5, not to `/data`.
+- **On the TV and on your phone:** *Accounts*, with the account IDs and the fake PSN sign-in, and *Set up Remote Play*. Phones can upload whole folders, into any folder on the PS5.
+- Fixed on the page on the PS5 and on phones:
+  - In Arabic it came up in English.
+  - Long labels ran into each other on the home screen in German, French, Russian and other languages.
+  - Pressing a button twice quickly could start the same job twice.
+  - Notes in the sign-in sheet were cut off on phones.
+- Fixed in the app: after a change of language the name of the drive of a game stayed in the old one, and *Refresh* on the Files page did not notice a USB drive that was plugged in or pulled out.
+- PSVIETHOA Helper 1.4.0. Connect once with the new app and it replaces the helper on the PS5 by itself.
+
 ## 4.2.0 — 2027-01-02
 
 - **Fake PSN sign-in** (on *Accounts*). Some games, and a few settings of the PS5, open only for a user who is signed in to PSN. The helper can make the PS5 believe it, for any user with an account ID, whether they are using the PS5 at the moment or not. Nothing is sent to Sony. Online play, PlayStation Plus and the store still do not work.

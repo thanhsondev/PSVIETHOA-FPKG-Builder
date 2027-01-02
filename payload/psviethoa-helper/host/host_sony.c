@@ -27,6 +27,7 @@
 #undef stat
 #undef lstat
 #undef statfs
+#undef statvfs
 #undef chmod
 #undef readlink
 #undef symlink
@@ -163,6 +164,14 @@ int host_statfs(const char *path, struct statfs *sf) {
         sf->f_bavail = bytes / 4096;
         sf->f_bfree = sf->f_bavail;
     }
+    return 0;
+}
+
+int host_statvfs(const char *path, struct statvfs *sf) {
+    struct statfs f;
+    if (statvfs(host_path(path), sf) != 0 || host_statfs(path, &f) != 0) return -1;
+    sf->f_frsize = f.f_bsize;
+    sf->f_bavail = (fsblkcnt_t)f.f_bavail;
     return 0;
 }
 
@@ -908,6 +917,7 @@ static void set_running(const char *id) {
     pthread_mutex_lock(&running_lock);
     snprintf(running, sizeof running, "%s", id);
     pthread_mutex_unlock(&running_lock);
+    host_dump_running(id);
 }
 const char *host_running_title(void) {
     static _Thread_local char copy[16];
@@ -966,7 +976,7 @@ int host_mounts(struct statfs **out) {
         { "/mnt/ext1", "/dev/nvme1.ext", "bfs", 1907.7, 1102.3 },
         { "/mnt/usb0", "/dev/da0s1", "exfatfs", 465.7, 88.1 },
     };
-    struct statfs *m = calloc(3, sizeof *m);
+    struct statfs *m = calloc(3 + 64, sizeof *m);
     int n = 0;
     for (int i = 0; i < 3; i++) {
         struct stat st;
@@ -980,7 +990,7 @@ int host_mounts(struct statfs **out) {
         n++;
     }
     *out = m;
-    return n;
+    return n + host_game_mounts(m + n, 64);
 }
 
 EXPORT int sceSystemServiceLaunchApp(const char *id, char **argv, void *ctx);

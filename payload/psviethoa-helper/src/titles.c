@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "sqlite3.h"
 
@@ -73,13 +75,44 @@ int title_version(const char *title, char *out, size_t cap) {
 }
 
 /* Ô chỉ mở một trang web (Payload Manager, trang của chính helper…): không phải game. */
-static int opens_web_page(const char *title) {
+int title_opens_web_page(const char *title) {
     char uri[256] = "";
     int n = 0;
     char *buf = read_meta(title, 0, &n);
     if (buf) json_find_string(buf, "deeplinkUri", uri, sizeof uri);
     free(buf);
     return strncmp(uri, "http", 4) == 0;
+}
+
+/* Game hay ứng dụng khác. Homebrew và ô mở trang web mang mã tự đặt (BREW…, LAPY…). Ứng dụng xem phim, nghe nhạc thì mang mã PPSA / CUSA như game: PS5 ghi loại ở
+ * applicationCategoryType (game là 0, ứng dụng từ 65536), PS4 ở CATEGORY (gd là game, gdO là game PS2, các chữ khác sau gd là ứng dụng). */
+static int is_game(const char *title) {
+    static const char key[] = "\"applicationCategoryType\"";
+    int n = 0, game = 1;
+    if (strncmp(title, "PPSA", 4) != 0 && strncmp(title, "CUSA", 4) != 0) return 0;
+    char *buf = read_meta(title, 0, &n);
+    if (buf) {
+        const char *at = strstr(buf, key);
+        if (at && (at = strchr(at, ':')) != NULL) {
+            long kind = strtol(at + 1, NULL, 10);
+            game = kind < 0x10000 || kind > 0xFFFFFF;
+        }
+    } else if ((buf = read_meta(title, 1, &n)) != NULL) {
+        char kind[8] = "";
+        save_sfo_text((const uint8_t *)buf, (size_t)n, "CATEGORY", kind, sizeof kind);
+        game = strncmp(kind, "gd", 2) != 0 || !kind[2] || strcmp(kind, "gdO") == 0;
+    }
+    free(buf);
+    return game;
+}
+
+/* Gói PS5 đã cài là gói giả (FPKG) hay bản gốc của Sony: byte 5 của phần đầu, 0 là gói ký để thử (đo bởi ps5upload). Gói PS4 không ghi điều này: chuỗi rỗng. */
+const char *package_made(const char *path) {
+    uint8_t head[8];
+    int fd = open(path, O_RDONLY);
+    int ok = fd >= 0 && read(fd, head, sizeof head) == (ssize_t)sizeof head && memcmp(head, "\x7f" "FIH", 4) == 0;
+    if (fd >= 0) close(fd);
+    return !ok ? "" : head[5] == 0 ? "fake" : "retail";
 }
 
 int title_in_database(const char *title) {
@@ -184,11 +217,14 @@ static long long file_size(const char *path) {
     return stat(path, &st) == 0 ? (long long)st.st_size : 0;
 }
 
-int cmd_titles(reply_t *r) {
-    static const char *const roots[] = { "", "/mnt/ext0", "/mnt/ext1" };
+static const char *const roots[] = { "", "/mnt/ext0", "/mnt/ext1" };
+
+/* Mọi mã game và ứng dụng của máy (cấp phát, người gọi giải phóng), NULL khi hết bộ nhớ. */
+char (*titles_all(int *count))[10] {
     char (*ids)[10] = calloc(TITLES_MAX, sizeof *ids);
     int n = 0;
-    if (!ids) return reply_fail(r, "memory", "out of memory");
+    *count = 0;
+    if (!ids) return NULL;
     if (!titles_in_database(ids, &n)) {
         /* Danh sách của máy đang bị khoá hoặc đổi cấu trúc: còn các thư mục game. */
         for (size_t i = 0; i < sizeof roots / sizeof roots[0]; i++) {
@@ -200,20 +236,29 @@ int cmd_titles(reply_t *r) {
             if (d) closedir(d);
         }
     }
+    *count = n;
+    return ids;
+}
+
+int cmd_titles(reply_t *r) {
+    int n = 0;
+    char (*ids)[10] = titles_all(&n);
+    if (!ids) return reply_fail(r, "memory", "out of memory");
     reply_raw(r, "OK");
     for (int i = 0; i < n; i++) {
         char path[GAME_PATH_MAX], patch[64], text[256];
-        const char *origin = "package";
+        const char *origin = "package", *made = "";
         long long size = 0;
         if (game_package(ids[i], path, sizeof path)) {
             size = file_size(path);
+            made = package_made(path);
             for (size_t k = 0; k < sizeof roots / sizeof roots[0]; k++) {
                 snprintf(patch, sizeof patch, "%s/user/patch/%s/patch.pkg", roots[k], ids[i]);
                 size += file_size(patch);
             }
         } else {
             int from = games_source(ids[i], path, sizeof path);
-            origin = from == GAME_FROM_FOLDER ? "folder" : from == GAME_FROM_IMAGE ? "image" : from == GAME_FROM_TOOL ? "tool" : opens_web_page(ids[i]) ? "web" : "none";
+            origin = from == GAME_FROM_FOLDER ? "folder" : from == GAME_FROM_IMAGE ? "image" : from == GAME_FROM_TOOL ? "tool" : title_opens_web_page(ids[i]) ? "web" : "none";
         }
         reply_raw(r, "\nTITLE");
         reply_str(r, "id", ids[i]);
@@ -221,6 +266,8 @@ int cmd_titles(reply_t *r) {
         reply_str(r, "name", text);
         if (title_version(ids[i], text, sizeof text)) reply_str(r, "version", text);
         reply_str(r, "origin", origin);
+        if (made[0]) reply_str(r, "made", made);
+        reply_int(r, "game", is_game(ids[i]));
         reply_str(r, "path", path);
         reply_int(r, "size", size);
     }

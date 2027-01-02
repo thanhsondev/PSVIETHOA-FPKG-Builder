@@ -75,6 +75,23 @@ public sealed partial class FileItem : ObservableObject
 
     public bool IsFolder { get; }
 
+    /// <summary>Ổ cắm thêm mà mục này nằm trên đó, hoặc chính là chỗ gắn nó. Null khi ở bộ nhớ trong và trên máy tính.</summary>
+    public ConsoleVolume? Drive { get; init; }
+
+    /// <summary>Thư mục trên ổ USB cắm ngoài: màu cam, để lúc nào cũng biết mình đang ở ổ nào.</summary>
+    public bool IsUsbFolder => IsFolder && Drive?.Kind == VolumeKind.Usb;
+
+    public bool IsPlainFolder => IsFolder && !IsUsbFolder;
+
+    private bool IsPort => IsFolder && Remote != null && FilePaths.IsPort(Path);
+
+    /// <summary>"USB, 576 GB trống" ở một cổng có ổ, "chưa cắm ổ" ở cổng trống; trống với mọi thư mục khác.</summary>
+    public string DriveNote => !IsPort ? string.Empty : Drive is { } drive ? Words.Join(VolumeRow.NameOf(drive), Loc.F("Files.Free", Formatters.Size(drive.Free))) : Loc.T("Files.NoDrive");
+
+    public bool HasDriveNote => IsPort;
+
+    public double Fade => IsPort && Drive == null ? 0.45 : 1;
+
     public bool IsLink { get; }
 
     public long Size { get; }
@@ -133,6 +150,7 @@ public sealed partial class FileItem : ObservableObject
         OnPropertyChanged(nameof(SizeOrKind));
         OnPropertyChanged(nameof(DateText));
         OnPropertyChanged(nameof(ShortDate));
+        OnPropertyChanged(nameof(DriveNote));
     }
 }
 
@@ -147,6 +165,13 @@ public static class FilePaths
     }
 
     public static string Combine(string folder, string name) => folder.TrimEnd('/') + "/" + name;
+
+    /// <summary>/mnt/usb0 … /mnt/usb7, /mnt/ext0, /mnt/ext1: chỗ PS5 gắn ổ cắm thêm, có sẵn cả khi chưa cắm gì.</summary>
+    public static bool IsPort(string path) => path.Length == 9 && (path.StartsWith("/mnt/usb", StringComparison.Ordinal) || path.StartsWith("/mnt/ext", StringComparison.Ordinal)) && char.IsAsciiDigit(path[8]);
+
+    /// <summary>Ổ cắm thêm chứa một đường dẫn; bộ nhớ trong thì null.</summary>
+    public static ConsoleVolume? DriveOf(string path, IReadOnlyList<ConsoleVolume> volumes) =>
+        volumes.FirstOrDefault(volume => volume.Kind != VolumeKind.Internal && (path + "/").StartsWith(volume.Path.TrimEnd('/') + "/", StringComparison.Ordinal));
 
     /// <summary>Chữ người dùng gõ thành đường dẫn chuẩn: thêm / ở đầu, bỏ // và / ở cuối.</summary>
     public static string Normalize(string text)
@@ -164,7 +189,13 @@ public sealed record PathPart(string Name, string Path, bool IsLast)
 }
 
 /// <summary>Một nơi trong menu Nơi: ổ, thư mục ghim, thư mục gần đây.</summary>
-public sealed record FilePlace(string Name, string Detail, string Path, double? UsedPercent);
+public sealed record FilePlace(string Name, string Detail, string Path, double? UsedPercent)
+{
+    /// <summary>Một ổ của PS5. Ổ trong được gắn ở /user nhưng chỗ người dùng để tệp là /data, cùng một ổ.</summary>
+    public static FilePlace Of(ConsoleVolume volume) => new(VolumeRow.NameOf(volume), Loc.F("Files.Free", Formatters.Size(volume.Free)), volume.Kind == VolumeKind.Internal ? "/data" : volume.Path, volume.Total > 0 ? volume.Used * 100.0 / volume.Total : 0);
+
+    public bool IsUsb => Path.StartsWith("/mnt/usb", StringComparison.Ordinal);
+}
 
 /// <summary>Một ổ trên hàng ổ của trang Tệp; ổ chứa thư mục đang mở thì tô màu.</summary>
 public sealed record DriveChip(FilePlace Place, bool IsCurrent);

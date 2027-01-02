@@ -66,7 +66,7 @@
                                     <DataTemplate x:DataType="files:DriveChip">
                                         <ios:Card Classes="round">
                                             <Button Classes="drive" Classes.on="{Binding IsCurrent}" Command="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).OpenPlaceCommand}" CommandParameter="{Binding Place.Path}" ToolTip.Tip="{Binding Place.Path}">
-                                                <StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" /><TextBlock Text="{Binding Place.Name}" /><TextBlock Classes="free" Text="{Binding Place.Detail}" /></StackPanel>
+                                                <StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" IsVisible="{Binding !Place.IsUsb}" /><PathIcon Classes="sm warn" Data="{StaticResource IconUsb}" IsVisible="{Binding Place.IsUsb}" /><TextBlock Text="{Binding Place.Name}" /><TextBlock Classes="free" Text="{Binding Place.Detail}" /></StackPanel>
                                             </Button>
                                         </ios:Card>
                                     </DataTemplate>

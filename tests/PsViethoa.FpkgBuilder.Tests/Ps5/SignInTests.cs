@@ -70,7 +70,7 @@ public sealed class SignInTests : IDisposable
             {
                 File.WriteAllText(Path.Combine(registry, key.ToString()), key is 125874183 ? "np" : string.Empty);
             }
-        });
+        }, new Dictionary<string, string> { ["PSVH_SESSION_HASH"] = Convert.ToHexStringLower(SHA256.HashData(Session())) });
         if (sim == null)
         {
             return;

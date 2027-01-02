@@ -13,6 +13,12 @@ function glyphOf(e) {
   var n = e.name;
   return isFolder(e) ? 'dir' : /\.f?pkg$/i.test(n) ? 'box' : /\.(elf|bin)$/i.test(n) ? 'bolt' : /\.(exfat|ffpfsc?|ffpkg|iso|img)$/i.test(n) ? 'disc' : /\.(zip|rar|7z|tar|gz|tgz|xz|zst)(\.\d+)?$/i.test(n) ? 'zip' : 'doc';
 }
+/* Thư mục nằm trên ổ USB cắm ngoài có màu riêng, để lúc nào cũng biết mình đang ở ổ nào. Trong /mnt máy luôn có sẵn usb0 tới usb7: cổng nào thật sự có ổ thì nói ổ
+ * gì, còn trống bao nhiêu; cổng chưa cắm gì thì mờ đi. */
+function dirLook(full) {
+  var v = App.volumes.filter(function (x) { return x.kind !== 'internal' && (full + '/').indexOf(x.path + '/') === 0; })[0], port = /^\/mnt\/(usb|ext)\d$/.test(full);
+  return { glyph: v && v.kind === 'usb' ? 'dirusb' : 'dir', off: port && !v, note: !port ? '' : v ? volumeName(v) + ', ' + t('page.home.free', size(v.free)) : t('page.games.gone') };
+}
 /* Tệp đang được tải lên: chưa hiện. Quá mười phút không ai ghi tiếp thì hiện ra để còn xoá được. */
 function arriving(e) { return /^\..*psvh-(part|[0-9a-f]{16}\.part)\.\d+\.\d+$/.test(e.name) && Date.now() / 1000 - e.mtime < 600; }
 /* Như trình quản lý tệp trên máy tính: "Game 2" đứng trước "Game 10", hoa thường như nhau. */
@@ -21,11 +27,11 @@ function byName(a, b) { return Names.compare(a.name, b.name) || (a.name < b.name
 function badName(v) { return !v || v === '.' || v === '..' || /[\/\\]/.test(v) ? t('page.files.bad_name') : ''; }
 
 Places.files = (function () {
-  var P = {}, el = {}, path = '', entries = [], picked = new Map(), by = Store.get('order', { by: 'name', down: false }), turn = 0, measured = {}, shown = '', came = null, slow = 0;
+  var P = {}, el = {}, path = '', entries = [], picked = new Map(), by = Store.get('order', { by: 'name', down: false }), turn = 0, measured = {}, shown = '', came = null, slow = 0, dragOff = null, clearDrop = noop;
 
   P.build = function (root) {
     el.drives = h('div.chips', { 'data-g': 'pick' });
-    el.up = Nav.pad ? null : round('upl', t('page.up.title'), function () { Up.pick(path); }, 'upl');
+    el.up = Nav.pad ? null : round('upl', t('page.up.menu'), function () { Up.menu(path); }, 'upl');
     el.tools = h('div.ftools.stick', { 'data-g': 'tools' }, el.up, round('newf', t('page.files.new'), newFolder), round('upd', t('page.reload'), function () { load(true); }));
     el.path = h('div.crumbs', { 'data-g': 'crumbs' });
     el.all = h('button.ckf.rnd.f', { 'aria-label': t('page.files.all'), tap: all }, check(false));
@@ -42,10 +48,70 @@ Places.files = (function () {
     /* Điện thoại: nút tròn "+" để thêm, giữ lâu một mục để chọn. */
     el.add = Nav.pad ? null : round('plus', t('page.files.add'), plus, 'fab.pin');
     if (el.add) { document.getElementById('app').appendChild(el.add); el.add.hidden = true; }
+    if (!Nav.pad && Net.put) setupDrop();
     hold(el.list);
     add(root, [el.tools, el.drives, el.card]);
     heads();
   };
+
+  /* Kéo thả tệp hoặc thư mục khi mở trên máy tính: thả vào trang thì vào thư mục đang mở, thả trúng một dòng thư mục thì vào thư mục đó. */
+  function setupDrop() {
+    var dragRow = null;
+    el.drop = h('div.dropbar.glass', { hidden: true }, icon('upl'), h('span'));
+    document.getElementById('app').appendChild(el.drop);
+    function hasFiles(e) { var types = e.dataTransfer && e.dataTransfer.types; return !!(types && Array.prototype.indexOf.call(types, 'Files') >= 0); }
+    function target(e) {
+      var vi = e.target && e.target.closest ? e.target.closest('.vi') : null;
+      if (vi && vi.item && isFolder(vi.item) && shown === path) {
+        var to = join(path, vi.item.name);
+        return Up.can(to) ? { dir: to, row: vi.firstChild } : null;
+      }
+      return Up.can(path) ? { dir: path, row: null } : null;
+    }
+    clearDrop = function () {
+      if (dragRow) { dragRow.classList.remove('drop-row'); dragRow = null; }
+      if (el.card) el.card.classList.remove('drop-on');
+      if (el.drop) { el.drop.classList.remove('up'); el.drop.hidden = true; }
+    };
+    function show(at) {
+      if (dragRow && dragRow !== at.row) { dragRow.classList.remove('drop-row'); dragRow = null; }
+      if (at.row) { dragRow = at.row; dragRow.classList.add('drop-row'); el.card.classList.remove('drop-on'); }
+      else el.card.classList.add('drop-on');
+      setText(el.drop.lastChild, t('page.up.drop', place(at.dir)));
+      if (el.drop.hidden) { el.drop.hidden = false; el.drop.getBoundingClientRect(); }
+      el.drop.classList.add('up');
+    }
+    var over = function (e) {
+      if (App.place !== 'files' || Sheets.top() || !hasFiles(e)) return;
+      e.preventDefault();
+      var at = target(e);
+      if (!at) { clearDrop(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; return; }
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      show(at);
+    };
+    var leave = function (e) { if (!e.relatedTarget || !document.documentElement.contains(e.relatedTarget)) clearDrop(); };
+    var ondrop = function (e) {
+      if (App.place !== 'files' || Sheets.top() || !hasFiles(e)) return;
+      e.preventDefault();
+      var at = target(e);
+      clearDrop();
+      if (!at) { Toast.show(t('page.up.no_dest'), true); return; }
+      Up.drop(e.dataTransfer, at.dir);
+    };
+    document.addEventListener('dragenter', over);
+    document.addEventListener('dragover', over);
+    document.addEventListener('dragleave', leave);
+    document.addEventListener('drop', ondrop);
+    document.addEventListener('dragend', clearDrop);
+    dragOff = function () {
+      clearDrop();
+      document.removeEventListener('dragenter', over);
+      document.removeEventListener('dragover', over);
+      document.removeEventListener('dragleave', leave);
+      document.removeEventListener('drop', ondrop);
+      document.removeEventListener('dragend', clearDrop);
+    };
+  }
   /* Phần nút ở góc dính lại khi cuộn, đè lên dòng đường dẫn: số mục nhường chỗ. */
   window.addEventListener('scroll', function () { if (App.place === 'files' && el.top) toggle(el.top, 'stuck', window.pageYOffset > 2 && el.top.getBoundingClientRect().top < 10.6 * App.rem); }, { passive: true });
 
@@ -56,10 +122,11 @@ Places.files = (function () {
     if (had) Nav.settle(el.drives.querySelector('[data-p="' + had + '"]') || el.drives.querySelector('.f'));
   }
   function crumbs() {
-    var root = rootOf(path), at = root.path, rest = path.slice(root.path.length).split('/').filter(Boolean), up = round('up', t('page.files.up'), function () { P.up(); });
-    up.disabled = !rest.length;
+    var root = rootOf(path), at = root.path, rest = path.slice(root.path.length).split('/').filter(Boolean), up = round('up', t('page.files.up'), function () { open(parent(path), fileName(path)); }), out = round('house', t('page.files.system'), function () { open('/'); });
+    /* Ngôi nhà ra thẳng thư mục gốc của máy, nơi thấy cả data lẫn mnt. */
+    up.disabled = out.disabled = path === '/';
     clear(el.path);
-    add(el.path, up);
+    add(el.path, [up, out]);
     var steps = [[root.path, root.name]].concat(rest.map(function (n) { at = join(at, n); return [at, n]; })), show = steps.length > 4 ? [steps[0], null].concat(steps.slice(-3)) : steps;
     show.forEach(function (c, i) {
       if (i) add(el.path, icon('chevr'));
@@ -71,10 +138,10 @@ Places.files = (function () {
   }
 
   function item(e) {
-    var on = picked.has(e.name), folder = isFolder(e), when = Number(e.mtime) ? date(Number(e.mtime)) : '', big = folder ? t('page.files.path') : size(e.size), glyph = icon(glyphOf(e));
-    return h('div.fr' + (on ? '.sel' : ''), null, h('button.ckf.rnd.f', { 'aria-label': t('page.files.select', e.name), 'aria-pressed': String(on), tap: function () { pick(e); } }, check(on)),
+    var on = picked.has(e.name), folder = isFolder(e), when = Number(e.mtime) ? date(Number(e.mtime)) : '', big = folder ? t('page.files.path') : size(e.size), look = folder && dirLook(join(path, e.name)), glyph = icon(look ? look.glyph : glyphOf(e));
+    return h('div.fr' + (on ? '.sel' : '') + (look && look.off ? '.pale' : ''), null, h('button.ckf.rnd.f', { 'aria-label': t('page.files.select', e.name), 'aria-pressed': String(on), tap: function () { pick(e); } }, check(on)),
       h('button.row.f', { tap: function () { act(e); } }, h('i.k.k-' + glyphOf(e), null, glyph),
-        h('span.nm', null, h('span.t', { text: e.name, dir: 'auto' }), e.type === 'link' && h('span.s.to', null, rtl() ? '← ' : '→ ', h('span.ltr', { text: e.target || '', dir: 'ltr' })), h('span.s.sub', { text: [folder ? '' : big, when].filter(Boolean).join(', ') })), h('span.dt.s', { text: when }), h('span.sz.s', { text: big }), folder && h('span.go', null, icon('chevr'))));
+        h('span.nm', null, h('span.t', { text: e.name, dir: 'auto' }), look && look.note && h('span.s.to', { text: look.note }), e.type === 'link' && h('span.s.to', null, rtl() ? '← ' : '→ ', h('span.ltr', { text: e.target || '', dir: 'ltr' })), h('span.s.sub', { text: look && look.note || [folder ? '' : big, when].filter(Boolean).join(', ') })), h('span.dt.s', { text: when }), h('span.sz.s', { text: big }), folder && h('span.go', null, icon('chevr'))));
   }
   /* Trong lúc thư mục mới còn đang đọc, các dòng của thư mục cũ vẫn hiện: không được bấm nhầm vào chúng. */
   function act(e) {
@@ -121,7 +188,10 @@ Places.files = (function () {
   }
   function plus() {
     if (!Up.can(path)) { newFolder(); return; }
-    var me = Sheets.open({ title: t('page.files.add'), body: h('div.list', { 'data-g': 'list' }, row({ lead: icon('upl'), title: t('page.up.title'), text: place(path), tap: function () { Up.pick(path); me.close(); } }), row({ lead: icon('newf'), title: t('page.files.new'), tap: function () { me.close(); newFolder(); } })) });
+    var me = Sheets.open({ title: t('page.files.add'), body: h('div.list', { 'data-g': 'list' },
+      row({ lead: icon('upl'), title: t('page.up.files'), text: place(path), tap: function () { Up.pick(path, false); me.close(); } }),
+      row({ lead: icon('folder'), title: t('page.up.folder'), text: place(path), tap: function () { Up.pick(path, true); me.close(); } }),
+      row({ lead: icon('newf'), title: t('page.files.new'), tap: function () { me.close(); newFolder(); } })) });
   }
   /* Điện thoại không có hàng tiêu đề cột: xếp và chọn hết nằm trong một bảng. */
   function sorting() {
@@ -223,7 +293,7 @@ Places.files = (function () {
   };
   /* Trở lại bằng L1, R1: vẫn ở hàng cũ. */
   P.start = function () { var last = Nav.memory.get(el.list); return last && last.isConnected && Nav.visible(last) ? last : el.list.isConnected ? el.list.first('.row.f') : null; };
-  P.hide = function () { el.bar.hidden = true; if (el.add) el.add.hidden = true; document.documentElement.classList.remove('picking'); };
+  P.hide = function () { clearDrop(); el.bar.hidden = true; if (el.add) el.add.hidden = true; document.documentElement.classList.remove('picking'); };
 
   async function measure(e) {
     var p = join(path, e.name);
@@ -286,17 +356,17 @@ Places.files = (function () {
   };
 
   P.show = async function (to) {
-    if (!App.volumes.length) { try { await readVolumes(); } catch (e) { return; } }
+    if (!App.volumes.length) { try { await readVolumes(); } catch (e) { if (e.code !== 'gone' && App.place === 'files') { clear(el.body); add(el.body, broken(e, P.show)); } return; } }
     if (to || !path || !alive()) await open(to || '/data');
     else { drives(); crumbs(); side(); load(true); }
   };
-  P.reset = function () { path = ''; shown = ''; picked.clear(); if (el.bar) { el.bar.parentNode.removeChild(el.bar); if (el.add) el.add.parentNode.removeChild(el.add); el.bar = el.add = null; el.top = null; } };
+  P.reset = function () { path = ''; shown = ''; picked.clear(); if (dragOff) { dragOff(); dragOff = null; } clearDrop = noop; if (el.bar) { el.bar.parentNode.removeChild(el.bar); if (el.add) el.add.parentNode.removeChild(el.add); if (el.drop) el.drop.parentNode.removeChild(el.drop); el.bar = el.add = el.drop = null; el.top = null; } };
   /* Một tệp vừa tới bằng đường tải lên. */
   P.added = function (dir) { if (App.place === 'files' && path === dir) load(true); };
   /* Ổ chứa thư mục đang mở còn cắm không. */
   function alive() { var m = /^\/mnt\/(usb|ext)\d+/.exec(path); return !m || App.volumes.some(function (v) { return v.path === m[0]; }); }
   P.drives = function () {
-    if (alive()) { drives(); return; }
+    if (alive()) { drives(); if (path === '/mnt' && el.list.isConnected) el.list.redraw(); return; }
     var name = rootOf(path).name === t('page.files.system') ? t('page.drive.' + (/usb/.test(path) ? 'usb' : 'extended')) : rootOf(path).name;
     Toast.show(t('page.files.drive_gone', name), true);
     open('/data');
@@ -361,9 +431,9 @@ async function clash(to, names) {
   });
 }
 
-/* Chọn nơi đến: mọi ổ ở trên, thư mục ở dưới. */
+/* Chọn nơi đến: mọi ổ ở trên, thư mục ở dưới. stay: mở ngay thư mục đang đứng (dùng khi đổi nơi lưu tải lên). */
 var Picker = {};
-Picker.ask = function (title, yes, start) {
+Picker.ask = function (title, yes, start, stay) {
   return new Promise(function (done) {
     var path = '', answer = null, chips = h('div.chips', { 'data-g': 'pick' }), body = h('div.list', { 'data-g': 'list' }), here = h('p.note.ltr', { dir: 'ltr' }), ok = button(yes, function () { answer = path; me.close(); }, 'pri'), turn = 0;
     var me = Sheets.open({ title: title, cls: 'tall full', body: [chips, here, body], foot: [button(t('page.cancel'), function () { me.close(); }), button(t('page.files.new'), async function () {
@@ -374,7 +444,7 @@ Picker.ask = function (title, yes, start) {
       var run = ++turn, root = rootOf(to);
       path = to;
       clear(chips);
-      roots().forEach(function (r) { if (r.path !== '/') add(chips, h('button.chip.btn.f' + (r.path === root.path ? '.on' : ''), { tap: function () { open(r.path); } }, icon(r.v.kind === 'usb' ? 'usb' : 'drive'), h('span', { text: r.name }), h('span.s', { text: t('page.files.free', size(r.v.free)) }))); });
+      roots().forEach(function (r) { if (r.path !== '/') add(chips, h('button.chip.btn.f' + (r.path === root.path ? '.on' : ''), { tap: function () { open(r.path); }, 'data-p': r.path }, icon(r.v.kind === 'usb' ? 'usb' : 'drive'), h('span', { text: r.name }), h('span.s', { text: t('page.files.free', size(r.v.free)) }))); });
       setText(here, to === root.path ? '' : to.slice(root.path.length + 1).split('/').join(' / '));
       clear(body); add(body, bones(4, 'rw'));
       try {
@@ -382,14 +452,17 @@ Picker.ask = function (title, yes, start) {
         if (run !== turn || !me.open) return;
         clear(body);
         if (to !== root.path) add(body, row({ lead: icon('up'), title: t('page.files.up'), tap: function () { open(parent(to)); } }));
-        rows.slice(0, 400).forEach(function (e) { add(body, row({ lead: icon('dir'), title: e.name, tail: icon('chevr'), tap: function () { open(join(to, e.name)); } })); });
+        rows.slice(0, 400).forEach(function (e) { var look = dirLook(join(to, e.name)); add(body, row({ lead: icon(look.glyph), title: e.name, text: look.note, cls: look.off ? 'pale' : '', tail: icon('chevr'), tap: function () { open(join(to, e.name)); } })); });
         if (!body.firstChild) add(body, h('p.hint', { text: t('page.files.no_folders') }));
-        ok.disabled = false;
+        ok.disabled = stay ? !Up.can(to) : false;
       } catch (e) { if (run === turn) { clear(body); add(body, h('p.hint.bad', { text: why(e) })); ok.disabled = true; } }
       Nav.settle(body.querySelector('.f') || ok);
     }
-    /* Mặc định sang ổ khác với nơi đang đứng: chép giữa các ổ là việc hay làm nhất. */
-    var own = rootOf(start).path, other = roots().filter(function (r) { return r.path !== own && r.path !== '/'; });
-    open((other.filter(function (r) { return r.v.kind === 'usb'; })[0] || other[0] || { path: own }).path);
+    /* Mặc định sang ổ khác với nơi đang đứng: chép giữa các ổ là việc hay làm nhất. Khi chọn nơi lưu (stay) thì đứng ngay ở thư mục đang mở. */
+    if (stay) open(Up.can(start) && rootOf(start).path !== '/' ? start : '/data');
+    else {
+      var own = rootOf(start).path, other = roots().filter(function (r) { return r.path !== own && r.path !== '/'; });
+      open((other.filter(function (r) { return r.v.kind === 'usb'; })[0] || other[0] || { path: own }).path);
+    }
   });
 };

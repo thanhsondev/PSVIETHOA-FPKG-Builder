@@ -57,6 +57,7 @@ public sealed partial class GamesView : UserControl
             if (_watched != null)
             {
                 _watched.ShowDetail = ShowDetail;
+                _watched.Dump.ShowSheet = ShowDump;
                 _watched.PropertyChanged += OnGamesChanged;
             }
         };
@@ -74,6 +75,14 @@ public sealed partial class GamesView : UserControl
         if (e.PropertyName is nameof(GamesViewModel.SortIndex) or nameof(GamesViewModel.Filter))
         {
             Page.ToTop();
+        }
+    }
+
+    private void ShowDump()
+    {
+        if (Games is { } games)
+        {
+            _ = SheetBody.ShowAsync(this, new DumpSheet { DataContext = games.Dump });
         }
     }
 

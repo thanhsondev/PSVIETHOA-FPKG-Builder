@@ -661,8 +661,9 @@ public sealed partial class InstallViewModel : Ps5PageViewModel
             return;
         }
 
-        var pane = new Files.FilePane(new Files.ConsoleSource(async () => new ConsoleFiles(await Hub.EnsureAsync())), Hub.Describe);
-        if (await FolderPickSheet.ShowAsync(Dialogs.Owner, Loc.T("Files.CopyTo.Title"), Loc.T("Files.CopyHere"), pane, "/data", []) is { } folder)
+        var source = Files.ConsoleSource.For(Hub);
+        var drives = await source.DrivesAsync(CancellationToken.None);
+        if (await FolderPickSheet.ShowAsync(Dialogs.Owner, Loc.T("Files.CopyTo.Title"), Loc.T("Files.CopyHere"), new Files.FilePane(source, Hub.Describe), "/data", drives.Select(Files.FilePlace.Of).ToList()) is { } folder)
         {
             item.TargetFolder = folder;
         }

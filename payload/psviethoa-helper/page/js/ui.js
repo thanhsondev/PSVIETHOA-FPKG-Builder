@@ -20,6 +20,23 @@ async function busy(el, work) {
   }
 }
 
+/* Bấm đúp, hoặc bấm nữa trong lúc máy chưa trả lời: chỉ lượt đầu có tác dụng, không mở hai hộp hỏi chồng nhau. */
+function once(work) {
+  var on = false;
+  return async function () {
+    if (on) return undefined;
+    on = true;
+    try { return await work.apply(this, arguments); } finally { on = false; }
+  };
+}
+
+/* Những nhãn đứng cạnh nhau: tiếng nào có chữ dài quá ô thì cả hàng nhỏ lại cùng nhau, không để chữ này đè chữ kia. */
+function shrink(box, labels) {
+  var f = 1;
+  box.style.setProperty('--f', 1);
+  while (f > .6 && labels.some(function (e) { return e.scrollWidth > e.clientWidth + 1; })) { f -= .04; box.style.setProperty('--f', f.toFixed(2)); }
+}
+
 function knob(on) { return h('i.sw' + (on ? '.on' : ''), null, h('b')); }
 
 function check(on) { return h('i.ck' + (on ? '.on' : ''), null, icon('ok')); }

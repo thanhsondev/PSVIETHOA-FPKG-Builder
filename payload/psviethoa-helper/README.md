@@ -8,7 +8,9 @@ The one PS5 payload of PSVIETHOA FPKG Builder. The app sends it to the console's
 - **Game folders** (and `.exfat` images) on the home screen, without making a package.
 - **Cheats** in the usual community formats.
 - **Saves:** lists them, opens a save decrypted, writes it back, puts a backup in place, changes its owner (PS5 and PS4).
-- **Console:** temperatures, fan, storage, running game, launch, close, uninstall, users, clean up, power.
+- **Dumps an installed game** into a folder, on a drive of the console or for the computer, and decrypts its executables (firmware 1.00 to 13.60).
+- **Removes games and apps,** and says first where a game comes from: a package, a folder, a disk image or another tool.
+- **Console:** temperatures, fan, storage, running game, launch, close, users, accounts, Remote Play, clean up, power.
 - **On-console page:** an HTTP page on port 9144, open to the local network unless "Open from a phone" is turned off, with a PSVIETHOA home-screen tile. The page accepts only the commands listed in the protocol and keeps uploads in the helper inbox.
 
 Commands arrive on port 9145. See [PROTOCOL.md](PROTOCOL.md).
@@ -46,6 +48,7 @@ GNU GPL 3.0 or later ([LICENSE](LICENSE)). The desktop app is a separate program
 | Cheat engine (`src/cheats*.c`; `third_party/ps5upload-cheats`, unmodified) | ported from ps5upload, after elf-arsenal by soniciso and contributors | GPL-3.0-or-later |
 | MC4 decryption (`third_party/tiny-aes-c`) | [tiny-AES-c](https://github.com/kokke/tiny-AES-c), kokke | Public domain (Unlicense) |
 | Game folders, disk images, packages on the console (`src/games*.c`, `src/local_install.c`) | ported from ps5upload | GPL-3.0-or-later |
+| Dumping a game (`src/dump.c`; `third_party/ps5upload-dump`, with five small changes listed in its README) | [ps5upload](https://github.com/phantomptr/ps5upload), a port of [ps5-app-dumper](https://github.com/EchoStretch/ps5-app-dumper) by EchoStretch and slopmaster33; the decryption after [ps5-self-pager](https://github.com/idlesauce/ps5-self-pager) by idlesauce | GPL-3.0-or-later; ps5-self-pager: Unlicense |
 | Install call and credentials (`src/install.c`, `creds.c`) | after ps5upload and [PS5 Dump Forge](https://github.com/quer3q/ps5-dump-forge) | GPL-3.0-or-later |
 | HTTP page and PSVIETHOA tile (`src/page.c`, `src/tile.c`) | original code, with the tile staging and safety ideas ported from [ps5upload](https://github.com/phantomptr/ps5upload) (`webui_tile.c`, `register.c`) | GPL-3.0-or-later |
 | Remote Play PIN (`src/remoteplay.c`) | the calls and their answers after [linkdev](https://github.com/ps5-payload-dev/linkdev), John Törnblom; registry keys, the per-user setting of firmware 10.00 and giving up a PIN after [ps5upload](https://github.com/phantomptr/ps5upload) | GPL-3.0-or-later |

@@ -554,20 +554,24 @@ public partial class MainWindow
         var seen = new List<(TextBlock Text, Avalonia.Rect Place)>();
         foreach (var text in this.GetVisualDescendants().OfType<TextBlock>().Where(item => item.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(item.Text) && item.GetSelfAndVisualAncestors().All(part => part.Opacity > 0.01)))
         {
-            if (text.TranslatePoint(default, this) is not { } at || text.TextLayout is not { } layout)
+            if (text.TextLayout is not { } layout)
             {
                 continue;
             }
 
             var wide = layout.TextLines.Max(line => line.Width);
+            if (Area(text, Math.Min(wide, text.Bounds.Width)) is not { } place)
+            {
+                continue;
+            }
+
             var why = layout.TextLines.Any(line => line.HasCollapsed) && text.TextTrimming != PathTrimming.Instance && text.TextTrimming != Avalonia.Media.TextTrimming.PrefixCharacterEllipsis ? "trimmed"
                 : wide > text.Bounds.Width + 1.5 ? "wide"
                 : layout.Height > text.Bounds.Height + 3 ? "tall" : null;
-            var place = new Avalonia.Rect(at, new Avalonia.Size(Math.Min(wide, text.Bounds.Width), text.Bounds.Height));
             // Chiều ngang: khung nào cắt nội dung của nó cũng tính, trừ khung cuộn ngang.
             foreach (var frame in text.GetVisualAncestors().TakeWhile(part => part is not Window))
             {
-                if (frame.ClipToBounds && frame.TranslatePoint(default, this) is { } corner && (place.X < corner.X - 1.5 || place.Right > corner.X + frame.Bounds.Width + 1.5))
+                if (frame.ClipToBounds && Area(frame, frame.Bounds.Width) is { } edge && (place.X < edge.X - 1.5 || place.Right > edge.Right + 1.5))
                 {
                     why ??= "clipped by " + frame.GetType().Name;
                 }
@@ -594,5 +598,10 @@ public partial class MainWindow
 
             seen.Add((text, place));
         }
+
+        // Ở trang tiếng Ả Rập gốc toạ độ của một phần tử nằm bên phải nó: lấy hai góc rồi xếp lại.
+        Avalonia.Rect? Area(Visual part, double width) =>
+            part.TranslatePoint(default, this) is { } from && part.TranslatePoint(new Avalonia.Point(width, part.Bounds.Height), this) is { } to
+                ? new Avalonia.Rect(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y), Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) : null;
     }
 }

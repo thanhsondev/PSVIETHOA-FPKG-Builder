@@ -16,6 +16,7 @@
 #include "psvh.h"
 #include "accounts.h"
 #include "files.h"
+#include "../third_party/ftpsrv/sha256.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -70,6 +71,9 @@ static const struct { int base, at, width, fill, number; const char *text; } ITE
 #define FILE_MAX     (64 * 1024)
 #define TEXT_MAX     (2 * 2 * FILE_MAX + 16 * 1024)
 #define AUTH_SIZE    1200
+/* Tệp phiên duy nhất đã được kiểm: np-fake-signin, commit dcc8b68, template/auth.dat. Tệp khác (kể cả tệp trong bản phát hành 1.5, ký bằng khoá trống) thì PS5 không nhận. */
+#define SESSION_HASH "7c31d24af6aa7682325c091087fe78db75f1debed2fd15494a872e33b4b73ca8"
+#define SESSION_KEPT PSVH_DATA "/signin/session.dat"
 #define CONFIG_SIZE  (16 * 1024)   /* cỡ của PS5; chỉ dùng khi máy chưa có tệp */
 #define CONFIG_LEAST (0x114C + 65) /* ngắn hơn thì không chứa đủ các trường */
 #define CONFIG_NAME  0x04          /* tên người dùng, 17 byte */
@@ -609,6 +613,21 @@ static int not_put_back(const refused_t *no, reply_t *r) {
     return no->untouched ? reply_fail(r, "signin_backup", "nothing was changed: the note about it could not be written") : reply_fail(r, "signin_partly", "%s", no->first);
 }
 
+static int is_the_session(const unsigned char *auth) {
+    const char *want = SESSION_HASH;
+    unsigned char hash[SHA256_BLOCK_SIZE];
+    char hex[2 * SHA256_BLOCK_SIZE + 1];
+    SHA256_CTX c;
+#ifdef PSVH_HOST
+    if (getenv("PSVH_SESSION_HASH")) want = getenv("PSVH_SESSION_HASH"); /* bài kiểm tra dùng một tệp bịa ra: tệp thật không có giấy phép nên không nằm trong kho */
+#endif
+    sha256_init(&c);
+    sha256_update(&c, auth, AUTH_SIZE);
+    sha256_final(&c, hash);
+    for (size_t i = 0; i < sizeof hash; i++) snprintf(hex + 2 * i, 3, "%02x", hash[i]);
+    return strcmp(hex, want) == 0;
+}
+
 static int sign_in(past_t *p, const char *name, const char *session, reply_t *r) {
     char path[96], id[ITEM_MAX + 1];
     unsigned char auth[AUTH_SIZE + 1];
@@ -616,7 +635,10 @@ static int sign_in(past_t *p, const char *name, const char *session, reply_t *r)
     who_t w;
     refused_t no = {0}, stuck = {0};
     if (slot_account(p->slot, &account) != 0 || !account) return reply_fail(r, "signin_no_account", "this user has no account id");
-    if (read_whole(session, auth, sizeof auth) != AUTH_SIZE || auth[0] != 1 || auth[0x488] != 1) return reply_fail(r, "signin_file", "this is not a session file");
+    /* Không kèm tệp thì dùng tệp đã giữ từ lần trước: trang trên TV không phải lúc nào cũng lên mạng được. */
+    long have = read_whole(*session ? session : SESSION_KEPT, auth, sizeof auth);
+    if (!*session && have == -1) return reply_fail(r, "signin_no_session", "no session file is kept yet");
+    if (have != AUTH_SIZE || !is_the_session(auth)) return reply_fail(r, "signin_file", "this is not the session file");
     if (!online_id(p, id)) return reply_fail(r, "signin_backup", "the account of this user cannot be read");
     if (signed_in(p) && !p->copy) return reply_fail(r, "signin_already", is_fake(p) ? "signed in by another tool" : "signed in to PSN for real");
     /* Làm lại: trả về như ban đầu đã, rồi bắt đầu từ đó. Bản sao luôn là lúc chưa đăng nhập giả. */
@@ -624,6 +646,7 @@ static int sign_in(past_t *p, const char *name, const char *session, reply_t *r)
     if (no.count) return not_put_back(&no, r);
     kept_file(p->uid, "bak", path, sizeof path);
     mkdir(KEEP_DIR, 0700);
+    if (*session) write_whole(SESSION_KEPT, auth, AUTH_SIZE, 0600);
     if (p->damaged) put_away(p, "old");
     reply_t b;
     reply_init(&b);
@@ -663,13 +686,13 @@ static int find_slot(uint32_t uid, const char *name) {
     return slot < 1 ? 0 : name_is_shared(name) ? -1 : slot;
 }
 
-/* SIGNIN <uid> [on <auth.dat trong inbox> | undo] */
+/* SIGNIN <uid> [on [auth.dat trong inbox] | undo] */
 int cmd_signin(int argc, char **argv, reply_t *r) {
     uint64_t uid = 0;
     const char *what = argc > 2 ? argv[2] : "", *session = argc > 3 ? argv[3] : "";
     int on = strcmp(what, "on") == 0, back = strcmp(what, "undo") == 0, rc = -1;
-    if (argc < 2 || (*what && !on && !back) || (on && !*session)) return reply_fail(r, "bad_request", "SIGNIN <uid> [on <path>|undo]");
-    if (on && (strncmp(session, INBOX, strlen(INBOX)) != 0 || strchr(session + strlen(INBOX), '/'))) return reply_fail(r, "bad_request", "the session file has to be in the inbox");
+    if (argc < 2 || (*what && !on && !back)) return reply_fail(r, "bad_request", "SIGNIN <uid> [on [path]|undo]");
+    if (*session && (strncmp(session, INBOX, strlen(INBOX)) != 0 || strchr(session + strlen(INBOX), '/'))) return reply_fail(r, "bad_request", "the session file has to be in the inbox");
     if (!parse_hex(argv[1], 8, &uid) || !uid) reply_fail(r, "no_user", "a user id is 8 hex digits");
     else if (!symbol("sceRegMgrGetInt") || !symbol("sceRegMgrSetInt") || !symbol("sceRegMgrSetStr")) reply_fail(r, "unsupported", "this firmware does not offer the registry calls");
     else if (sony_enter(8000) != 0) reply_fail(r, "busy", "a package is being handed to the console");
@@ -689,6 +712,6 @@ int cmd_signin(int argc, char **argv, reply_t *r) {
         if (*what) sony_leave();
         else sony_leave_now(); /* chỉ hỏi: ứng dụng hỏi lần lượt từng người dùng */
     }
-    if (on) unlink(session); /* mỗi lệnh một tên tệp riêng */
+    if (*session) unlink(session); /* mỗi lệnh một tên tệp riêng */
     return rc;
 }

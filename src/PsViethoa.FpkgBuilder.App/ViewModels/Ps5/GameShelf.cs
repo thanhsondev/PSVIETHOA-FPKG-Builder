@@ -14,16 +14,17 @@ public sealed partial class GameRow : ObservableObject
 {
     private readonly ConsoleLink _link;
     private Task<Bitmap?>? _loading;
+    private readonly ConsoleVolume? _volume;
     private Bitmap? _cover;
 
-    public GameRow(ConsoleLink link, InstalledTitle title, TitleStatus? status, DateTime? installed, IReadOnlyList<InstalledAddon> addons, string drive)
+    public GameRow(ConsoleLink link, InstalledTitle title, TitleStatus? status, DateTime? installed, IReadOnlyList<InstalledAddon> addons, ConsoleVolume? volume)
     {
         _link = link;
         Title = title;
         Status = status;
         Installed = installed?.ToLocalTime();
         Addons = addons;
-        Drive = drive;
+        _volume = volume;
     }
 
     /// <summary>Máy ghi nhận game này thế nào và nó từ đâu tới: gói, thư mục, ảnh đĩa hay công cụ khác.</summary>
@@ -45,6 +46,21 @@ public sealed partial class GameRow : ObservableObject
 
     public string OriginText => Loc.T("GamesPage.Origin." + Title.Origin);
 
+    /// <summary>Game, hay một ứng dụng: homebrew, ứng dụng xem phim, biểu tượng chỉ mở một trang web.</summary>
+    public bool IsGame => Title.IsGame;
+
+    private bool IsWeb => Title.Origin == TitleOrigin.WebPage;
+
+    /// <summary>"FPKG", "Chính hãng", "Thư mục"…: game này từ đâu tới, nói bằng một hai chữ.</summary>
+    public string KindText => Title.Origin switch
+    {
+        TitleOrigin.Package => Loc.T("Uninstall.Kind." + (Title.Made == PackageMake.Unknown ? "Package" : Title.Made.ToString())),
+        TitleOrigin.DiskImage => Loc.T("Uninstall.Kind.Image"),
+        TitleOrigin.Folder or TitleOrigin.OtherTool => Loc.T("Uninstall.Kind.Folder"),
+        TitleOrigin.WebPage => Loc.T("Uninstall.WebText"),
+        _ => OriginText,
+    };
+
     public bool IsPs4 => TitleId.StartsWith("CUSA", StringComparison.Ordinal);
 
     public DateTime? Installed { get; }
@@ -52,14 +68,14 @@ public sealed partial class GameRow : ObservableObject
     public IReadOnlyList<InstalledAddon> Addons { get; }
 
     /// <summary>Tên ổ đang chứa game gốc.</summary>
-    public string Drive { get; }
+    public string Drive => _volume is { } volume ? VolumeRow.NameOf(volume) : string.Empty;
 
     public long Size => (Status?.Base?.Size ?? 0) + (Status?.Patch?.Size ?? 0) + Addons.Sum(addon => addon.Size);
 
     /// <summary>"01.002.000, 58 GB"; game không cài từ gói thì một hai chữ nói nó từ đâu tới: "01.015.000, chưa gắn". Câu đầy đủ nằm ở <see cref="MetaTip"/> và trong tấm chi tiết.</summary>
-    public string Meta => Words.Join(Version.Length > 0 ? Version : null, IsPackage ? Formatters.Size(Size) : Loc.T("GamesPage.Short." + Title.Origin));
+    public string Meta => Words.Join(Version.Length > 0 ? Version : null, IsPackage ? Formatters.Size(Size) : IsWeb ? Loc.T("Uninstall.Web") : Loc.T("GamesPage.Short." + Title.Origin));
 
-    public string MetaTip => Words.Join(Version.Length > 0 ? Version : null, IsPackage ? Formatters.Size(Size) : OriginText);
+    public string MetaTip => Words.Join(Version.Length > 0 ? Version : null, IsPackage ? Formatters.Size(Size) : IsWeb ? Loc.T("Uninstall.WebText") : OriginText);
 
     // ───────── Bìa ─────────
 
@@ -204,39 +220,48 @@ public static partial class GameShelf
     [GeneratedRegex("^(PPSA|CUSA)[0-9]{5}$")]
     private static partial Regex TitleId();
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ConsoleLink, List<GameRow>> Known = [];
+    /// <summary>Ô của chính trang PSVIETHOA HELPER: có công tắc riêng ở trang Payload, không gỡ ở đây.</summary>
+    private const string OwnTile = "PSVH00001";
 
-    /// <summary>Danh sách của lần đọc gần nhất với máy này: trang mở sau hiện ngay danh sách đó rồi mới đọc lại.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ConsoleLink, List<GameRow>> Known = [], KnownApps = [];
+
+    /// <summary>Các game của lần đọc gần nhất với máy này: trang mở sau hiện ngay danh sách đó rồi mới đọc lại.</summary>
     public static List<GameRow>? Last(ConsoleLink link) => Known.TryGetValue(link, out var rows) ? rows : null;
 
+    /// <summary>Các ứng dụng (không phải game) của lần đọc gần nhất.</summary>
+    public static List<GameRow> LastApps(ConsoleLink link) => KnownApps.TryGetValue(link, out var rows) ? rows : [];
+
+    /// <summary>Đọc lại từ máy. Trả về các game; ứng dụng nằm ở <see cref="LastApps"/>.</summary>
     public static async Task<List<GameRow>> LoadAsync(ConsoleLink link, CancellationToken ct)
     {
         var rows = await ReadAsync(link, ct);
-        var before = Last(link) ?? [];
+        List<GameRow> before = [.. Last(link) ?? [], .. LastApps(link)];
         rows = rows.ConvertAll(row => before.Find(old => old.TitleId == row.TitleId && old.IsSame(row)) ?? row);
-        Known.AddOrUpdate(link, rows);
-        return rows;
+        var games = rows.FindAll(row => row.IsGame);
+        KnownApps.AddOrUpdate(link, rows.FindAll(row => !row.IsGame));
+        Known.AddOrUpdate(link, games);
+        return games;
     }
 
     private static Task<List<GameRow>> ReadAsync(ConsoleLink link, CancellationToken ct) => Task.Run(async () =>
     {
         var files = new ConsoleFiles(link);
         var volumes = await link.Client.VolumesAsync(ct);
-        var found = new List<(string TitleId, DateTime? At, string Drive)>();
+        var found = new List<(string TitleId, DateTime? At, ConsoleVolume Volume)>();
         foreach (var volume in volumes)
         {
             var root = volume.Kind == VolumeKind.Internal ? "/user/app" : volume.Path.TrimEnd('/') + "/user/app";
-            found.AddRange((await ListAsync(files, root, ct)).Where(entry => entry.IsFolder && TitleId().IsMatch(entry.Name)).Select(entry => (entry.Name, entry.ModifiedUtc, VolumeRow.NameOf(volume))));
+            found.AddRange((await ListAsync(files, root, ct)).Where(entry => entry.IsFolder).Select(entry => (entry.Name, entry.ModifiedUtc, volume)));
         }
 
         using var gate = new SemaphoreSlim(Parallel);
         var titles = await new ConsoleGames(link).TitlesAsync(ct);
-        var rows = await Task.WhenAll(titles.Where(title => title.Origin != TitleOrigin.WebPage && TitleId().IsMatch(title.TitleId) && (title.Name.Length > 0 || title.Path.Length > 0)).Select(async title =>
+        var rows = await Task.WhenAll(titles.Where(title => title.TitleId != OwnTile && (title.Name.Length > 0 || title.Path.Length > 0)).Select(title => title with { IsGame = title.IsGame && TitleId().IsMatch(title.TitleId) }).Select(async title =>
         {
             var game = found.FirstOrDefault(entry => entry.TitleId == title.TitleId);
             if (title.Origin != TitleOrigin.Package)
             {
-                return new GameRow(link, title, null, game.At, [], string.Empty);
+                return new GameRow(link, title, null, game.At, [], null);
             }
 
             await gate.WaitAsync(ct);
@@ -250,7 +275,7 @@ public static partial class GameShelf
                     addons.Add(new InstalledAddon(folder.Name, size));
                 }
 
-                return new GameRow(link, title, status, game.At, addons, game.Drive ?? string.Empty);
+                return new GameRow(link, title, status, game.At, addons, game.Volume);
             }
             finally
             {

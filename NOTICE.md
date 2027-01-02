@@ -26,7 +26,7 @@ These apply under section 7 of the license:
 | [ampr_emu](https://github.com/drakmor/ampr_emu) 0.4.2.1 | Drakmor | GPL-3.0-or-later | `libs/ampr` |
 | ZSTD pack format | Written in C# after `docs/zstd.md` of [ps5-dump-forge](https://github.com/quer3q/ps5-dump-forge) by quer3q | GPL-3.0-or-later | `src/PsViethoa.FpkgBuilder.Core/Zstd` |
 | [Garlic SaveMgr](https://github.com/earthonion/garlic-savemgr) | earthonion | GPL-3.0 | `libs/garlic-savemgr`, with its source; no longer used |
-| ps5upload, ftpsrv, PS5 Payload SDK and others | Listed in the [README of the helper](payload/psviethoa-helper/README.md) | GPL-3.0-or-later | `payload/psviethoa-helper` |
+| ps5upload, ps5-app-dumper, ftpsrv, PS5 Payload SDK and others | Listed in the [README of the helper](payload/psviethoa-helper/README.md) | GPL-3.0-or-later | `payload/psviethoa-helper` |
 | [zlib](https://zlib.net) | Jean-loup Gailly, Mark Adler | zlib | `Ps4Deflate.cs`, rewritten in C# |
 | [libsquish](https://sourceforge.net/projects/libsquish/) | Simon Brown | MIT | `Ps4Dxt1.cs`, rewritten in C# |
 | [Dokan](https://github.com/dokan-dev/dokany) | Dokan project | LGPL-3.0, MIT | Windows version only |

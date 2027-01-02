@@ -65,7 +65,7 @@ Bar.tick = function () {
 };
 
 /* ── Đi tới một nơi ── */
-function go(id, arg) {
+function go(id, arg, back) {
   if (!Places[id]) id = 'home';
   while (Sheets.top()) Sheets.top().close();
   var was = Places[App.place], now = Places[id];
@@ -88,7 +88,7 @@ function go(id, arg) {
   Nav.from = null; Nav.moved = false;
   /* Vào bằng thanh nổi thì vẫn đứng ở thanh; vào từ một thẻ thì chọn mục đầu của trang mới. */
   var cur = Nav.current();
-  Nav.hold = !!(cur && cur.closest('.pin'));
+  Nav.hold = !back && !!(cur && cur.closest('.pin'));
   if (!Nav.hold) Nav.focus(now.focus && now.focus.isConnected && Nav.visible(now.focus) ? now.focus : now.root.querySelector('.f') || Bar.buttons[id] || null, false);
   Back.sync();
 }
@@ -115,7 +115,7 @@ Nav.onback = function () {
   var top = Sheets.top(), p = Places[App.place];
   if (top) { top.close(); return; }
   if (p.back && p.back()) return;
-  if (App.place !== 'home') go('home');
+  if (App.place !== 'home') go('home', undefined, true);
 };
 
 /* ── Đọc trạng thái máy ── */
@@ -177,6 +177,7 @@ Loop.round = async function () {
     /* Helper có thể đã khởi động lại giữa hai nhịp, và điện thoại có thể vừa cho cài một gói. */
     if (n % 5 === 2) await hello();
     if (n % 5 === 4 && !Work.busy()) Work.poll();
+    Dump.look();
     if (p.tick) p.tick(n);
     Bumper.look();
     /* Máy khác vừa gỡ hay cài gì đó: hai phút đọc lại danh sách game một lần. */

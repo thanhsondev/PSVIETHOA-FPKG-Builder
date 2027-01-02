@@ -6,6 +6,7 @@ from freeports import free_ports
 import concurrent.futures
 import gzip
 import http.client
+import json
 import os
 import socket
 import subprocess
@@ -88,8 +89,14 @@ def test_http():
         assert status == 200 and headers.get('Content-Encoding') == 'gzip' and headers.get('Cache-Control') == 'no-store'
         assert b'PSVIETHOA' in gzip.decompress(body)
 
-        status, headers, body = h.request('GET', '/text/vi.json')
-        assert status == 200 and headers.get('Content-Encoding') == 'gzip' and b'page.nav.home' in gzip.decompress(body)
+        # Mọi thứ tiếng của trang đều phải nằm trong helper (tiếng Anh nằm sẵn trong mã). Tiếng Ả Rập từng bị quên.
+        texts = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../page/text')
+        for name in sorted(os.listdir(texts)):
+            if name == 'en.json' or not name.endswith('.json'):
+                continue
+            status, headers, body = h.request('GET', '/text/' + name)
+            assert status == 200 and headers.get('Content-Encoding') == 'gzip', name
+            assert json.loads(gzip.decompress(body)) == json.load(open(os.path.join(texts, name), encoding='utf-8')), name
         status, headers, body = h.request('GET', '/mark.png')
         assert status == 200 and headers.get('Content-Type') == 'image/png' and body.startswith(b'\x89PNG')
         assert h.request('GET', '/icon/NOPE')[0] == 404

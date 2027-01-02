@@ -45,7 +45,7 @@ extern const unsigned int psvh_page_css_gz_len;
 extern const unsigned char psvh_page_js_gz[];
 extern const unsigned int psvh_page_js_gz_len;
 #define DECL_TEXT(x) extern const unsigned char psvh_page_text_##x##_gz[]; extern const unsigned int psvh_page_text_##x##_gz_len
-DECL_TEXT(vi); DECL_TEXT(zh); DECL_TEXT(ko); DECL_TEXT(ru); DECL_TEXT(fr); DECL_TEXT(de); DECL_TEXT(it); DECL_TEXT(es);
+DECL_TEXT(vi); DECL_TEXT(zh); DECL_TEXT(ko); DECL_TEXT(ru); DECL_TEXT(fr); DECL_TEXT(de); DECL_TEXT(it); DECL_TEXT(es); DECL_TEXT(ar);
 
 #define PAGE_HEAD_MAX 8192u
 #define PAGE_API_MAX (64u * 1024u)
@@ -247,7 +247,7 @@ static int page_asset(const char *name, unsigned char **out, size_t *len, int *g
     else if (!strcmp(name, "mark.png")) data = psvh_page_mark, n = psvh_page_mark_len, gz = 0;
     else if (!strncmp(name, "text/", 5)) {
 #define PICK_TEXT(x) if (!strcmp(name, "text/" #x ".json")) data = psvh_page_text_##x##_gz, n = psvh_page_text_##x##_gz_len
-        PICK_TEXT(vi); else PICK_TEXT(zh); else PICK_TEXT(ko); else PICK_TEXT(ru); else PICK_TEXT(fr); else PICK_TEXT(de); else PICK_TEXT(it); else PICK_TEXT(es);
+        PICK_TEXT(vi); else PICK_TEXT(zh); else PICK_TEXT(ko); else PICK_TEXT(ru); else PICK_TEXT(fr); else PICK_TEXT(de); else PICK_TEXT(it); else PICK_TEXT(es); else PICK_TEXT(ar);
 #undef PICK_TEXT
     }
     if (!data) return -1;
@@ -997,6 +997,9 @@ int page_status(reply_t *r) {
     char address[128];
     page_address(address, sizeof address, lan);
     reply_str(r, "address", address);
+    page_address(address, sizeof address, 1);
+    address[strcspn(address, ":")] = 0;
+    reply_str(r, "ip", strcmp(address, "127.0.0.1") ? address : "");
     reply_int(r, "tile", tile);
     reply_str(r, "tile_state", busy ? (!strcmp(state, "removing") ? "removing" : "adding") : (failed ? "failed" : state));
     reply_str(r, "tile_error", error);

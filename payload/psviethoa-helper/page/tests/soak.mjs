@@ -74,7 +74,7 @@ for (let round = 1; round <= Number(rounds); round++) {
     if (await page.locator('.fr:has-text("many") .row').count()) { await page.click('.fr:has-text("many") .row'); await pause(200); for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, 9000); await pause(40); } await page.evaluate(() => scrollTo(0, 0)); await pause(60); await page.locator('.fr .ckf').first().click(); await esc(); await esc(); }
     await nav(6); await pause(60); await page.click('.sets .row:has-text("Ngôn ngữ")'); await page.click('.langs .row:has-text("English")'); await page.locator('.pill:has-text("Settings")').waitFor();
     await page.click('.sets .row:has-text("Language")'); await page.click('.langs .row:has-text("Tiếng Việt")'); await page.locator('.pill:has-text("Cài đặt")').waitFor();
-    for (const i of [0, 1, 2]) { await nav(1); await page.locator('.app').nth(i).click(); await pause(200); }
+    for (const i of [0, 1, 2, 3, 4]) { await nav(1); await page.locator('.app').nth(i).click(); await pause(200); }
   } catch (e) { errors.push(`vòng ${round}: ${e.message.split('\n')[0]}`); await page.keyboard.press('Escape'); }
   await nav(1); await pause(200);
   const m = await measure(), h = (Date.now() - start) / 1000 * Number(fast) / 60;

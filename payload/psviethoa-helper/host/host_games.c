@@ -140,6 +140,20 @@ void host_name_mount(const char *path, struct statfs *sf) {
     pthread_mutex_unlock(&lock);
 }
 
+/* Các mối nối giả, cho bảng gắn của cả máy. */
+int host_game_mounts(struct statfs *out, int cap) {
+    int n = 0;
+    pthread_mutex_lock(&lock);
+    load();
+    for (; n < count && n < cap; n++) {
+        snprintf(out[n].f_mntonname, 88, "%s", mounts[n].on);
+        snprintf(out[n].f_mntfromname, 88, "%s", mounts[n].from);
+        snprintf(out[n].f_fstypename, sizeof out[n].f_fstypename, "%s", mounts[n].type);
+    }
+    pthread_mutex_unlock(&lock);
+    return n;
+}
+
 static int writable = 0;
 
 int host_mkdir(const char *path, mode_t mode) {
@@ -170,9 +184,9 @@ int host_nmount(struct iovec *v, unsigned n, int flags) {
         __atomic_store_n(&writable, 1, __ATOMIC_RELEASE);
         return 0;
     }
-    int folder = strcmp(type, "nullfs") == 0;
+    int folder = strcmp(type, "nullfs") == 0, above = strcmp(type, "unionfs") == 0;
     if (folder) die_at("die-nmount");
-    if (asked("PSVH_GAME", folder ? "nmount" : "image")) {
+    if (!above && asked("PSVH_GAME", folder ? "nmount" : "image")) {
         errno = EPERM;
         return -1;
     }
@@ -184,7 +198,17 @@ int host_nmount(struct iovec *v, unsigned n, int flags) {
     }
     char content[1200];
     if (folder) snprintf(content, sizeof content, "%s", asked("PSVH_GAME", "empty") ? "/data/etaHEN" : from);
-    else {
+    else if (above) {
+        /* Lớp chồng lên một mối nối: nội dung vẫn là của lớp dưới. */
+        pthread_mutex_lock(&lock);
+        fake_t *below = over(on);
+        if (below && strcmp(below->on, on) == 0) snprintf(content, sizeof content, "%s", below->content);
+        pthread_mutex_unlock(&lock);
+        if (!below || strcmp(below->on, on) != 0) {
+            errno = EINVAL;
+            return -1;
+        }
+    } else {
         /* Nội dung của ảnh giả nằm ở thư mục "<ảnh>.d" cạnh nó; nút thiết bị ghi tên ảnh. */
         char node[1200], image[1100] = "";
         if (!(flags & MNT_RDONLY)) disaster("an image was mounted for writing");

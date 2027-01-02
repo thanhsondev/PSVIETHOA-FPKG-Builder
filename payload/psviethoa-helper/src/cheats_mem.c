@@ -56,6 +56,13 @@ static void pipe_take(void) {
     }
 }
 
+/* Đợi khoá tối đa một giây rồi mở nó ra: đợi mãi thì tiến trình treo trong lúc bảng phân trang của nhân còn bị đổi (src/dump.c). */
+void kernel_pipe_break(void) {
+    struct timespec ts = { 0, 1000000 };
+    for (int i = 0; i < 1000 && __atomic_load_n(&pipe_lock, __ATOMIC_ACQUIRE); i++) nanosleep(&ts, NULL);
+    __atomic_store_n(&pipe_lock, 0, __ATOMIC_RELEASE);
+}
+
 int32_t __wrap_kernel_copyin(const void *from, intptr_t to, size_t n) {
     pipe_take();
     int32_t rc = __real_kernel_copyin(from, to, n);
@@ -69,6 +76,8 @@ int32_t __wrap_kernel_copyout(intptr_t from, void *to, size_t n) {
     __atomic_store_n(&pipe_lock, 0, __ATOMIC_RELEASE);
     return rc;
 }
+#else
+void kernel_pipe_break(void) {}
 #endif
 
 /* ── Tiến trình ─────────────────────────────────────────────────────────── */

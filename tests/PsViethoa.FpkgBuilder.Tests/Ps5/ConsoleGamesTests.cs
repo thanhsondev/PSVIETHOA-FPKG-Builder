@@ -74,6 +74,118 @@ public sealed class ConsoleGamesTests
         Assert.False(Directory.Exists(sim.HostPath(Folder)));
     }
 
+    /// <summary>Gỡ game: hỏi trước nó là gói hay thư mục, giữ hoặc xoá thư mục gốc, và không bao giờ xoá khi gỡ chưa được.</summary>
+    [Fact]
+    public async Task SaysWhereAGameComesFromAndRemovesItWithOrWithoutItsFolder()
+    {
+        using var sim = await ConsoleFilesSimulator.TryStartAsync();
+        if (sim == null) return;
+        using var limit = Deadline();
+        MakeGame(sim, Folder, Id);
+        var games = new ConsoleGames(sim.Link);
+
+        var package = await games.SourceAsync("PPSA01234", limit.Token);
+        Assert.Equal((TitleOrigin.Package, null, "/user/app/PPSA01234/app.pkg", false, false), (package.Origin, package.Kind, package.Path, package.CanDelete, package.IsRunning));
+        Assert.Equal("protected", (await Assert.ThrowsAsync<HelperException>(() => games.RemoveAsync("PPSA01234", package, deleteSource: true, ct: limit.Token))).Code);
+
+        // Bỏ khỏi màn hình chính, thư mục giữ nguyên.
+        await games.AddAsync(Folder, limit.Token);
+        var source = await games.SourceAsync(Id, limit.Token);
+        Assert.Equal((TitleOrigin.Folder, ConsoleGameSource.Folder, Folder, SourceLock.None, true, false), (source.Origin, source.Kind, source.Path, source.Lock, source.CanDelete, source.IsHeld));
+        Assert.True(source.Bytes > 0);
+        await games.StartAsync(Id, limit.Token);
+        Assert.True((await games.SourceAsync(Id, limit.Token)).IsRunning);
+        Assert.Equal("running", (await Assert.ThrowsAsync<HelperException>(() => games.RemoveAsync(Id, source, deleteSource: true, ct: limit.Token))).Code);
+        Assert.True(File.Exists(sim.HostPath(Folder + "/eboot.bin")));
+        await sim.Link.Client.CloseGameAsync(limit.Token);
+        var kept = await games.RemoveAsync(Id, source, deleteSource: false, ct: limit.Token);
+        Assert.True(kept.Gone);
+        Assert.Null(kept.Deleted);
+        Assert.True(File.Exists(sim.HostPath(Folder + "/eboot.bin")));
+
+        // Xoá luôn thư mục.
+        await games.AddAsync(Folder, limit.Token);
+        var gone = await games.RemoveAsync(Id, await games.SourceAsync(Id, limit.Token), deleteSource: true, ct: limit.Token);
+        Assert.True(gone.Gone);
+        Assert.Empty(gone.Deleted!.Failed);
+        Assert.False(Directory.Exists(sim.HostPath(Folder)));
+        Assert.DoesNotContain(await games.TitlesAsync(limit.Token), title => title.TitleId == Id);
+    }
+
+    /// <summary>ShadowMount+ đang chạy và đang nối thư mục: chỉ gỡ được khi xoá luôn thư mục, và thư mục đi trước.</summary>
+    [Fact]
+    public async Task RemovesAGameThatAnotherToolHoldsOnlyTogetherWithItsFolder()
+    {
+        using var sim = await ConsoleFilesSimulator.TryStartAsync();
+        if (sim == null) return;
+        using var limit = Deadline();
+        MakeGame(sim, Folder, Id);
+        var games = new ConsoleGames(sim.Link);
+        var added = await games.AddAsync(Folder, limit.Token);
+        // Cùng mối nối ấy, nhưng là của công cụ khác: bỏ game khỏi sổ của helper.
+        File.Delete(sim.HostPath("/data/psviethoa/helper/games/" + added.TitleId));
+        File.WriteAllText(sim.HostPath("/user/app/" + Id + "/mount.lnk"), Folder + "\n");
+        Directory.CreateDirectory(sim.HostPath("/data/shadowmount"));
+        File.WriteAllText(sim.HostPath("/.processes"), "shadowmountplus.elf\n");
+
+        var source = await games.SourceAsync(Id, limit.Token);
+        Assert.Equal((TitleOrigin.OtherTool, "ShadowMount+", true, true), (source.Origin, source.Tool, source.IsHeld, source.CanDelete));
+        Assert.Equal("game_tool", (await Assert.ThrowsAsync<HelperException>(() => games.RemoveAsync(Id, source, deleteSource: false, ct: limit.Token))).Code);
+        Assert.Equal("game_tool", (await Assert.ThrowsAsync<HelperException>(() => sim.Link.Client.UninstallAsync(InstalledPart.App, Id, null, limit.Token))).Code);
+        Assert.True(File.Exists(sim.HostPath(Folder + "/eboot.bin")));
+
+        var removed = await games.RemoveAsync(Id, source, deleteSource: true, ct: limit.Token);
+        Assert.True(removed.Gone);
+        Assert.Empty(removed.Deleted!.Failed);
+        Assert.False(Directory.Exists(sim.HostPath(Folder)));
+        Assert.DoesNotContain(await games.TitlesAsync(limit.Token), title => title.TitleId == Id);
+    }
+
+    /// <summary>ShadowMount+ đã tắt: gỡ mà giữ thư mục gốc phải thành công và không đụng tới tệp nguồn.</summary>
+    [Fact]
+    public async Task RemovesAGameFromStoppedOtherToolWithoutDeletingItsFolder()
+    {
+        using var sim = await ConsoleFilesSimulator.TryStartAsync();
+        if (sim == null) return;
+        using var limit = Deadline();
+        MakeGame(sim, Folder, Id);
+        var games = new ConsoleGames(sim.Link);
+        var added = await games.AddAsync(Folder, limit.Token);
+        File.Delete(sim.HostPath("/data/psviethoa/helper/games/" + added.TitleId));
+        File.WriteAllText(sim.HostPath("/user/app/" + Id + "/mount.lnk"), Folder + "\n");
+        Directory.CreateDirectory(sim.HostPath("/data/shadowmount"));
+        var proc = sim.HostPath("/.processes");
+        if (File.Exists(proc)) File.Delete(proc);
+
+        var source = await games.SourceAsync(Id, limit.Token);
+        Assert.Equal((TitleOrigin.OtherTool, "ShadowMount+", false, true), (source.Origin, source.Tool, source.IsHeld, source.CanDelete));
+
+        var kept = await games.RemoveAsync(Id, source, deleteSource: false, ct: limit.Token);
+        Assert.True(kept.Gone);
+        Assert.Null(kept.Deleted);
+        Assert.True(File.Exists(sim.HostPath(Folder + "/eboot.bin")));
+        Assert.DoesNotContain(await games.TitlesAsync(limit.Token), title => title.TitleId == Id);
+    }
+
+    /// <summary>Thư mục gốc chứa thêm một game khác bên trong: không cho phép xoá nguồn để tránh mất game kia.</summary>
+    [Fact]
+    public async Task SourceAsync_BlocksDeleteWhenAnotherGameLivesInsideFolder()
+    {
+        using var sim = await ConsoleFilesSimulator.TryStartAsync();
+        if (sim == null) return;
+        using var limit = Deadline();
+        MakeGame(sim, Folder, Id);
+        MakeGame(sim, Folder + "/nested", "PPSA55509");
+        var games = new ConsoleGames(sim.Link);
+        await games.AddAsync(Folder, limit.Token);
+
+        var source = await games.SourceAsync(Id, limit.Token);
+        Assert.Equal(SourceLock.Inside, source.Lock);
+        Assert.False(source.CanDelete);
+        Assert.Equal("protected", (await Assert.ThrowsAsync<HelperException>(() => games.RemoveAsync(Id, source, deleteSource: true, ct: limit.Token))).Code);
+        Assert.True(File.Exists(sim.HostPath(Folder + "/nested/eboot.bin")));
+    }
+
     [Fact]
     public async Task ExplainsWhyAFolderCannotBeAdded()
     {

@@ -1,0 +1,70 @@
+<c:SheetBody xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsViethoa.FpkgBuilder.App.ViewModels"
+             xmlns:c="using:PsViethoa.FpkgBuilder.App.Controls"
+             xmlns:ios="using:PsViethoa.FpkgBuilder.App.Controls.Ios"
+             xmlns:l="using:PsViethoa.FpkgBuilder.App.Localization"
+             x:Class="PsViethoa.FpkgBuilder.App.Views.DumpSheet"
+             x:DataType="vm:DumpViewModel" Width="860" Title="{Binding Title}">
+    <!-- Chép một game đã cài ra thành thư mục: bên trái là lưu vào đâu, bên phải là game và mặt số -->
+    <Grid ColumnDefinitions="*,26,290">
+        <StackPanel>
+            <c:InfoBar Text="{Binding Failure}" Kind="{Binding FailureKind}" Margin="0,0,0,16" />
+            <c:InfoBar Text="{Binding RunNote}" Margin="0,0,0,16" />
+            <StackPanel IsVisible="{Binding !IsDone}" IsEnabled="{Binding !IsRunning}">
+                <TextBlock Classes="s wrap" Text="{l:T Dump.About}" Margin="6,0,6,18" IsVisible="{Binding !IsRunning}" />
+                <c:Group Header="{l:T Dump.Where}" Margin="0">
+                    <StackPanel>
+                        <ListBox Classes="quiet" Margin="6" Opacity="{Binding PlacesFade}" ItemsSource="{Binding Places}" SelectedItem="{Binding Place, Mode=TwoWay}" AutomationProperties.Name="{l:T Dump.Where}">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem" x:DataType="vm:DumpPlace"><Setter Property="IsEnabled" Value="{Binding CanChoose}" /></Style>
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DumpPlace">
+                                    <Grid ColumnDefinitions="36,*,Auto" MinHeight="44">
+                                        <PathIcon Data="{StaticResource IconComputer}" IsVisible="{Binding IsComputer}" HorizontalAlignment="Left" />
+                                        <PathIcon Classes="warn" Data="{StaticResource IconUsb}" IsVisible="{Binding IsUsb}" HorizontalAlignment="Left" />
+                                        <PathIcon Data="{StaticResource IconDisk}" IsVisible="{Binding IsDrive}" HorizontalAlignment="Left" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Classes="m" Text="{Binding Name}" />
+                                            <TextBlock Classes="s wrap" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        </StackPanel>
+                                        <PathIcon Grid.Column="2" Classes="sm tint" Data="{StaticResource IconCheck}" IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <c:Row Header="{l:T Common.Folder}" Value="{Binding LocalFolder}" Command="{Binding ChooseFolderCommand}" IsVisible="{Binding IsToComputer}" />
+                    </StackPanel>
+                </c:Group>
+                <c:InfoBar Text="{Binding PlaceNote}" Kind="{Binding PlaceNoteKind}" Margin="0,14,0,0" />
+                <c:Group Margin="0,20,0,0" IsVisible="{Binding ShowsOptions}">
+                    <c:RowStack>
+                        <c:Row Header="{l:T Dump.Addons}" IsVisible="{Binding HasAddons}">
+                            <StackPanel Orientation="Horizontal" Spacing="14">
+                                <TextBlock Classes="s" Text="{Binding AddonSize}" VerticalAlignment="Center" />
+                                <ToggleSwitch IsChecked="{Binding WithAddons, Mode=TwoWay}" AutomationProperties.Name="{l:T Dump.Addons}" />
+                            </StackPanel>
+                        </c:Row>
+                        <c:Row Header="{l:T Dump.Decrypt}" Detail="{Binding DecryptNote}"><ToggleSwitch IsChecked="{Binding Decrypts, Mode=TwoWay}" IsVisible="{Binding CanDecrypt}" AutomationProperties.Name="{l:T Dump.Decrypt}" /></c:Row>
+                    </c:RowStack>
+                </c:Group>
+            </StackPanel>
+            <c:Group Margin="0" IsVisible="{Binding IsDone}">
+                <ItemsControl ItemsSource="{Binding Facts}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="20,13" /></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </c:Group>
+        </StackPanel>
+
+        <c:JobCard Grid.Column="2" Cover="{Binding Game.Cover}" Title="{Binding Game.Name}" IsPs4="{Binding IsPs4}" IsRunning="{Binding IsRunning}" IsDone="{Binding IsDone}" IsFailed="{Binding IsFailed}"
+                   Caption="{Binding Caption}" Amount="{Binding ResultSize}" Note="{Binding Note}" StartText="{Binding MainText}" StartCommand="{Binding StartCommand}" IsEnabledStart="{Binding CanStart}"
+                   Percent="{Binding Percent}" Line="{Binding Line}" Packed="{Binding Amount}" Detail="{Binding Left}" StopCommand="{Binding StopCommand}">
+            <StackPanel Spacing="8" IsVisible="{Binding IsDone}" Margin="0,18,0,0">
+                <Button Classes="primary" HorizontalAlignment="Stretch" Content="{l:T Dump.Pack}" Click="Pack_Click" IsVisible="{Binding CanPack}" />
+                <Button HorizontalAlignment="Stretch" Content="{l:T Dump.Show}" Click="Show_Click" />
+            </StackPanel>
+        </c:JobCard>
+    </Grid>
+</c:SheetBody>

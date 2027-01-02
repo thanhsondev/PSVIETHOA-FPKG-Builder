@@ -18,6 +18,9 @@ CACHE  ?= ../../.cache
 CHEATS := third_party/ps5upload-cheats
 AES    := third_party/tiny-aes-c
 CRT    := third_party/sdk-crt
+# Phần chép game của ps5upload. Nó đổi tên tệp vừa chép xong: cũng phải qua safe_rename.
+DUMP   := third_party/ps5upload-dump
+DUMP_FLAGS := -I$(DUMP)/include -I$(DUMP)/shim
 
 # SQLite (public domain): đọc và cập nhật savedata.db / app.db của máy. Không firmware nào có sẵn libSceSqlite.
 SQLITE_VERSION := 3550000
@@ -27,14 +30,16 @@ SQLITE_FLAGS   := -Os -w -DSQLITE_OS_UNIX=1 -DSQLITE_THREADSAFE=1 -DSQLITE_TEMP_
                   -DSQLITE_OMIT_DEPRECATED=1 -DSQLITE_DEFAULT_MEMSTATUS=0
 
 SRCS      := $(wildcard src/*.c)
-HEADERS   := $(wildcard src/*.h) $(wildcard $(FTPSRV)/*.h) $(wildcard $(CHEATS)/include/*.h) $(AES)/aes.h
-LIB_SRCS  := $(wildcard $(CHEATS)/src/*.c) $(AES)/aes.c
+HEADERS   := $(wildcard src/*.h) $(wildcard $(FTPSRV)/*.h) $(wildcard $(CHEATS)/include/*.h) $(AES)/aes.h $(wildcard $(DUMP)/include/*.h) $(wildcard $(DUMP)/shim/*.h)
+LIB_SRCS  := $(wildcard $(CHEATS)/src/*.c) $(AES)/aes.c $(wildcard $(DUMP)/src/*.c)
 FTP_SRCS  := $(addprefix $(FTPSRV)/,cmd.c io.c notify.c self.c sha256.c srv.c)
 # rename() sang ổ khác làm sập nhân của PS5 thay vì trả EXDEV: mọi lệnh đổi tên của ftpsrv đi qua safe_rename (src/util.c).
 FTP_TAG   := -DVERSION_TAG='"PSVIETHOA Helper (ftpsrv 0bda5c6)"'
 FTP_SAFE  := -Drename=safe_rename
 # Riêng srv.c: xem src/services.c.
-FTP_HOOKS := -Dftp_cmd_KILL=psvh_ftp_kill -Dftp_cmd_unknown=psvh_ftp_unknown -Daccept=psvh_ftp_accept
+FTP_HOOKS := -Dftp_cmd_KILL=psvh_ftp_kill -Dftp_cmd_unknown=psvh_ftp_unknown -Daccept=psvh_ftp_accept -Dpthread_create=psvh_ftp_thread
+# Riêng cmd.c: giải tệp chạy lúc gửi chỉ trên firmware làm được (src/services.c).
+FTP_SELF  := -Dself_is_valid=psvh_self_is_valid -Dself_get_elfsize=psvh_self_get_elfsize -Dself_extract_elf=psvh_self_extract_elf
 # Đường dẫn trong ELF không được lộ thư mục của máy build.
 CFLAGS    := -O2 -Wall -Wextra -Wno-unused-parameter -std=gnu11 -Isrc -I$(BUILD) -I$(SQLITE_DIR) -ffile-prefix-map=$(abspath .)=.
 
@@ -64,7 +69,7 @@ PS5_LIBS := -lSceSystemService -lSceUserService -lSceIpmi -lSceAppInstUtil -lSce
             -lSceFsInternalForVsh -lkernel_sys -lpthread
 
 PS5_OBJS := $(patsubst src/%.c,$(BUILD)/ps5/%.o,$(SRCS)) $(BUILD)/ps5/page_data.o \
-            $(patsubst $(FTPSRV)/%.c,$(BUILD)/ps5/ftpsrv/%.o,$(FTP_SRCS) $(FTPSRV)/cmd-prospero.c $(FTPSRV)/io-freebsd.c $(FTPSRV)/self-prospero.c) \
+            $(patsubst $(FTPSRV)/%.c,$(BUILD)/ps5/ftpsrv/%.o,$(FTP_SRCS) $(FTPSRV)/cmd-prospero.c $(FTPSRV)/io-freebsd.c) \
             $(BUILD)/ps5/sqlite3.o $(patsubst third_party/%.c,$(BUILD)/ps5/lib/%.o,$(LIB_SRCS))
 
 # Mọi lần đọc / ghi nhân đi qua một khoá chung (src/cheats_mem.c), kể cả lời gọi bên trong mã khởi động của SDK.
@@ -96,11 +101,11 @@ $(BUILD)/ps5/%.o: src/%.c $(HEADERS) $(SQLITE_DIR)/sqlite3.c Makefile $(PSVH_MET
 
 $(BUILD)/ps5/ftpsrv/%.o: $(FTPSRV)/%.c $(HEADERS) Makefile
 	@mkdir -p $(@D)
-	$(PS5_CC) -O2 -Wall -ffile-prefix-map=$(abspath .)=. $(FTP_TAG) $(FTP_SAFE) $(if $(filter srv,$*),$(FTP_HOOKS)) -c -o $@ $<
+	$(PS5_CC) -O2 -Wall -ffile-prefix-map=$(abspath .)=. $(FTP_TAG) $(FTP_SAFE) $(if $(filter srv,$*),$(FTP_HOOKS)) $(if $(filter cmd,$*),$(FTP_SELF)) -c -o $@ $<
 
 $(BUILD)/ps5/lib/%.o: third_party/%.c $(HEADERS) Makefile
 	@mkdir -p $(@D)
-	$(PS5_CC) -O2 -Wall -Werror -std=gnu11 -I$(CHEATS)/include -ffile-prefix-map=$(abspath .)=. -c -o $@ $<
+	$(PS5_CC) -O2 -Wall -Werror -std=gnu11 -I$(CHEATS)/include $(DUMP_FLAGS) $(if $(filter ps5upload-dump/%,$*),-Drename=safe_rename) -ffile-prefix-map=$(abspath .)=. -c -o $@ $<
 
 $(BUILD)/ps5/sqlite3.o: $(SQLITE_DIR)/sqlite3.c Makefile
 	@mkdir -p $(@D)
@@ -116,7 +121,7 @@ HOST_CC   ?= cc
 HOST_BIN  := $(BUILD)/host/psviethoa-helper-host
 HOST_FLAGS := -g -O1 -Wall -Wno-unused-parameter -std=gnu11 -DPSVH_HOST $(FTP_TAG) -Isrc -Ihost/include -include host/host.h
 HOST_OBJS := $(patsubst src/%.c,$(BUILD)/host/%.o,$(SRCS)) $(BUILD)/host/page_data.o $(patsubst host/%.c,$(BUILD)/host/%.o,$(wildcard host/*.c)) \
-             $(patsubst $(FTPSRV)/%.c,$(BUILD)/host/ftpsrv/%.o,$(FTP_SRCS) $(FTPSRV)/cmd-linux.c $(FTPSRV)/self-linux.c) \
+             $(patsubst $(FTPSRV)/%.c,$(BUILD)/host/ftpsrv/%.o,$(FTP_SRCS) $(FTPSRV)/cmd-linux.c) \
              $(patsubst third_party/%.c,$(BUILD)/host/lib/%.o,$(LIB_SRCS))
 
 host: $(HOST_BIN)
@@ -141,6 +146,7 @@ $(PAGE_DATA): $(PAGE_INPUTS)
 	 'const unsigned char psvh_page_text_de_gz[]={0}; const unsigned int psvh_page_text_de_gz_len=0;' \
 	 'const unsigned char psvh_page_text_it_gz[]={0}; const unsigned int psvh_page_text_it_gz_len=0;' \
 	 'const unsigned char psvh_page_text_es_gz[]={0}; const unsigned int psvh_page_text_es_gz_len=0;' \
+	 'const unsigned char psvh_page_text_ar_gz[]={0}; const unsigned int psvh_page_text_ar_gz_len=0;' \
 	 > $@; fi
 
 $(BUILD)/host/page_data.o: $(PAGE_DATA) $(HEADERS) Makefile $(PSVH_META)
@@ -164,11 +170,11 @@ $(BUILD)/host/%.o: host/%.c $(HEADERS) $(wildcard host/*.h) Makefile $(PSVH_META
 
 $(BUILD)/host/ftpsrv/%.o: $(FTPSRV)/%.c $(HEADERS) $(wildcard host/*.h) Makefile
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_FLAGS) $(if $(filter srv,$*),$(filter-out -Daccept%,$(FTP_HOOKS)) -DPSVH_FTP_SRV) -c -o $@ $<
+	$(HOST_CC) $(HOST_FLAGS) $(if $(filter srv,$*),$(filter-out -Daccept%,$(FTP_HOOKS)) -DPSVH_FTP_SRV) $(if $(filter cmd,$*),$(FTP_SELF)) -c -o $@ $<
 
 $(BUILD)/host/lib/%.o: third_party/%.c $(HEADERS) $(wildcard host/*.h) Makefile
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_FLAGS) -I$(CHEATS)/include -c -o $@ $<
+	$(HOST_CC) $(HOST_FLAGS) -I$(CHEATS)/include $(DUMP_FLAGS) -c -o $@ $<
 
 test: host
 	python3 host/test.py $(HOST_BIN)
@@ -179,6 +185,7 @@ test: host
 	python3 host/test_games.py $(HOST_BIN)
 	python3 host/test_remote.py $(HOST_BIN)
 	python3 host/test_signin.py $(HOST_BIN)
+	python3 host/test_dump.py $(HOST_BIN)
 
 clean:
 	rm -rf $(BUILD)

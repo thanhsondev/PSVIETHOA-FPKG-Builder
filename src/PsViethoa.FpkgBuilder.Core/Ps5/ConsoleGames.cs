@@ -160,6 +160,14 @@ public enum TitleOrigin
     WebPage,
 }
 
+/// <summary>Gói đã cài là gói giả (FPKG) hay bản gốc của Sony. Gói PS4 không cho biết.</summary>
+public enum PackageMake
+{
+    Unknown,
+    Fake,
+    Retail,
+}
+
 /// <summary>Một game trong danh sách của máy.</summary>
 /// <param name="Path">Tệp app.pkg, thư mục game hoặc ảnh đĩa; rỗng khi không biết.</param>
 /// <param name="Size">Cỡ gói gốc và gói cập nhật; 0 với game từ thư mục.</param>
@@ -167,7 +175,49 @@ public sealed record InstalledTitle(string TitleId, string Name, string Version,
 {
     public string DisplayName => Name.Length > 0 ? Name : TitleId;
 
+    public PackageMake Made { get; init; }
+
+    /// <summary>false: ứng dụng (homebrew, ứng dụng xem phim, ô chỉ mở một trang web).</summary>
+    public bool IsGame { get; init; } = true;
+
     public string IconPath => "/user/appmeta/" + TitleId + "/icon0.png";
+}
+
+/// <summary>Vì sao không xoá được thư mục hay tệp ảnh đĩa gốc của một game; <see cref="GameSource.Other"/> nói thêm.</summary>
+public enum SourceLock
+{
+    /// <summary>Xoá được.</summary>
+    None,
+
+    /// <summary>Hiện không thấy ở đó: ổ đang rút ra, hoặc đã bị xoá.</summary>
+    Missing,
+
+    /// <summary>Nằm ở chỗ không được phép xoá.</summary>
+    Protected,
+
+    /// <summary>Một game khác cũng chạy từ đó: <see cref="GameSource.Other"/> là mã của nó.</summary>
+    Shared,
+
+    /// <summary>Bên trong còn một game khác: <see cref="GameSource.Other"/> là thư mục của nó.</summary>
+    Inside,
+}
+
+/// <summary>Một game từ đâu tới, và xoá luôn nguồn của nó thì mất những gì. Hỏi trước khi gỡ.</summary>
+/// <param name="Kind">Thư mục hay ảnh đĩa; null với game cài từ gói.</param>
+/// <param name="Bytes">Cỡ của nguồn. <paramref name="IsPartial"/>: thư mục quá nhiều tệp, mới cân được một phần.</param>
+/// <param name="Tool">Công cụ đã đưa game lên màn hình chính; rỗng khi không có hoặc không biết tên.</param>
+/// <param name="IsHeld">Công cụ ấy đang chạy và sẽ nối lại chừng nào tệp game còn đó: chỉ gỡ được khi xoá luôn nguồn.</param>
+public sealed record GameSource(TitleOrigin Origin, PackageMake Made, ConsoleGameSource? Kind, string Path, long Bytes, bool IsPartial, SourceLock Lock, string Other, string Tool, bool IsHeld, bool IsRunning)
+{
+    public bool CanDelete => Kind != null && Lock == SourceLock.None;
+}
+
+/// <param name="Gone">Máy đã gỡ xong; false là nó còn đang gỡ.</param>
+/// <param name="Deleted">Kết quả xoá nguồn; null khi không xoá.</param>
+public sealed record RemovedTitle(bool Gone, FileJobResult? Deleted)
+{
+    /// <summary>Nguồn chưa xoá hết được nên game vẫn còn trên màn hình chính: gỡ lúc đó thì công cụ gắn lại đưa nó trở lại.</summary>
+    public bool IsKept { get; init; }
 }
 
 /// <summary>
@@ -248,6 +298,60 @@ public sealed class ConsoleGames(ConsoleLink link)
         return await new ConsoleFiles(Link).DeleteAsync([game.Path], progress, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Game này từ đâu tới, và xoá luôn nguồn thì mất những gì. Không đổi gì trên máy. Thư mục lớn mất tới 20 giây để cân.</summary>
+    public async Task<GameSource> SourceAsync(string titleId, CancellationToken ct = default)
+    {
+        await Link.EnsureAsync(ct: ct).ConfigureAwait(false);
+        var r = await Link.Client.SendAsync(TimeSpan.FromSeconds(60), ct, "GAME_SOURCE", titleId).ConfigureAwait(false);
+        return new GameSource(OriginOf(r), MadeOf(r), r.Text("source") is { Length: > 0 } ? SourceOf(r) : null, r.Text("path"), r.Number("bytes"), r.Number("partial") != 0,
+            r.Text("blocked") switch
+            {
+                "" => SourceLock.None,
+                "missing" => SourceLock.Missing,
+                "shared" => SourceLock.Shared,
+                "inside" => SourceLock.Inside,
+                _ => SourceLock.Protected,
+            },
+            r.Text("other"), r.Text("tool"), r.Number("held") != 0, r.Number("running") != 0);
+    }
+
+    /// <summary>
+    /// Gỡ khỏi PS5, dù game cài từ gói hay chạy từ thư mục. <paramref name="deleteSource"/>: xoá luôn thư mục hay tệp ảnh gốc. Chưa gỡ xong thì không xoá gì, trừ khi một
+    /// công cụ gắn đang giữ game (<see cref="GameSource.IsHeld"/>): khi đó tệp phải đi trước, không thì công cụ ấy đưa game trở lại.
+    /// </summary>
+    public async Task<RemovedTitle> RemoveAsync(string titleId, GameSource source, bool deleteSource, IProgress<FileJobProgress>? progress = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.IsRunning)
+        {
+            throw new HelperException("running", titleId);
+        }
+
+        if (source.IsHeld && !deleteSource)
+        {
+            throw new HelperException("game_tool", source.Tool);
+        }
+
+        if (deleteSource && !source.CanDelete)
+        {
+            throw new HelperException("protected", source.Path);
+        }
+
+        await Link.EnsureAsync(ct: ct).ConfigureAwait(false);
+        if (!source.IsHeld)
+        {
+            var gone = await Link.Client.UninstallAsync(InstalledPart.App, titleId, null, ct).ConfigureAwait(false);
+            return new RemovedTitle(gone, gone && deleteSource ? await DeleteSourceAsync().ConfigureAwait(false) : null);
+        }
+
+        var deleted = await DeleteSourceAsync().ConfigureAwait(false);
+        return deleted.Failed.Count > 0
+            ? new RemovedTitle(false, deleted) { IsKept = true }
+            : new RemovedTitle(await Link.Client.UninstallAsync(InstalledPart.App, titleId, null, ct).ConfigureAwait(false), deleted);
+
+        Task<FileJobResult> DeleteSourceAsync() => new ConsoleFiles(Link).DeleteAsync([source.Path], progress, ct);
+    }
+
     /// <summary>Các game do ứng dụng này thêm, kèm trạng thái.</summary>
     public async Task<IReadOnlyList<ConsoleGame>> ListAsync(CancellationToken ct = default) =>
         (await Link.Client.SendAsync(Short, ct, "GAMES").ConfigureAwait(false)).Rows.Select(ParseGame).ToList();
@@ -255,17 +359,29 @@ public sealed class ConsoleGames(ConsoleLink link)
     /// <summary>Mọi game máy đang có: cài từ gói, từ thư mục, và do công cụ khác đưa lên.</summary>
     public async Task<IReadOnlyList<InstalledTitle>> TitlesAsync(CancellationToken ct = default) =>
         (await Link.Client.SendAsync(Short, ct, "TITLES").ConfigureAwait(false)).Rows.Select(t => new InstalledTitle(
-            t.Text("id"), t.Text("name"), t.Text("version"),
-            t.Text("origin") switch
-            {
-                "folder" => TitleOrigin.Folder,
-                "image" => TitleOrigin.DiskImage,
-                "tool" => TitleOrigin.OtherTool,
-                "none" => TitleOrigin.Unavailable,
-                "web" => TitleOrigin.WebPage,
-                _ => TitleOrigin.Package,
-            },
-            t.Text("path"), t.Number("size"))).ToList();
+            t.Text("id"), t.Text("name"), t.Text("version"), OriginOf(t), t.Text("path"), t.Number("size"))
+        {
+            Made = MadeOf(t),
+            // Helper cũ chưa nói mục nào là game.
+            IsGame = t.Has("game") ? t.Number("game") != 0 : OriginOf(t) != TitleOrigin.WebPage,
+        }).ToList();
+
+    private static TitleOrigin OriginOf(HelperReply r) => r.Text("origin") switch
+    {
+        "folder" => TitleOrigin.Folder,
+        "image" => TitleOrigin.DiskImage,
+        "tool" => TitleOrigin.OtherTool,
+        "none" => TitleOrigin.Unavailable,
+        "web" => TitleOrigin.WebPage,
+        _ => TitleOrigin.Package,
+    };
+
+    private static PackageMake MadeOf(HelperReply r) => r.Text("made") switch
+    {
+        "fake" => PackageMake.Fake,
+        "retail" => PackageMake.Retail,
+        _ => PackageMake.Unknown,
+    };
 
     /// <summary>Nơi một game đang chạy từ đó. <paramref name="Path"/> rỗng: cài từ gói hoặc chưa có.</summary>
     /// <param name="Held">Đang nối thật, nên cài gói gốc hay bản cập nhật đè lên sẽ hỏng cả hai. false: chỉ là ô cũ của công cụ khác.</param>

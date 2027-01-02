@@ -320,9 +320,33 @@ def other_tools():
     r=h.ok('GAME_PLACE','/data/homebrew/chưa có/')[0]; assert (r['tool'],r['tool_running'],r['tool_watches'])==('ShadowMount+','1','1'),r; assert h.ok('GAME_PLACE','/data/nơi khác/x')[0]['tool_watches']=='0'; h.err('bad_path','GAME_PLACE','x')
     h.write('/data/shadowmount/config.ini',b'# scanpath=/data/no\nscan_depth = 2\nscanpath = "/mnt/usb0/PS5/" ; mine\r\n[x]\nscanpath=/data/pack\n'); r=h.ok('GAME_CHECK',GAME)[0]; assert r['tool_folders']=='/mnt/usb0/PS5|/data/pack' and r['tool_watches']=='0'; h.game('/data/pack/a/b'); assert h.ok('GAME_CHECK','/data/pack/a/b')[0]['tool_watches']=='1'; h.game('/data/pack/a/b/c'); assert h.ok('GAME_CHECK','/data/pack/a/b/c')[0]['tool_watches']=='0'
     h.processes(); shutil.rmtree(h.path('/data/shadowmount')); h.write(f'/user/app/{ID}/mount.lnk',b'/mnt/shadowmnt/X_1234\n'); h.tile(ID); r=h.ok('GAME_CHECK',GAME); assert r[1]['code']=='game_tool' and r[1]['detail']=='/mnt/shadowmnt/X_1234'; assert {x['id']:x['origin'] for x in h.ok('TITLES')[1:]}[ID]=='tool'; assert h.ok('TITLE',ID)[0]['folder_held']=='0'
-    h.write('/.mounts',f'/system_ex/app/{ID}\t/mnt/shadowmnt/X\tnullfs\t{GAME}\n'.encode()); h.kill(); h.start(); h.err('game_tool','UNINSTALL','app',ID); assert h.read(GAME+'/eboot.bin') and len(h.mounts())==1; h.reboot(); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1'
+    h.write('/.mounts',f'/system_ex/app/{ID}\t/mnt/shadowmnt/X\tnullfs\t{GAME}\n'.encode()); h.kill(); h.start(); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1' and h.mounts()==[] and h.read(GAME+'/eboot.bin')
     os.makedirs(h.path('/data/krakenmount')); h.write('/data/krakenmount/config.toml',b'scanpath = ["/data/a", \'/data/b\']\n'); r=h.ok('GAME_CHECK',GAME)[0]; assert (r['tool'],r['tool_running'],r['tool_folders'])==('Kraken Mount','0','/data/a|/data/b')
     s=socket.socket(); s.bind(('',h.port+2)); s.listen(); h.err('game_tool','GAME_ADD',GAME); s.close()
+
+def remove_tool_game():
+    'Gỡ game do công cụ khác nối: công cụ còn chạy và tệp còn nguyên thì từ chối; tắt rồi, hoặc tệp đã xoá, thì gỡ mối nối trước. Không bao giờ mất thư mục của người dùng'
+    h=yield
+    def held(source=GAME,top=False):
+        h.write(f'/user/app/{ID}/mount.lnk',source.encode()+b'\n'); h.write(f'/user/app/{ID}/sce_sys/param.json',b'{}'); h.tile(ID); h.write('/.mounts',(f'/system_ex/app/{ID}\t{source[:87]}\tnullfs\t{source}\n'+(f'/system_ex/app/{ID}\t/data/backports/{ID}\tunionfs\t{source}\n' if top else '')).encode()); h.kill(); h.start()
+    def delete(path):
+        j=h.ok('JOB_START','delete',path)[0]['id']; wait(lambda:h.ok('JOB_STATUS',j)[0]['state']=='done',what='delete')
+    held(); files=h.read(GAME+'/eboot.bin'); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['origin'],g['source'],g['path'],g['blocked'],g['connected'],g['held'],g['running'])==('tool','folder',GAME,'','1','0','0') and int(g['bytes'])>90000,g
+    h.processes('ShadowMountPlus.elf'); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['tool'],g['tool_running'],g['held'])==('ShadowMount+','1','1'),g; before=h.snapshot(); e=h.err('game_tool','UNINSTALL','app',ID); assert 'ShadowMount+' in e and same(h.snapshot(),before)
+    h.ok('LAUNCH',ID); assert h.ok('GAME_SOURCE',ID)[0]['running']=='1'; h.processes(); h.err('running','UNINSTALL','app',ID); h.ok('CLOSE'); assert same(h.snapshot(),before)
+    h.processes('ShadowMountPlus.elf'); delete(GAME); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['blocked'],g['held'])==('missing','0'),g; assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1' and h.mounts()==[] and ID not in h.titles()
+    h.processes(); h.game(); held(top=True); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1' and h.mounts()==[] and h.read(GAME+'/eboot.bin')==files and h.read(GAME+'/data/level.bin')
+    long='/data/homebrew/'+'Tên rất dài '*6+'hết'; h.game(long); assert len(long.encode())>90; cut=long.encode()[:87].decode(errors='ignore'); held(long); h.write('/.mounts',f'/system_ex/app/{ID}\t{long}\tnullfs\t{long}\n'.encode()); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['path'],g['blocked'])==(long,''),g
+    os.unlink(h.path(f'/user/app/{ID}/mount.lnk')); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['path'],g['blocked'])==(long,''),g; h.processes('shadowmountplus.elf'); assert h.ok('GAME_SOURCE',ID)[0]['held']=='1'; h.err('game_tool','UNINSTALL','app',ID); h.processes(); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1' and h.read(long+'/eboot.bin')==files
+    # Chỉ biết 87 byte đầu, và có một thư mục KHÁC tên đúng bằng đoạn đó: không bao giờ được mời xoá nó, cũng không bao giờ nối nhầm nó.
+    near='/data/homebrew/'+'x'*72; assert len(near)==87; h.game(near,'PPSA55509'); held(); h.write('/.mounts',f'/system_ex/app/{ID}\t{near}\tnullfs\t{GAME}\n'.encode()); os.unlink(h.path(f'/user/app/{ID}/mount.lnk')); h.kill(); h.start(); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['path'],g['blocked'])==(near,'protected'),g
+    h.kill(); h.start(PSVH_GAME='unregister'); h.err('sony','UNINSTALL','app',ID); assert h.mounts()==[] and h.read(near+'/eboot.bin') and h.read(GAME+'/eboot.bin')==files; h.kill(); h.start(); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1'
+    h.write('/data/homebrew/Game.ffpkg',b'UFS'*9000); held('/mnt/shadowmnt/Game_1a2b'); h.write(f'/user/app/{ID}/mount_img.lnk',b'/data/homebrew/Game.ffpkg\n'); h.game('/mnt/shadowmnt/Game_1a2b'); g=h.ok('GAME_SOURCE',ID)[0]; assert (g['source'],g['path'],g['bytes'],g['blocked'],g['held'])==('image','/data/homebrew/Game.ffpkg','27000','','0'),g
+    h.processes('shadowmountplus.elf'); assert h.ok('GAME_SOURCE',ID)[0]['held']=='1'; h.err('game_tool','UNINSTALL','app',ID); delete('/data/homebrew/Game.ffpkg'); assert h.ok('UNINSTALL','app',ID)[0]['gone']=='1' and h.mounts()==[]
+    h=yield {'PSVH_GAME':'unregister'}
+    h.write(f'/user/app/{ID}/mount.lnk',GAME.encode()+b'\n'); h.tile(ID); h.write('/.mounts',f'/system_ex/app/{ID}\t{GAME}\tnullfs\t{GAME}\n'.encode()); os.makedirs(h.path('/system_ex/app/'+ID)); h.kill(); h.start(PSVH_GAME='unregister'); before=h.snapshot(); h.err('sony','UNINSTALL','app',ID); assert same(h.snapshot(),before)
+    h=yield {'PSVH_GAME':'busy'}
+    h.write(f'/user/app/{ID}/mount.lnk',GAME.encode()+b'\n'); h.tile(ID); h.write('/.mounts',f'/system_ex/app/{ID}\t{GAME}\tnullfs\t{GAME}\n'.encode()); os.makedirs(h.path('/system_ex/app/'+ID)); h.kill(); h.start(PSVH_GAME='busy'); before=h.snapshot(); h.err('game_in_use','UNINSTALL','app',ID); assert same(h.snapshot(),before)
 
 def disk_image():
     'Ảnh .exfat: nhận ra game mà không gắn, gắn chỉ đọc, chơi, khởi động lại, gỡ sạch; ảnh hỏng, ảnh trên USB và loại khác bị từ chối'
@@ -367,6 +391,175 @@ def all_at_once():
     for i in ids: h('GAME_REMOVE',i)
     assert h.mounts()==[] and h.book()==[]; wait(lambda:all(x['state'] in ('done','failed') for x in h.ok('LOCAL_STATUS')[1:]),30,'installs'); shutil.rmtree(h.path('/user/app/PPSA66601'),ignore_errors=True); h.tile('PPSA66601',False); shutil.rmtree(h.path('/user/bgft'),ignore_errors=True); assert same(h.snapshot(),start)
 
+def remove_random():
+    'Thử ngẫu nhiên việc gỡ game (gói, helper, ShadowMount+ nullfs/unionfs/mount.lnk/mount_img.lnk, đường dẫn dài >87 byte, USB, dùng chung/lồng nhau, công cụ/game đang chạy)'
+    rnd=random.Random(int(os.environ.get('PSVH_TEST_SEED','140'))); TID2='PPSA55502'
+    # Bảo đảm mọi nhánh chính đều xuất hiện ít nhất một lần, sau đó trộn thêm các vòng ngẫu nhiên hoàn toàn.
+    plan=[
+        ('package','/data/homebrew','short',False,False,False,False,'none',''),
+        ('helper','/data/homebrew','vi_space',False,True,False,False,'none',''),
+        ('helper','/mnt/usb0/homebrew','long87',False,True,True,False,'inside',''),
+        ('helper','/data/homebrew','short',False,True,False,True,'shared',''),
+        ('tool_folder','/data/homebrew','short',False,True,False,False,'none',''),
+        ('tool_folder','/data/homebrew','vi_space',True,True,True,False,'none',''),
+        ('tool_folder','/data/homebrew','short',True,False,True,False,'none',''),
+        ('tool_folder','/mnt/usb0/homebrew','long87',False,False,True,False,'none',''),
+        ('tool_folder','/mnt/usb0/homebrew','long87',False,False,False,False,'none','unregister'),
+        ('tool_folder','/data/homebrew','vi_space',True,True,False,False,'none','unregister'),
+        ('tool_folder','/data/homebrew','short',False,True,False,False,'none','busy'),
+        ('tool_image','/data/homebrew','vi_space',False,True,True,False,'none',''),
+        ('tool_image','/mnt/usb0/homebrew','long87',True,True,False,False,'shared',''),
+        ('tool_image','/data/homebrew','short',False,True,False,True,'none',''),
+    ]
+    for _ in range(18):
+        kind=rnd.choice(('package','helper','tool_folder','tool_folder','tool_image'))
+        base=rnd.choice(('/data/homebrew','/mnt/usb0/homebrew'))
+        pstyle=rnd.choice(('short','vi_space','long87'))
+        unionfs=rnd.choice((False,True)) if kind in ('tool_folder','tool_image') else False
+        has_lnk=rnd.choice((False,True)) if kind=='tool_folder' else True
+        tool_run=rnd.choice((False,True))
+        game_run=rnd.random()<0.25
+        other=rnd.choice(('none','none','shared','inside')) if kind in ('helper','tool_folder') else (rnd.choice(('none','shared')) if kind=='tool_image' else 'none')
+        fault='unregister' if (not game_run and rnd.random()<0.2) else ''
+        plan.append((kind,base,pstyle,unionfs,has_lnk,tool_run,game_run,other,fault))
+    def user_hashes(h):
+        out={}
+        for top in ('/data/homebrew','/mnt/usb0/homebrew'):
+            p=h.path(top)
+            if not os.path.isdir(p): continue
+            for d,_,fs in os.walk(p):
+                rel=d[len(h.root):]
+                for f in fs: out[rel+'/'+f]=hashlib.md5(open(d+'/'+f,'rb').read()).hexdigest()
+        return out
+    def check_user(h,before_u,deleted):
+        for rel,dig in before_u.items():
+            if deleted and (rel==deleted or rel.startswith(deleted+'/')): continue
+            p=h.path(rel); assert os.path.isfile(p) and hashlib.md5(open(p,'rb').read()).hexdigest()==dig,f'mất hoặc đổi tệp người dùng {rel} (deleted={deleted})'
+    round_errs=[]
+    for idx,(kind,base,pstyle,unionfs,has_lnk,tool_run,game_run,other,fault) in enumerate(plan):
+        cfg=f'r{idx}({kind},base={base},path={pstyle},unionfs={unionfs},lnk={has_lnk},tool={tool_run},run={game_run},other={other},fault={fault})'
+        h=yield {'PSVH_GAMES_MS':'90000','PSVH_USB_DEV':'1'}
+        try:
+            shutil.rmtree(h.path(GAME),ignore_errors=True)
+            if kind=='tool_image':
+                src=f'{base}/Img{idx}.ffpkg' if pstyle=='short' else (f'{base}/Ảnh đĩa có dấu {idx}.ffpkg' if pstyle=='vi_space' else f'{base}/'+'Ảnh đĩa dài có dấu '*4+f'i{idx}.ffpkg')
+            else:
+                src=f'{base}/G{idx}' if pstyle=='short' else (f'{base}/Vườn thử nghiệm {idx}' if pstyle=='vi_space' else f'{base}/'+'Thư mục dài có dấu '*4+f'g{idx}')
+            inner=None
+            if kind=='package':
+                h.write(f'/user/app/{ID}/app.pkg',package(f'UP9000-{ID}_00-ABCDEFGHIJKLMNOP',1<<20)); h.tile(ID)
+                if fault: h.kill(); h.start(PSVH_GAMES_MS='90000',PSVH_USB_DEV='1',PSVH_GAME=fault)
+            elif kind=='helper':
+                h.game(src,ID); h.ok('GAME_ADD',src)
+                if other=='inside': inner=src+'/sub/Game lồng'; h.game(inner,TID2)
+                elif other=='shared': h.write(f'/user/app/{TID2}/mount.lnk',src.encode()+b'\n'); h.write(f'/user/app/{TID2}/sce_sys/param.json',b'{}'); h.tile(TID2)
+                if fault: h.kill(); h.start(PSVH_GAMES_MS='90000',PSVH_USB_DEV='1',PSVH_GAME=fault)
+            elif kind=='tool_folder':
+                h.game(src,ID)
+                if other=='inside': inner=src+'/sub/Game lồng'; h.game(inner,TID2)
+                elif other=='shared': h.write(f'/user/app/{TID2}/mount.lnk',src.encode()+b'\n'); h.write(f'/user/app/{TID2}/sce_sys/param.json',b'{}'); h.tile(TID2)
+                h.write(f'/user/app/{ID}/sce_sys/param.json',b'{}')
+                if has_lnk: h.write(f'/user/app/{ID}/mount.lnk',src.encode()+b'\n')
+                h.tile(ID); os.makedirs(h.path('/system_ex/app/'+ID),exist_ok=True)
+                mlines=f'/system_ex/app/{ID}\t{src}\tnullfs\t{src}\n'+(f'/system_ex/app/{ID}\t/data/backports/{ID}\tunionfs\t{src}\n' if unionfs else '')
+                h.write('/.mounts',mlines.encode()); h.kill(); h.start(PSVH_GAMES_MS='90000',PSVH_USB_DEV='1',**({'PSVH_GAME':fault} if fault else {}))
+            elif kind=='tool_image':
+                mp=f'/mnt/shadowmnt/Img_{idx}'; h.write(src,b'UFS'*4000); h.game(mp,ID)
+                h.write(f'/user/app/{ID}/sce_sys/param.json',b'{}'); h.write(f'/user/app/{ID}/mount_img.lnk',src.encode()+b'\n')
+                if has_lnk: h.write(f'/user/app/{ID}/mount.lnk',mp.encode()+b'\n')
+                h.tile(ID); os.makedirs(h.path('/system_ex/app/'+ID),exist_ok=True)
+                if other=='shared':
+                    mp2=f'/mnt/shadowmnt/Other_{idx}'; h.game(mp2,TID2); h.write(f'/user/app/{TID2}/mount.lnk',mp2.encode()+b'\n'); h.write(f'/user/app/{TID2}/mount_img.lnk',src.encode()+b'\n'); h.write(f'/user/app/{TID2}/sce_sys/param.json',b'{}'); h.tile(TID2)
+                mlines=f'/system_ex/app/{ID}\t{mp}\tnullfs\t{mp}\n'+(f'/system_ex/app/{ID}\t/data/backports/{ID}\tunionfs\t{mp}\n' if unionfs else '')
+                h.write('/.mounts',mlines.encode()); h.kill(); h.start(PSVH_GAMES_MS='90000',PSVH_USB_DEV='1',**({'PSVH_GAME':fault} if fault else {}))
+            h.processes('ShadowMountPlus.elf') if tool_run else h.processes()
+            if game_run: h.ok('LAUNCH',ID)
+            ufiles=user_hashes(h)
+            # (d) GAME_SOURCE không đổi gì trên máy
+            snap0=h.snapshot(); g=h.ok('GAME_SOURCE',ID)[0]; assert same(h.snapshot(),snap0),'GAME_SOURCE đổi trạng thái'
+            assert g['running']==('1' if game_run else '0'),g
+            # (e) blocked khác rỗng thì có lý do đúng (và ngược lại)
+            if kind=='package':
+                assert g['origin']=='package' and g['path'].endswith('/app.pkg'),g
+            elif kind=='helper':
+                exp_b='shared' if other=='shared' else ('inside' if other=='inside' else '')
+                assert (g['origin'],g['source'],g['path'],g['blocked'])==('folder','folder',src,exp_b),g
+                # Công cụ gắn đang chạy và theo dõi thư mục này: nó sẽ đưa game trở lại, và có thể nối lại đúng lúc Sony đang xoá.
+                assert g.get('held','0')==('1' if tool_run else '0'),g
+                if exp_b=='shared': assert g['other']==TID2,g
+                if exp_b=='inside': assert g['other']==inner,g
+            elif kind=='tool_folder':
+                assert g['origin']=='tool' and g['source']=='folder' and g['connected']=='1',g
+                # Đường dẫn dài bị bảng gắn cắt ở 87 byte, không có mount.lnk: helper tìm lại đủ đường dẫn theo số inode.
+                exp_b='shared' if other=='shared' else ('inside' if other=='inside' else '')
+                assert g['path']==src and g['blocked']==exp_b,g
+                if exp_b=='shared': assert g['other']==TID2,g
+                if exp_b=='inside': assert g['other']==inner,g
+                assert g['held']==('1' if tool_run else '0'),g
+            elif kind=='tool_image':
+                exp_b='shared' if other=='shared' else ''
+                assert (g['origin'],g['source'],g['connected'],g['path'],g['blocked'])==('tool','image','1',src,exp_b),g
+                if exp_b=='shared': assert g['other']==TID2,g
+                assert g['held']==('1' if tool_run else '0'),g
+            want_delete=(kind!='package' and g.get('blocked','')=='')
+            deleted=None
+            if game_run:
+                before_u=h.snapshot(); r=h('UNINSTALL','app',ID); assert h.p.poll()!=13,'exit 13'
+                assert r.startswith('ERR\terror=running\t'),r; assert same(h.snapshot(),before_u),'lỗi running đổi trạng thái'
+                check_user(h,ufiles,None); h.ok('CLOSE')
+            elif want_delete and g.get('held')=='1':
+                j=h.ok('JOB_START','delete',g['path'])[0]['id']; wait(lambda:h.ok('JOB_STATUS',j)[0]['state'] in ('done','failed'),what='delete')
+                assert h.ok('JOB_STATUS',j)[0]['state']=='done'; deleted=g['path']; check_user(h,ufiles,deleted)
+                before_u=h.snapshot(); r=h('UNINSTALL','app',ID); assert h.p.poll()!=13,'exit 13'
+                if fault: assert r.startswith('ERR\t'),r; assert same(h.snapshot(),before_u),'lỗi UNINSTALL đổi trạng thái'
+                else: assert r.startswith('OK\t') and rows(r)[0]['gone']=='1' and ID not in h.titles() and all(ID not in m[0] for m in h.mounts()),r
+            else:
+                before_u=h.snapshot(); r=h('UNINSTALL','app',ID); assert h.p.poll()!=13,'exit 13'
+                if kind in ('helper','tool_folder','tool_image') and tool_run:
+                    assert r.startswith('ERR\terror=game_tool\t'),r; assert same(h.snapshot(),before_u),'lỗi game_tool đổi trạng thái'
+                elif fault:
+                    assert r.startswith('ERR\t'),r; assert same(h.snapshot(),before_u),'lỗi UNINSTALL đổi trạng thái'
+                else:
+                    assert r.startswith('OK\t') and rows(r)[0]['gone']=='1' and ID not in h.titles() and all(ID not in m[0] for m in h.mounts()),r
+                    check_user(h,ufiles,None)
+                    if want_delete:
+                        j=h.ok('JOB_START','delete',g['path'])[0]['id']; wait(lambda:h.ok('JOB_STATUS',j)[0]['state'] in ('done','failed'),what='delete')
+                        assert h.ok('JOB_STATUS',j)[0]['state']=='done'; deleted=g['path']
+            check_user(h,ufiles,deleted)
+            assert h.p.poll()!=13,'exit 13'
+        except BaseException as e:
+            round_errs.append(f'{cfg}: {e}')
+    assert not round_errs,f'{len(round_errs)}/{len(plan)} rounds failed:\n'+'\n'.join(round_errs[:12])
+
+def remove_edge_cases():
+    'Lệnh lạ khi gỡ: mã game sai, ứng dụng homebrew BREW00001, ô trang web'
+    h=yield {'PSVH_GAMES_MS':'90000'}
+    for bad in ('','PPSA','ppsa12345','PPSA123456','../PPSA01','123456789'):
+        h.err('bad_title','GAME_SOURCE',bad); h.err('bad_title','UNINSTALL','app',bad)
+    h.err('bad_title','UNINSTALL','app','NPXS20001')
+    # Homebrew BREW00001
+    h.write('/user/app/BREW00001/app.pkg',package('UP9000-BREW00001_00-0000000000000001',1<<20))
+    h.write('/user/appmeta/BREW00001/param.json',json.dumps({'titleId':'BREW00001','contentVersion':'01.000.000','localizedParameters':{'defaultLanguage':'en-US','en-US':{'titleName':'Homebrew Store'}}}).encode())
+    h.tile('BREW00001'); t={x['id']:x for x in h.ok('TITLES')[1:]}; assert (t['BREW00001']['origin'],t['BREW00001']['game'])==('package','0')
+    g=h.ok('GAME_SOURCE','BREW00001')[0]; assert g['origin']=='package' and g['path']=='/user/app/BREW00001/app.pkg',g
+    assert h.ok('UNINSTALL','app','BREW00001')[0]['gone']=='1' and not os.path.exists(h.path('/user/app/BREW00001'))
+    # Ô trang web: TITLES và GAME_SOURCE phải cùng origin=web
+    h.write('/user/app/PLDM00001/sce_sys/param.json',json.dumps({'titleId':'PLDM00001','applicationCategoryType':65536,'deeplinkUri':'http://127.0.0.1:8084/','localizedParameters':{'defaultLanguage':'en-US','en-US':{'titleName':'Payload Manager'}}}).encode())
+    h.tile('PLDM00001'); assert {x['id']:x['origin'] for x in h.ok('TITLES')[1:]}['PLDM00001']=='web'
+    assert h.ok('GAME_SOURCE','PLDM00001')[0]['origin']=='web'
+
+def remove_package_and_mount():
+    'Game có cả gói (app.pkg) lẫn mối nối (nullfs và nullfs+unionfs): phải gỡ mối nối trước khi trình cài của Sony chạy, không bao giờ thoát mã 13'
+    h=yield {'PSVH_GAMES_MS':'90000'}
+    h.write(f'/user/app/{ID}/app.pkg',package(f'UP9000-{ID}_00-ABCDEFGHIJKLMNOP',1<<20)); h.write(f'/user/app/{ID}/mount.lnk',GAME.encode()+b'\n'); h.tile(ID); os.makedirs(h.path('/system_ex/app/'+ID),exist_ok=True)
+    h.write('/.mounts',f'/system_ex/app/{ID}\t{GAME}\tnullfs\t{GAME}\n'.encode()); h.kill(); h.start(PSVH_GAMES_MS='90000')
+    r=h.ok('UNINSTALL','app',ID)[0]; assert r['gone']=='1' and h.mounts()==[] and h.read(GAME+'/eboot.bin')
+    # Có thêm lớp unionfs đè lên nullfs cùng lúc với app.pkg
+    h=yield {'PSVH_GAMES_MS':'90000'}
+    h.write(f'/user/app/{ID}/app.pkg',package(f'UP9000-{ID}_00-ABCDEFGHIJKLMNOP',1<<20)); h.write(f'/user/app/{ID}/mount.lnk',GAME.encode()+b'\n'); h.tile(ID); os.makedirs(h.path('/system_ex/app/'+ID),exist_ok=True)
+    h.write('/.mounts',f'/system_ex/app/{ID}\t{GAME}\tnullfs\t{GAME}\n/system_ex/app/{ID}\t/data/backports/{ID}\tunionfs\t{GAME}\n'.encode()); h.kill(); h.start(PSVH_GAMES_MS='90000')
+    r=h.ok('UNINSTALL','app',ID)[0]; assert r['gone']=='1' and h.mounts()==[] and h.read(GAME+'/eboot.bin')
+
 def run(test):
     g=test(); env=next(g); h=None; t=time.time()
     try:
@@ -377,7 +570,7 @@ def run(test):
     except StopIteration: print(f'ok    {test.__name__} ({time.time()-t:.1f}s) {test.__doc__}',flush=True)
     except BaseException as e:
         import traceback; failures.append(test.__name__); print(f'FAIL  {test.__name__}: {e!r}'); traceback.print_exc()
-tests=[package_from_usb,package_ps4,package_drive_pulled,package_computer_leaves,package_refused,package_given_up,package_server,check_folder,add_play_remove,every_step_fails,firmware_13,helper_dies,cannot_unmount,removal_refused,after_restart,restore_guard,repairs,other_tools,disk_image,launch_error_but_open,broken_images,all_at_once]
+tests=[package_from_usb,package_ps4,package_drive_pulled,package_computer_leaves,package_refused,package_given_up,package_server,check_folder,add_play_remove,every_step_fails,firmware_13,helper_dies,cannot_unmount,removal_refused,after_restart,restore_guard,repairs,other_tools,remove_tool_game,disk_image,launch_error_but_open,broken_images,all_at_once,remove_random,remove_edge_cases,remove_package_and_mount]
 only=sys.argv[2:]; tests=[t for t in tests if not only or t.__name__ in only]
 with ThreadPoolExecutor(8) as pool: list(pool.map(run,tests))
 print('FAILED: '+', '.join(failures) if failures else f'{len(tests)} game tests passed'); sys.exit(bool(failures))

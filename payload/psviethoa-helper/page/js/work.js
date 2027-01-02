@@ -21,7 +21,7 @@ function pace(w, bytes) {
 /* Việc của tab khác cùng trình duyệt cũng nằm trong danh sách này: chỉ sửa phần của mình. */
 Work.keep = function () {
   var mine = Work.jobs.map(function (j) { return j.id; }), others = Store.get('jobs', []).filter(function (j) { return mine.indexOf(j.id) < 0 && j.pid === Work.pid(); });
-  var list = Work.jobs.filter(Work.live).map(function (j) { return { id: j.id, title: j.title, pid: j.pid }; }).concat(others), text = JSON.stringify(list);
+  var list = Work.jobs.filter(function (j) { return Work.live(j) && !j.own; }).map(function (j) { return { id: j.id, title: j.title, pid: j.pid }; }).concat(others), text = JSON.stringify(list);
   if (text !== Work.saved) { Work.saved = text; Store.set('jobs', list); }
 };
 
@@ -67,7 +67,9 @@ Work.round = async function () {
   for (var k in Work.watch) Work.watch[k]();
 };
 
+/* own: việc không nằm trong bảng việc của helper (dump), tự hỏi trạng thái bằng lệnh của nó. */
 Work.ask = async function (j) {
+  if (j.own) return j.ask().catch(noop); /* mất mạng một nhịp: lượt sau hỏi lại */
   try {
     var r = await api('JOB_STATUS', j.id);
     if (!Work.live(j)) return;
@@ -187,6 +189,7 @@ Work.paint = function () {
 
 /* Dòng chữ dưới tên: "12,4 trong 58 GB, 96 MB/giây, còn 8 phút". */
 Work.line = function (w, brief) {
+  if (w.own) return w.line(brief);
   if (w.content_id !== undefined) {
     if (w.state === 'handing') return t('page.install.handing');
     if (w.state === 'finishing') return t('page.install.finishing');
@@ -244,6 +247,7 @@ Work.stop = async function (w, el) {
   var install = w.content_id !== undefined;
   if (install && !await ask({ title: t('page.install.stop.title', w.name), text: t('page.install.stop.text'), yes: t('page.stop'), no: t('page.install.stop.no'), danger: true })) return;
   await busy(el, async function () {
+    if (w.own) { await w.cancel(); await Work.poll(); return; }
     /* Vừa xong trong lúc hỏi thì thôi, không phải lỗi. */
     try { await api(install ? 'LOCAL_CANCEL' : 'JOB_CANCEL', w.id); } catch (e) { if (e.code !== 'no_install' && e.code !== 'no_job') throw e; }
     await Work.poll();

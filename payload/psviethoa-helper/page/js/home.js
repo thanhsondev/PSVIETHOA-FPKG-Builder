@@ -1,24 +1,31 @@
-/* Trang chủ: game đang chạy, nhiệt độ, quạt, các ổ, máy, và ba nơi không có trên thanh. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Trang chủ: game đang chạy, nhiệt độ, quạt, các ổ, máy, và những nơi không có trên thanh. SPDX-License-Identifier: GPL-3.0-or-later */
 Places.home = (function () {
   var P = {}, el = {}, cheats = null, hero = '';
 
   P.build = function (root) {
     el.hero = h('div.card.hero', { 'data-g': 'hero' }, h('div.bone.fill'));
     el.gauge = gauge(); el.temp = h('span.big'); el.soc = h('span.s');
-    el.heat = h('button.card.wd.f', { tap: function () { Fan.sheet(); } }, h('span.t', { text: t('page.home.temp') }), h('span.gw', null, el.gauge, el.temp), el.soc);
+    el.heat = h('button.card.wd.heat.f', { tap: function () { Fan.sheet(); } }, h('span.t', { text: t('page.home.temp') }), h('span.gw', null, el.gauge, el.temp), el.soc);
     el.fanN = h('span.big'); el.fanS = h('span.s');
     el.fan = h('button.card.wd.f', { tap: function () { Fan.sheet(); } }, h('span.t', { text: t('page.home.fan') }), h('span.num', null, el.fanN, el.fanU = h('span.u', { text: '%', hidden: true })), el.fanS);
-    el.apps = h('div.card.apps', { 'data-g': 'apps' }, [['saves', 'save', 'g1'], ['clean', 'broom', 'g2'], ['payload', 'bolt', 'g3']].map(function (a) {
+    el.apps = h('div.card.apps', { 'data-g': 'apps' }, [['account', 'user', 'g4'], ['remote', 'remote', 'g5'], ['saves', 'save', 'g1'], ['clean', 'broom', 'g2'], ['payload', 'bolt', 'g3']].map(function (a) {
       return h('button.app.f', { tap: function () { go(a[0]); } }, h('span.sq.' + a[2], null, icon(a[1])), h('span', { text: t('page.nav.' + a[0]) }));
     }));
     el.phone = Phone.here() && h('button.card.wd.qrc.f', { 'aria-label': t('page.set.lan'), tap: function () { if (Phone.on()) Phone.sheet(); else Phone.turn(true, el.phone).then(phone); } }, h('span.t', { text: t('page.home.phone') }), h('span.qrb'));
     el.mac = h('button.card.mac.f', { tap: function () { Machine.sheet(); } }, h('div.bone.fill'));
     el.drives = h('div.drives', { 'data-g': 'drives' }, bones(2, 'dr'));
     el.shelf = h('div.shelf', null, h('div.lab', null, h('span', { text: t('page.home.new') })), h('div.r', { 'data-g': 'shelf' }, bones(7, 'cs')));
-    add(root, h(el.phone ? 'div.home.tv' : 'div.home', null, el.hero, el.heat, el.fan, el.apps, el.phone, el.mac, el.drives, el.shelf));
+    add(root, h(el.phone ? 'div.home.tv' : 'div.home', null, el.hero, el.heat, el.fan, el.phone, el.apps, el.mac, el.drives, el.shelf));
     setText(el.temp, '–'); setText(el.fanN, '–');
     hero = '';
+    if (!P.sized) { P.sized = true; App.onsize.push(labels); }
+    labels();
   };
+  function labels() {
+    if (!el.apps || !el.apps.isConnected || App.place !== 'home') return;
+    shrink(el.apps, [].slice.call(el.apps.querySelectorAll('.app > span:last-child')));
+    [el.heat, el.fan, el.phone].forEach(function (c) { if (c) shrink(c, [c.querySelector('.t')]); });
+  }
 
   /* ── Thẻ lớn ── */
   function running(i) {
@@ -116,6 +123,7 @@ Places.home = (function () {
   function countCheats() { askCheats().catch(noop); /* không có số cheat thì dòng đó trống */ }
 
   P.show = async function () {
+    labels();
     paint();
     if (el.phone) Phone.read().then(phone, noop); /* helper cũ không có lệnh này: ô để trống */
     try {

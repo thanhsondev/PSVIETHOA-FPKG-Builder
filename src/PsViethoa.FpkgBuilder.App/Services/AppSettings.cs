@@ -354,6 +354,9 @@ public sealed class AppSettings
 
     /// <summary>Trang Sao lưu máy: thư mục giữ các lần sao lưu; trống = trong thư mục dữ liệu của ứng dụng.</summary>
     public string ConsoleBackupFolder { get; set; } = string.Empty;
+
+    /// <summary>Dump game về máy tính: thư mục đã chọn lần trước; trống = thư mục Downloads.</summary>
+    public string DumpFolder { get; set; } = string.Empty;
 }
 
 /// <summary>Một PS5 đã lưu.</summary>

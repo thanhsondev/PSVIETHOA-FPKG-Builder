@@ -105,7 +105,25 @@ public partial class MainViewModel
             },
             ShowPage = page => CurrentPage = page,
         };
-        Games = new GamesViewModel(Hub, _dialogs, RemotePkg);
+        Games = new GamesViewModel(Hub, _dialogs, RemotePkg, _settings, Activity);
+        Hub.Connected = Games.Dump.OnConnected;
+        Games.Dump.ShowOnConsole = path =>
+        {
+            CurrentPage = AppPage.Files;
+            _ = Files.ShowAsync(path);
+        };
+        Games.Dump.Pack = folder =>
+        {
+            CurrentPage = AppPage.Ps5Build;
+            SourcePath = folder;
+        };
+        Games.Dump.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(DumpViewModel.IsRunning))
+            {
+                UpdateBusyBadges();
+            }
+        };
         Console.OpenPage = page => CurrentPage = page;
         Console.LaunchGame = Games.LaunchAsync;
         Console.ShowGame = title =>
@@ -561,7 +579,7 @@ public partial class MainViewModel
         AppPage.Ps4Base or AppPage.Ps4Extract or AppPage.Ps4Patch or AppPage.Ps4Dlc or AppPage.Ps4Merge => (Ps4.IsBusy && Ps4.BusyMode == Ps4ModeOf(page), Ps4.Percent),
         AppPage.ZstdPack or AppPage.ZstdUnpack or AppPage.ZstdPatch => (Zstd.IsBusy && Zstd.JobMode == ZstdModeOf(page), Zstd.Percent),
         AppPage.Files => (Ftp.IsBusy || Files.HasJobs, Ftp.IsBusy ? Ftp.TotalPercent : null),
-        AppPage.Games => (RemotePkg.IsBusy || Games.IsBusy, RemotePkg.IsBusy && RemotePkg.Progress > 0 ? RemotePkg.Progress : null),
+        AppPage.Games => (RemotePkg.IsBusy || Games.IsBusy || Games.Dump.IsRunning, RemotePkg.IsBusy && RemotePkg.Progress > 0 ? RemotePkg.Progress : Games.Dump.IsRunning ? Games.Dump.Percent : null),
         AppPage.Saves => (Save.IsBusy || Saves.IsBusy, Saves.IsBusy ? Saves.Percent : null),
         AppPage.Backup => (Backup.IsBusy, Backup.Percent),
         _ => (false, null),
@@ -616,13 +634,14 @@ public partial class MainViewModel
         yield return new("games", AppPage.Games, RemotePkg.IsBusy, () => Loc.F("Activity.Extract", RemotePkg.SelectedGame?.Title ?? string.Empty), () => PercentOf(RemotePkg.Progress), () => RemotePkg.Progress > 0 ? RemotePkg.Progress : null, () => RemotePkg.CancelCommand.Execute(null));
     }
 
-    /// <summary>Mọi việc đang chạy hoặc đang chờ, kể cả việc với tệp trên PS5, để hỏi trước khi đóng.</summary>
-    private List<DialogRow> RunningWork() => WorkRows(_ => true);
+    /// <summary>Mọi việc đang chạy hoặc đang chờ, kể cả việc với tệp trên PS5, để hỏi trước khi đóng. Lượt dump mà PS5 tự chép ra ổ của nó thì không tính: đóng ứng dụng không
+    /// cắt ngang nó.</summary>
+    private List<DialogRow> RunningWork() => WorkRows(_ => true, job => !Games.Dump.IsJob(job) || Games.Dump.EndsWithApp);
 
-    private List<DialogRow> WorkRows(Func<AppPage, bool> where)
+    private List<DialogRow> WorkRows(Func<AppPage, bool> where, Func<ActivityJob, bool>? counts = null)
     {
         SyncActivity();
-        var rows = Activity.Jobs.Where(job => job.IsActive && where(job.Page)).Select(job => new DialogRow(job.Name, job.Detail)).ToList();
+        var rows = Activity.Jobs.Where(job => job.IsActive && where(job.Page) && counts?.Invoke(job) != false).Select(job => new DialogRow(job.Name, job.Detail)).ToList();
         // Thao tác ngắn với PS5 (thêm người dùng, gửi payload, xoá game…) không lên dải hoạt động nhưng cắt ngang thì vẫn hỏng việc.
         (AppPage Page, Ps5PageViewModel Model)[] pages = [(AppPage.Games, Games), (AppPage.Files, Files), (AppPage.Storage, Storage), (AppPage.Cheats, Cheats), (AppPage.RemotePlay, RemotePlay), (AppPage.Payloads, Payloads), (AppPage.Accounts, Accounts)];
         rows.AddRange(pages.Where(page => page.Model.IsBusy && where(page.Page)).Select(page => new DialogRow(page.Model.BusyText.Length > 0 ? page.Model.BusyText : NavItems.First(item => item.Contains(page.Page)).TitleOf(page.Page), string.Empty)));
@@ -647,13 +666,14 @@ public partial class MainViewModel
         }
 
         Files.Shutdown();
+        Games.Dump.Shutdown();
         Extraction.Shutdown();
         Queue.Shutdown();
         RemotePkg.Shutdown();
         // Việc thường: vài giây để dọn tệp dở dang. Việc đang sửa dữ liệu của người dùng thì đợi tới khi xong đoạn không cắt được (hai phút là quá đủ, trừ khi ổ đĩa hay máy PS5 đã chết).
         var now = DateTime.UtcNow;
         var (until, patience) = (now.AddSeconds(4), now.AddMinutes(2));
-        while (PageWorks().Any(work => work.IsRunning && (DateTime.UtcNow < until || (work.MustFinish && DateTime.UtcNow < patience))) || (Files.HasJobs && DateTime.UtcNow < until))
+        while (PageWorks().Any(work => work.IsRunning && (DateTime.UtcNow < until || (work.MustFinish && DateTime.UtcNow < patience))) || ((Files.HasJobs || Games.Dump.EndsWithApp) && DateTime.UtcNow < until))
         {
             await Task.Delay(50);
         }
@@ -732,6 +752,7 @@ public partial class MainViewModel
         if (job != null)
         {
             CurrentPage = job.Page;
+            job.Open?.Invoke();
         }
     }
 

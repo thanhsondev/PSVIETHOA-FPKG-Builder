@@ -1138,7 +1138,7 @@
   "Nav.Files": "文件",
   "Nav.Files.Find": "文件 文件夹 传输 上传 下载 ftp transfer upload download",
   "Nav.Games": "游戏",
-  "Nav.Games.Find": "游戏 已安装 卸载 启动 解包 ps5 fpkg uninstall launch extract",
+  "Nav.Games.Find": "游戏 已安装 卸载 启动 解包 ps5 fpkg uninstall launch extract 转储 移除 应用 dump homebrew",
   "Nav.Install": "安装游戏",
   "Nav.Install.Find": "安装 安装包 推送 串流 fpkg pkg install stream",
   "Nav.Payloads": "Payload",

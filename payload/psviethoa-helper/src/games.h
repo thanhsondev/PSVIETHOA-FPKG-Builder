@@ -29,7 +29,8 @@ static inline char *next_part(char **rest, char at) {
 
 enum { BIND_NONE, BIND_FOLDER, BIND_OTHER };
 
-/* Có gì đang gắn đúng ở /system_ex/app/<mã>: thư mục (nullfs, kèm nơi nó lấy từ đó) hay thứ khác (gói đã cài, do Sony gắn). */
+/* Có gì đang gắn đúng ở /system_ex/app/<mã>: thư mục (nullfs, kèm nơi nó lấy từ đó; cũng nhận ra khi có lớp khác chồng lên trên) hay thứ khác (gói đã cài, do
+ * Sony gắn). */
 int  bind_look(const char *title, char *from, size_t cap);
 /* Thư mục ở đó có đúng là nối từ source và đọc được không. */
 int  bind_is_live(const char *title, const char *source);
@@ -37,6 +38,26 @@ int  bind_is_live(const char *title, const char *source);
 int  bind_mount(const char *title, const char *source, int *made, char *why, size_t cap);
 /* Gỡ mối nối của mình (nullfs lấy từ source). Không bao giờ ép: đang có ai dùng thì trả -1 và mối nối còn nguyên. */
 int  bind_unmount(const char *title, const char *source, char *why, size_t cap);
+
+/* Gỡ mối nối ở chỗ của game, của công cụ nào cũng vậy, cùng các lớp chồng lên nó (backport của ShadowMount+). all: gỡ cả lớp không phải thư mục; không thì để
+ * nguyên thứ Sony gắn cho bản cài ở dưới. Cũng không bao giờ ép. */
+int  bind_release(const char *title, int all, char *why, size_t cap);
+
+/* Các lớp của một chỗ nối, dưới trước trên sau, để dựng lại y như cũ. */
+#define BIND_LAYERS 4
+typedef struct {
+    char from[GAME_PATH_MAX];
+    int  over;      /* unionfs, chồng lên lớp dưới */
+    int  read_only;
+} bind_layer_t;
+typedef struct {
+    int n;
+    bind_layer_t layer[BIND_LAYERS];
+} bind_stack_t;
+/* Số lớp đang có; s khác NULL thì ghi lại chúng. */
+int  bind_save(const char *title, bind_stack_t *s);
+/* Gắn lại những lớp của s mà giờ không còn. */
+int  bind_restore(const char *title, const bind_stack_t *s, char *why, size_t cap);
 
 /* Gắn ảnh .exfat chỉ đọc ở GAME_IMAGE_BASE/<mã>. */
 void image_point(const char *title, char *out, size_t cap);
@@ -117,12 +138,19 @@ enum { GAME_FROM_NONE, GAME_FROM_FOLDER, GAME_FROM_IMAGE, GAME_FROM_TOOL };
 int  games_source(const char *title, char *path, size_t cap);
 /* Game này do mình thêm, hoặc đang có thư mục nối vào: cài gói đè lên thì hỏng cả hai. Ô cũ của ShadowMount+ mà không còn gì nối thì không tính. */
 int  games_held(const char *title);
+/* Một công cụ gắn đang chạy và sẽ đưa game này trở lại chừng nào tệp của nó còn đó: 1, và lỗi game_tool đã ghi vào r. */
+int  games_will_return(const char *title, reply_t *r);
+/* Trước khi để Sony gỡ một game: gỡ mối nối tới thư mục của người dùng, hoặc từ chối khi công cụ gắn còn có thể nối lại. Đang giữ sony_lock, game không chạy.
+ * *held (người gọi giải phóng): những lớp vừa gỡ, để games_hold_again dựng lại khi Sony không chịu gỡ game; NULL khi không có gì phải gỡ. */
+int  games_release(const char *title, bind_stack_t **held, reply_t *r);
+void games_hold_again(const char *title, const bind_stack_t *held);
 
 int  cmd_game_check(int argc, char **argv, reply_t *r);
 int  cmd_game_place(int argc, char **argv, reply_t *r);
 int  cmd_game_add(int argc, char **argv, reply_t *r);
 int  cmd_game_connect(int argc, char **argv, reply_t *r);
 int  cmd_game_remove(int argc, char **argv, reply_t *r);
+int  cmd_game_source(int argc, char **argv, reply_t *r);
 int  cmd_games(reply_t *r);
 
 #endif

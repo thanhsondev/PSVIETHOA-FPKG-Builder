@@ -10,6 +10,27 @@
     ['CUSA07714', 'Iron Orchard', '01.50', 23.1, 1.9, 0, 300], ['PPSA08205', 'Quiet Harbour', '01.007.000', 39.9, .6, 0, 420], ['PPSA10458', 'Neon Parish', '02.003.000', 62, 8.8, 0, 900, '/mnt/ext1'],
     ['PPSA12670', 'Ember Line', '01.110.000', 88.2, 21.5, 3, 1300, '/mnt/ext1'], ['PPSA14892', 'Orbit Nine', '01.000.000', 5.2, 0, 0, 1800], ['PPSA15903', 'Salt Runner', '01.006.000', 27.7, 1.1, 0, 2100]
   ].map(function (g) { return { id: g[0], name: g[1], version: g[2], base: g[3] * GB, patch: g[4] * GB, dlc: g[5], at: NOW - g[6] * H, root: g[7] || '' }; });
+  /* Một game chạy từ thư mục, một bản gốc, hai ứng dụng: để xem hộp thoại gỡ nói gì với từng loại. */
+  GAMES.forEach(function (g) { g.origin = 'package'; g.made = g.id[0] === 'C' ? '' : g.id === 'PPSA12670' ? 'retail' : 'fake'; g.game = 1; });
+  GAMES.push({ id: 'PPSA16004', name: 'Velvet Reef', version: '01.002.000', base: 34.1 * GB, patch: 0, dlc: 0, at: NOW - 30 * H, root: '/mnt/ext1', origin: 'folder', folder: '/mnt/ext1/games/Velvet Reef', game: 1 },
+    { id: 'PPSA00444', name: 'StreamBox', version: '03.010.000', base: .2 * GB, patch: 0, dlc: 0, at: NOW - 2400 * H, root: '', origin: 'package', made: 'retail', game: 0 }, { id: 'PLDM00001', name: 'Payload Manager', version: '', base: 0, patch: 0, dlc: 0, at: NOW - 2000 * H, root: '', origin: 'web', game: 0 });
+  var USERS = [{ uid: '1a2b3c4d', name: 'Sơn', account: '4f1c0a77d2e6b913', front: 1, sign: 'none' }, { uid: '2b3c4d5e', name: 'Player 2', account: 'c81b40aa97d3115e', front: 0, sign: 'on' }, { uid: '3c4d5e6f', name: 'Guest', account: '0000000000000000', front: 0, sign: 'none' }];
+  var RP = { on: 1, state: 'idle', pin: '', until: 0, why: '', session: -1 }, dumpRun = null;
+  function person(uid) { var u = USERS.filter(function (x) { return x.uid === uid; })[0]; if (!u) throw ['no_user', uid]; return u; }
+  function signState(u) { return lines([], { state: u.sign, uid: u.uid, backup: u.sign === 'on' || u.sign === 'restart' && !u.undone ? 1 : 0, linked: 0, undone: u.undone ? 1 : 0 }); }
+  function remote() {
+    var left = Math.round((RP.until - Date.now()) / 1000), u = USERS[0], failed = /pin=(\w+)/.exec(location.hash);
+    if (RP.state === 'waiting' && left <= 0) { RP.state = 'expired'; RP.pin = ''; }
+    if (RP.state === 'waiting' && failed && left < 297) { RP.state = failed[1] === 'paired' ? 'paired' : 'failed'; RP.why = failed[1]; RP.pin = ''; }
+    return lines([], { supported: 1, on: RP.on, allowed: RP.on, uid: u.uid, account: u.account, devices: 0, session: RP.session, state: RP.state, pin: RP.pin || undefined, left: RP.state === 'waiting' ? left : undefined, why: RP.state === 'failed' ? RP.why : undefined });
+  }
+  function dumpState() {
+    var d = dumpRun;
+    if (!d) return lines([], { state: 'none' });
+    var s = (Date.now() - d.start) / 1000, total = d.total;
+    if (d.state === 'running') { d.bytes = s < 3 ? 0 : Math.min(total, (s - 3) * total / 22); if (d.bytes >= total) d.state = 'done'; }
+    return lines([], { state: d.state === 'running' && s < 2 ? 'starting' : d.state === 'running' && s < 3 ? 'counting' : d.state, id: 1, title: d.title, phase: s < 2 ? 'starting' : s < 3 ? 'counting' : d.bytes > total * .9 ? 'decrypting' : 'copying', current: '', files: Math.round(1834 * d.bytes / total), total_files: 1834, bytes: Math.round(d.bytes), total_bytes: s < 3 ? 0 : Math.round(total), kept_bytes: 0, elapsed: Math.round(s), lite: 0, plain: d.fake ? 12 : 0, locked: d.fake ? 0 : 12, path: d.path, decrypted: d.fake ? 0 : d.decrypt ? 12 : 0, decrypt_failed: 0, decrypt_skipped: 0, missing: 0, missing_bytes: 0, source_bytes: 0 });
+  }
   function game(id) { return GAMES.filter(function (g) { return g.id === id; })[0]; }
 
   var CHEATS = {}, FILES = {};
@@ -35,7 +56,8 @@
     data: dir({ homebrew: dir({ 'itemzflow.elf': file(6 * MB), 'readme.txt': file(900) }), payloads: dir({ 'kstuff.elf': file(412 * 1024), 'ftpsrv.elf': file(188 * 1024) }), pkg: dir({ 'Meridian Drift.pkg': file(11.8 * GB, NOW - 3 * H) }), games: dir({}), psviethoa: dir({ helper: dir({}) }) }),
     user: dir({ app: dir({}), addcont: dir({}) }),
     mnt: dir({
-      ext1: dir({ pkg: dir({ 'CUSA21044 - Juniper Falls.pkg': file(6.2 * GB, NOW - 9 * H) }), Movies: dir({ 'Holiday in Da Lat.mp4': file(4.1 * GB), 'New Year.mp4': file(2.6 * GB) }), user: dir({ app: dir({}), addcont: dir({}) }) }),
+      disc: dir({}), ext0: dir({}), usb1: dir({}), usb2: dir({}), usb3: dir({}),
+      ext1: dir({ pkg: dir({ 'CUSA21044 - Juniper Falls.pkg': file(6.2 * GB, NOW - 9 * H) }), games: dir({ 'Velvet Reef': dir({ 'eboot.bin': file(96 * MB), data: dir({ 'world.pak': file(33.9 * GB) }), sce_sys: dir({ 'param.json': file(4200) }) }) }), Movies: dir({ 'Holiday in Da Lat.mp4': file(4.1 * GB), 'New Year.mp4': file(2.6 * GB) }), user: dir({ app: dir({}), addcont: dir({}) }) }),
       usb0: dir({ PKG: dir({ 'PPSA20501-Tidebound.pkg': file(8.4 * GB, NOW - 2 * H), 'PPSA20501-Tidebound-A0100-V0103.pkg': file(1.1 * GB, NOW - 2 * H), 'PPSA20501-Tidebound-DLC-Soundtrack.pkg': file(.4 * GB, NOW - 2 * H), 'PPSA03381-Chrome Alley-A0100-V0112.pkg': file(1.4 * GB, NOW - 30 * H) }),
         payloads: dir({ 'etaHEN-2.1b.bin': file(3 * MB), 'shadowmountplus.elf': file(640 * 1024) }), Trailers: dir({ 'launch.mp4': file(412 * MB), 'teaser.mp4': file(96 * MB) }), Photos: dir({ 'beach.jpg': file(5 * MB), 'birthday.jpg': file(4 * MB), 'family.jpg': file(6 * MB) }), cheats: dir({ 'PPSA06612_01.000.000.json': file(2200) }), 'notes.txt': file(2400) })
     })
@@ -103,7 +125,7 @@
   }
   function find(id, key) { var c = (CHEATS[id] || []).filter(function (x) { return x.id === key; })[0]; if (!c) throw ['cheat_unknown_cheat', '']; return c; }
   function run(id) { for (var k in CHEATS) CHEATS[k].forEach(function (c) { c.on = 0; }); S.running = id; S.since = Date.now(); if (id && !S.paused[id]) (CHEATS[id] || []).forEach(function (c) { if (c.auto) c.on = 1; }); }
-  function roots(kind) { var out = {}; GAMES.forEach(function (g) { var r = g.root + '/user/' + kind; (out[r] = out[r] || []).push(g); }); return out; }
+  function roots(kind) { var out = {}; GAMES.forEach(function (g) { if (g.folder) return; var r = g.root + '/user/' + kind; (out[r] = out[r] || []).push(g); }); return out; }
   function glob(p) { return new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i'); }
 
   var DO = {
@@ -114,8 +136,16 @@
     },
     VOLUMES: function () { return lines(VOL.map(function (v) { return line('VOLUME', { path: v.path, kind: v.kind, total: Math.round(v.total), free: Math.round(v.free) }); })); },
     PROCESSES: function () { return lines([line('PROCESS', { pid: 77, name: 'psviethoa-helper', memory: 9 * MB, self: 1 }), line('PROCESS', { pid: 61, name: 'kstuff.elf', memory: 2 * MB, self: 0 }), line('PROCESS', { pid: 68, name: 'ftpsrv.elf', memory: 3 * MB, self: 0 })].concat(S.running ? [line('PROCESS', { pid: 141, name: 'eboot.bin', title: S.running, memory: 9.1 * GB, self: 0 })] : [])); },
-    TITLES: function () { return lines(GAMES.map(function (g) { return line('TITLE', { id: g.id, name: g.name, version: g.version, origin: 'package', path: g.root + '/user/app/' + g.id + '/app.pkg', size: Math.round(g.base + g.patch) }); })); },
-    TITLE: function (a) { var g = game(a[1]); return lines([], { name: g.name, version: g.version, base: g.base ? Math.round(g.base) : undefined, base_path: g.root + '/user/app/' + g.id + '/app.pkg', patch: g.patch ? Math.round(g.patch) : undefined }); },
+    TITLES: function () { return lines(GAMES.map(function (g) { return line('TITLE', { id: g.id, name: g.name, version: g.version, origin: g.origin, made: g.made || undefined, game: g.game, path: g.folder || (g.origin === 'web' ? '' : g.root + '/user/app/' + g.id + '/app.pkg'), size: g.folder ? 0 : Math.round(g.base + g.patch) }); })); },
+    GAME_SOURCE: function (a) { var g = game(a[1]); return g.folder ? lines([], { origin: 'folder', source: 'folder', path: g.folder, bytes: Math.round(g.base), files: 2210, partial: 0, blocked: '', other: '' }) : lines([], { origin: g.origin, made: g.made || undefined, path: g.root + '/user/app/' + g.id + '/app.pkg' }); },
+    ACCOUNT: function (a) { var u = person(a[1]); u.account = a[2] === 'auto' ? '2a97c3d1508be64f' : a[2]; return lines([], { account: u.account }); },
+    SIGNIN: function (a) { var u = person(a[1]); if (a[2] === 'on') { if (/^0+$/.test(u.account)) throw ['signin_no_account', '']; if (!a[3] && !S.session) throw ['signin_no_session', '']; S.session = 1; u.sign = 'restart'; u.undone = 0; } else if (a[2] === 'undo') { u.sign = 'restart'; u.undone = 1; } return signState(u); },
+    REMOTEPLAY: function (a) { if (a[1] === 'on') RP.on = 1; else if (a[1] === 'off') { RP.on = 0; RP.state = 'idle'; RP.pin = ''; } else if (a[1] === 'cancel') { RP.state = 'idle'; RP.pin = ''; } else if (a[1] === 'pin') { if (!RP.on) throw ['remote_off', '']; RP.state = 'waiting'; RP.pin = '40719852'; RP.until = Date.now() + 300000; } return remote(); },
+    DUMP_CHECK: function (a) { var g = game(a[1]), v = a[2] && volume(a[2] + '/'); return lines([], { fw: '10.20', decrypt: 1, open: S.running === g.id ? 1 : 0, running: S.running, app: Math.round(g.base), patch: Math.round(g.patch), addcont: Math.round(g.dlc * .42 * GB), path: a[2] ? a[2] + '/' + g.id + (g.id[0] === 'C' ? '' : '-app') : undefined, free: v ? Math.round(v.free) : undefined, found: v ? at(a[2] + '/' + g.id + '-app') ? 'done' : 'none' : undefined }); },
+    DUMP_START: function (a) { var g = game(a[1]); if (S.running && S.running !== g.id) throw ['other_running', S.running]; run(g.id); dumpRun = { title: g.id, start: Date.now(), total: (g.base + g.patch) * 1.35, bytes: 0, state: 'running', path: a[2] + '/' + g.id + '-app', fake: g.made === 'fake', decrypt: /decrypt|fself/.test(a[3]) }; return lines([], { id: 1, path: dumpRun.path }); },
+    DUMP_STATUS: dumpState,
+    DUMP_CANCEL: function () { if (!dumpRun || dumpRun.state !== 'running') throw ['no_dump', '']; dumpRun.state = 'cancelled'; return 'OK\n'; },
+    TITLE: function (a) { var g = game(a[1]); if (g.folder || g.origin === 'web') return lines([], { name: g.name, version: g.version, folder: g.folder, folder_held: g.folder ? 1 : undefined }); return lines([], { name: g.name, version: g.version, base: g.base ? Math.round(g.base) : undefined, base_path: g.root + '/user/app/' + g.id + '/app.pkg', patch: g.patch ? Math.round(g.patch) : undefined }); },
     LAUNCH: function (a) { run(a[1]); return 'OK\tapp_id=1\n'; },
     CLOSE: function () { run(''); return 'OK\twas_running=1\n'; },
     UNINSTALL: function (a) {
@@ -123,7 +153,7 @@
       if (a[1] === 'app') { if (S.running === g.id) throw ['running', g.id]; VOL[g.root ? 1 : 0].free += g.base + g.patch; GAMES.splice(GAMES.indexOf(g), 1); } else if (a[1] === 'patch') { g.patch = 0; g.version = '01.000.000'; } else g.dlc--;
       return 'OK\tgone=1\n';
     },
-    USERS: function () { return lines([line('USER', { uid: '1a2b3c4d', name: 'Sơn', account: '4f1c0a77d2e6b913', front: 1 }), line('USER', { uid: '2b3c4d5e', name: 'Player 2', account: '0', front: 0 })]); },
+    USERS: function () { return lines(USERS.map(function (u) { return line('USER', { uid: u.uid, name: u.name, account: u.account, front: u.front }); })); },
     SAVES: function () { return lines(SAVES.map(function (s) { return line('SAVE', s); })); },
     JUNK: function () { return lines(JUNK.map(function (j) { return line('JUNK', { kind: j[0], path: j[1], size: Math.round(j[2]), count: j[3], title: j[4], name: j[5], mtime: NOW - 90 * H }); })); },
     JUNK_DELETE: function (a) { var j = JUNK.filter(function (x) { return x[0] === a[1] && x[1] === a[2]; })[0]; JUNK.splice(JUNK.indexOf(j), 1); if (at(a[2]) && !at(a[2]).dir) take(a[2]); volume(a[2]).free += j[2]; return lines([], { files: j[3], bytes: Math.round(j[2]), failed: 0 }); },

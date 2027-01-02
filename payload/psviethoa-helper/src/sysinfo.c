@@ -323,6 +323,7 @@ int cmd_info(reply_t *r) {
         if (since && mono_ms() >= since) reply_int(r, "running_for", (long long)((mono_ms() - since) / 1000));
     }
     reply_int(r, "installing", install_inflight(NULL) ? 1 : 0);
+    reply_int(r, "dumping", dump_running());
     return 0;
 }
 
@@ -358,7 +359,7 @@ int cmd_fan(int argc, char **argv, reply_t *r) {
 /* ── Ổ đĩa ──────────────────────────────────────────────────────────────── */
 
 /* MNT_NOWAIT: MNT_WAIT có thể treo vì một ổ hỏng. getmntinfo trả về bộ đệm tĩnh nên phải có khoá. */
-static int copy_mounts(struct statfs **out) {
+int mounts_copy(struct statfs **out) {
 #ifdef PSVH_HOST
     return host_mounts(out);
 #else
@@ -377,7 +378,7 @@ static int copy_mounts(struct statfs **out) {
 /* VOLUMES: bộ nhớ trong, M.2 / USB mở rộng (/mnt/ext0, /mnt/ext1) và ổ USB thường (/mnt/usb0…). */
 int cmd_volumes(reply_t *r) {
     struct statfs *m = NULL;
-    int n = copy_mounts(&m), user = 0;
+    int n = mounts_copy(&m), user = 0;
     reply_raw(r, "OK");
     for (int i = 0; i < n; i++) user |= strcmp(m[i].f_mntonname, "/user") == 0;
     for (int i = 0; i < n; i++) {

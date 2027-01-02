@@ -2,7 +2,7 @@
 
 SPDX-License-Identifier: GPL-3.0-or-later"""
 from freeports import free_ports
-import os,random,socket,struct,subprocess,sys,tempfile,threading,time
+import hashlib,os,random,socket,struct,subprocess,sys,tempfile,threading,time
 here=os.path.dirname(os.path.abspath(__file__)); binary=sys.argv[1] if len(sys.argv)>1 else os.path.join(here,'../build/host/psviethoa-helper-host')
 U1,U2,HOME='1a2b3c4d','2b3c4d5e','/data/psviethoa/helper'; ACCOUNT='4f1c0a77d2e6b913'; KEEP=HOME+'/signin/'; SENT=HOME+'/inbox/session.dat'; PRIV='/system_data/priv/home/'
 MAIL='{0}@a8.{1}.np.playstation.net'; HASH='c671869772769bf7c63617e7c1110e6acc48b4ff06af1eddcebf7372e6ffb7ed'
@@ -10,7 +10,7 @@ MAIL='{0}@a8.{1}.np.playstation.net'; HASH='c671869772769bf7c63617e7c1110e6acc48
 STR={125830656:(0x108,65,MAIL),125874188:(0x1AD,17,'{0}'),125874183:(0x177,17,'np'),125874190:(0x1BE,3,'{1}'),125874191:(0x1C1,6,'{2}'),125874192:(0x1C7,36,'{3}'),125874189:(0x1100,65,MAIL),125874193:(0x1141,11,'1983-04-12'),125874195:(0x114C,65,HASH)}
 INT={125830144:(0x48,0),125831424:(0x4C,943),125831168:(0x50,6),125832960:(0x5C,2),125874194:(0x1F4,38),125874185:(0x1F8,2),125874186:(0x1FC,0),125830912:(0xA4,-1537),125831936:(0xB4,136),125832704:(0xD0,-1),125882625:(0xD4,2),125854723:(0xDC,51),125833216:(0xF4,-1)}
 AUTO,ONLINE,DAY,ADDRESS=125830144,125874188,125874193,125830656
-SESSION=bytearray(1200); SESSION[0]=SESSION[0x488]=1; SESSION[0x44:0x84]=b'T'*64; SESSION[0x490:]=b'0123456789ABCDEF'*2; SESSION=bytes(SESSION); assert len(SESSION)==1200
+SESSION=bytearray(1200); SESSION[0]=SESSION[0x488]=1; SESSION[0x44:0x84]=b'T'*64; SESSION[0x490:]=b'0123456789ABCDEF'*2; SESSION=bytes(SESSION); assert len(SESSION)==1200; SUM=hashlib.sha256(SESSION).hexdigest()
 ports=free_ports(); lock=threading.Lock(); failures=[]
 
 class Helper:
@@ -28,7 +28,7 @@ class Helper:
         os.unlink(self.path(f'/sim/reg/{AUTO}')); self.write(f'/sim/reg/{AUTO}.locked',b'') # như nhiều máy thật: không cho đọc, không cho ghi
         self.start()
     def start(self,**more):
-        self.p=subprocess.Popen([binary],env={**os.environ,'PSVH_ROOT':self.root,'PSVH_PORT':str(self.port),'PSVH_FTP_PORT':str(self.port+1),**self.env,**more},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        self.p=subprocess.Popen([binary],env={**os.environ,'PSVH_ROOT':self.root,'PSVH_PORT':str(self.port),'PSVH_FTP_PORT':str(self.port+1),'PSVH_SESSION_HASH':SUM,**self.env,**more},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for _ in range(200):
             try: self('HELLO'); return
             except OSError: time.sleep(.02)
@@ -256,9 +256,17 @@ def refuses():
     was=h.console()
     for uid in ('deadbeef','zz','00000000'): h.on_err('no_user',uid)
     for bad in (b'',b'x'*1200,SESSION[:-1],SESSION+b'x',b'\1'+b'\0'*1199): h.on_err('signin_file',session=bad)
-    for args in ((U1,'on','/data/x.dat'),(U1,'on',HOME+'/inbox/../x.dat'),(U1,'on',HOME+'/inbox/a/b'),(U1,'on'),(U1,'what'),()): h.err('bad_request','SIGNIN',*args)
+    for args in ((U1,'on','/data/x.dat'),(U1,'on',HOME+'/inbox/../x.dat'),(U1,'on',HOME+'/inbox/a/b'),(U1,'what'),()): h.err('bad_request','SIGNIN',*args)
     os.mkfifo(h.path(SENT)); start=time.time(); h.err('signin_file','SIGNIN',U1,'on',SENT); assert time.time()-start<5
     h.err('signin_file','SIGNIN',U1,'on',HOME+'/inbox/none.dat'); h.err('signin_no_backup','SIGNIN',U1,'undo'); h.on_err('signin_no_account',U2); h.same(was); assert not h.there(KEEP+U1+'.bak')
+
+def kept_session():
+    'Tệp phiên đúng mã băm thì giữ lại, lần sau không phải gửi nữa; tệp khác thì không dùng, không giữ'
+    h=yield
+    was=h.console(); h.err('signin_no_session','SIGNIN',U1,'on'); other=bytearray(SESSION); other[0x50]^=1; h.on_err('signin_file',session=bytes(other)); h.err('signin_no_session','SIGNIN',U1,'on'); h.same(was)
+    h.on(); h.undo(); assert h.ok('SIGNIN',U1,'on')==WAITS(); fits(h,U1,1,'PSVIETHOA'); h.undo(); h.same(was); h.write(KEEP+'session.dat',bytes(other)); h.err('signin_file','SIGNIN',U1,'on'); h.same(was)
+    h=yield {'PSVH_SESSION_HASH':'7c31d24af6aa7682325c091087fe78db75f1debed2fd15494a872e33b4b73ca8'}
+    h.on_err('signin_file') # mã băm thật: tệp bịa ra bị từ chối
 
 def not_kept():
     'Máy khởi động lại mà không giữ: nói riêng, làm lại được, bản sao vẫn là lúc ban đầu'
@@ -337,7 +345,7 @@ def run(test):
         failures.append(test.__name__); t=e.__traceback__; lines=[]
         while t: lines.append(t.tb_lineno); t=t.tb_next
         print(f'FAIL  {test.__name__} {lines[1:]}: {type(e).__name__} {str(e)[:600]}',flush=True)
-tests=[whole_way,when_restarted,another_user,same_name,odd_files,settings_changed_since,unset_items,refused_by_console,real_account,real_account_after_trouble,real_account_looks_alike,real_account_named_like_the_user,one_refusal_while_signing_in,one_refusal_while_undoing,disk_fills_up,console_changed_things,no_room_for_notes,orphan_copy,other_tool,refuses,not_kept,damaged_copy,power_cut_then_helper_again,power_cut_then_restart,power_cut_with_real_account,at_the_same_time]
+tests=[whole_way,when_restarted,another_user,same_name,odd_files,settings_changed_since,unset_items,refused_by_console,real_account,real_account_after_trouble,real_account_looks_alike,real_account_named_like_the_user,one_refusal_while_signing_in,one_refusal_while_undoing,disk_fills_up,console_changed_things,no_room_for_notes,orphan_copy,other_tool,refuses,kept_session,not_kept,damaged_copy,power_cut_then_helper_again,power_cut_then_restart,power_cut_with_real_account,at_the_same_time]
 only=sys.argv[2:]; tests=[t for t in tests if not only or t.__name__ in only]
 from concurrent.futures import ThreadPoolExecutor
 with ThreadPoolExecutor(6) as pool: list(pool.map(run,tests))

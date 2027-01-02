@@ -34,7 +34,7 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
         Ftp = ftp;
         _isDual = settings.FilesTwoPanes;
         _rightIsConsole = settings.FilesRightIsConsole;
-        Left = Attach(new FilePane(new ConsoleSource(ConnectAsync), hub.Describe));
+        Left = Attach(new FilePane(new ConsoleSource(ConnectAsync, DrivesAsync), hub.Describe));
         _right = CreateRight();
         _active = Left;
         Left.ShowHidden = _right.ShowHidden = settings.FilesShowHidden;
@@ -65,7 +65,7 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
 
     private FilePane Other => Active == Left ? Right : Left;
 
-    private FilePane CreateRight() => Attach(new FilePane(RightIsConsole ? new ConsoleSource(ConnectAsync) : new LocalSource(), Hub.Describe));
+    private FilePane CreateRight() => Attach(new FilePane(RightIsConsole ? new ConsoleSource(ConnectAsync, DrivesAsync) : new LocalSource(), Hub.Describe));
 
     private FilePane Attach(FilePane pane)
     {
@@ -141,8 +141,32 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
     {
         _files = new ConsoleFiles(link);
         await ReadDrivesAsync(link, ct);
-        _ = Left.GoAsync(_settings.FileRecents.FirstOrDefault() ?? Left.Source.Home);
+        _ = Left.GoAsync(_wanted ?? _settings.FileRecents.FirstOrDefault() ?? Left.Source.Home);
+        _wanted = null;
         _ = OpenRightAsync();
+    }
+
+    private string? _wanted;
+
+    /// <summary>Trang khác mở trang này ở đúng một thư mục của PS5.</summary>
+    public async Task ShowAsync(string folder)
+    {
+        _wanted = folder;
+        if (UseOther)
+        {
+            await SwitchBackAsync();
+            if (UseOther)
+            {
+                return;
+            }
+        }
+
+        Activate(Left);
+        if (IsReady && _wanted != null)
+        {
+            _wanted = null;
+            await Left.GoAsync(folder);
+        }
     }
 
     protected override void OnGateUpdated()
@@ -156,7 +180,9 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
     protected override void Clear()
     {
         _files = null;
+        _volumes = [];
         Drives = [];
+        RaisePlaces();
         Left.Reset();
         if (RightIsConsole)
         {
@@ -186,9 +212,26 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
     private async Task ReadDrivesAsync(ConsoleLink link, CancellationToken ct)
     {
         _volumes = await Task.Run(() => link.Client.VolumesAsync(ct), ct);
-        // Ổ trong được gắn ở /user nhưng chỗ người dùng để tệp là /data, cùng một ổ.
         NameDrives();
         RaisePlaces();
+    }
+
+    /// <summary>Các ổ đang gắn, cho danh sách tệp. Hỏi lại máy mà không được thì dùng danh sách đã có: thiếu một dòng chú thích còn hơn không mở được thư mục.</summary>
+    private async Task<IReadOnlyList<ConsoleVolume>> DrivesAsync(bool again, CancellationToken ct)
+    {
+        if (again && Hub.Current is { } console)
+        {
+            try
+            {
+                await ReadDrivesAsync(console.Link, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                DebugLog.Write("Files: " + ex.Message);
+            }
+        }
+
+        return _volumes;
     }
 
     /// <summary>Hàng ổ dưới tên trang: tên ổ và chỗ trống.</summary>
@@ -196,16 +239,18 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
     {
         get
         {
-            var current = VolumeOf(ConsolePane.Path);
-            return _volumes.Select((volume, index) => new DriveChip(Drives[index] with { Detail = Formatters.Size(volume.Free) }, volume == current)).ToList();
+            // Ở thư mục gốc hay /mnt thì chưa vào ổ nào cả.
+            var current = ConsolePane.Path is "/" or "/mnt" ? null : VolumeOf(ConsolePane.Path);
+            return _volumes.Select(volume => new DriveChip(FilePlace.Of(volume) with { Detail = Formatters.Size(volume.Free) }, volume == current)).ToList();
         }
     }
 
     /// <summary>Khung đang xem PS5: khung đang dùng nếu nó là PS5, không thì khung kia.</summary>
     private FilePane ConsolePane => Active.IsConsole ? Active : Left.IsConsole ? Left : Right;
 
+    /// <summary>Ổ chứa thư mục này; null với một cổng USB đang trống.</summary>
     private ConsoleVolume? VolumeOf(string path) => _volumes.Where(v => (path + "/").StartsWith(v.Path.TrimEnd('/') + "/", StringComparison.Ordinal)).OrderByDescending(v => v.Path.Length).FirstOrDefault()
-        ?? _volumes.FirstOrDefault(v => v.Kind == VolumeKind.Internal);
+        ?? (path.StartsWith("/mnt/", StringComparison.Ordinal) ? null : _volumes.FirstOrDefault(v => v.Kind == VolumeKind.Internal));
 
     /// <summary>Mở một ổ hoặc một chỗ đã ghim ở khung PS5.</summary>
     [RelayCommand]
@@ -452,8 +497,10 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
         IReadOnlyList<string> existing;
         try
         {
-            existing = onConsole
-                ? await Task.Run(async () => await (await ConnectAsync()).ExistingAsync(folder, names))
+            // Nối ở luồng giao diện: nối xong thì các trang khác được báo tin ngay trên luồng đó.
+            var files = onConsole ? await ConnectAsync() : null;
+            existing = files != null
+                ? await Task.Run(() => files.ExistingAsync(folder, names))
                 : await Task.Run(() => names.Where(name => System.IO.Path.Exists(System.IO.Path.Combine(folder, name))).ToList());
         }
         catch (Exception ex)
@@ -529,7 +576,7 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
 
         var items = Active.Selected;
         var folder = await FolderPickSheet.ShowAsync(Dialogs.Owner, Loc.T(move ? "Files.MoveTo.Title" : "Files.CopyTo.Title"), Loc.T(move ? "Files.MoveHere" : "Files.CopyHere"),
-            new FilePane(new ConsoleSource(ConnectAsync), Hub.Describe), Active.Path, Drives);
+            new FilePane(new ConsoleSource(ConnectAsync, DrivesAsync), Hub.Describe), Active.Path, Drives);
         if (folder != null)
         {
             await TransferAsync(items, fromConsole: true, Active.IsSearching ? string.Empty : Active.Path, Active, folder, move);
@@ -1016,11 +1063,11 @@ public sealed partial class FilesViewModel : Ps5PageViewModel
     }
 
     [RelayCommand]
-    private Task RefreshAllAsync() => Task.WhenAll(RefreshPanesAsync(onConsole: true), RefreshPanesAsync(onConsole: false));
+    private Task RefreshAllAsync() => Task.WhenAll(DrivesAsync(IsReady, CancellationToken.None), RefreshPanesAsync(onConsole: true), RefreshPanesAsync(onConsole: false));
 
     /// <summary>Tên ổ là chữ của ứng dụng ("Ổ trong"), nên làm lại khi đổi ngôn ngữ.</summary>
     private void NameDrives() =>
-            Drives = _volumes.Select(v => new FilePlace(VolumeRow.NameOf(v), Loc.F("Files.Free", Formatters.Size(v.Free)), v.Kind == VolumeKind.Internal ? "/data" : v.Path, v.Total > 0 ? v.Used * 100.0 / v.Total : 0)).ToList();
+            Drives = _volumes.Select(FilePlace.Of).ToList();
 
     protected override void RefreshTexts()
     {

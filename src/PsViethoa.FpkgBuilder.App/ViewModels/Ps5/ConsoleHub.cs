@@ -133,6 +133,9 @@ public sealed partial class ConsoleHub : ObservableObject
 
     // ───────── Nối ─────────
 
+    /// <summary>Gọi sau mỗi lần nối được tới máy đang dùng (mỗi thao tác đều nối lại một lần).</summary>
+    public Action<ConsoleLink>? Connected { get; set; }
+
     /// <summary>
     /// Nối tới máy đang dùng, tự nạp helper khi chưa chạy. <paramref name="report"/> nhận từng chữ ngắn nói đang làm gì. Ném lỗi đã dịch khi không được.
     /// </summary>
@@ -164,6 +167,7 @@ public sealed partial class ConsoleHub : ObservableObject
             console.Status = new ConsoleStatus(ConsoleState.Ready, hello);
             Connect.OnConnected(console);
             Page.OnConnected(console);
+            Connected?.Invoke(link);
             return link;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

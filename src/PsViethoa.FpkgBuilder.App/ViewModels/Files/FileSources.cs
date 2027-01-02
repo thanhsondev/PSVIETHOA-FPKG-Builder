@@ -1,3 +1,4 @@
+using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Ps5;
 using PsViethoa.FpkgBuilder.Core.Services;
@@ -9,7 +10,11 @@ public interface IFileSource
 {
     bool IsConsole { get; }
 
+    /// <summary>Chỗ mở đầu tiên.</summary>
     string Home { get; }
+
+    /// <summary>Nơi nút ngôi nhà đưa tới: trên PS5 là thư mục gốc của máy, thấy cả data lẫn mnt.</summary>
+    string Top { get; }
 
     Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken ct);
 
@@ -24,16 +29,48 @@ public interface IFileSource
     string Normalize(string text);
 }
 
-public sealed class ConsoleSource(Func<Task<ConsoleFiles>> connect) : IFileSource
+/// <param name="connect">Nối tới PS5.</param>
+/// <param name="drives">Các ổ đang gắn; <c>true</c> là hỏi lại máy.</param>
+public sealed class ConsoleSource(Func<Task<ConsoleFiles>> connect, Func<bool, CancellationToken, Task<IReadOnlyList<ConsoleVolume>>> drives) : IFileSource
 {
+    /// <summary>Cho một hộp chọn thư mục ngoài trang Tệp: tự nối, tự đọc các ổ.</summary>
+    public static ConsoleSource For(ConsoleHub hub)
+    {
+        IReadOnlyList<ConsoleVolume>? known = null;
+        return new ConsoleSource(async () => new ConsoleFiles(await hub.EnsureAsync()), async (again, ct) =>
+        {
+            if (known == null || again)
+            {
+                try
+                {
+                    var link = await hub.EnsureAsync(null, ct);
+                    known = await Task.Run(() => link.Client.VolumesAsync(ct), ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    DebugLog.Write("Files: " + ex.Message);
+                }
+            }
+
+            return known ?? [];
+        });
+    }
+
     public bool IsConsole => true;
 
     public string Home => "/data";
 
+    public string Top => "/";
+
+    /// <summary>Các ổ đang gắn, hỏi lại máy.</summary>
+    public Task<IReadOnlyList<ConsoleVolume>> DrivesAsync(CancellationToken ct) => drives(true, ct);
+
     public async Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken ct)
     {
         var files = await connect();
-        return (await Task.Run(() => files.ListAsync(folder, ct), ct)).Select(entry => new FileItem(entry)).ToList();
+        // Trong /mnt máy luôn có sẵn usb0 tới usb7. Cổng nào thật sự có ổ thì phải hỏi máy: người dùng có thể vừa cắm hay rút.
+        var volumes = await drives(folder == "/mnt", ct);
+        return (await Task.Run(() => files.ListAsync(folder, ct), ct)).Select(entry => new FileItem(entry) { Drive = FilePaths.DriveOf(entry.Path, volumes) }).ToList();
     }
 
     public async Task CreateFolderAsync(string folder, string name)
@@ -72,6 +109,8 @@ public sealed class LocalSource : IFileSource
     public bool IsConsole => false;
 
     public string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    public string Top => Home;
 
     public Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken ct) => Task.Run<IReadOnlyList<FileItem>>(() =>
         new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })

@@ -580,7 +580,7 @@ public sealed partial class ConsoleFiles(ConsoleLink link)
         return new FileJobResult(doneFiles, doneBytes, skipped, problems.OrderBy(p => p.Item, StringComparer.Ordinal).ToList());
     }
 
-    public async Task<FileJobResult> DownloadAsync(IReadOnlyList<ConsoleEntry> items, string toLocalFolder, ConflictChoice onConflict, IProgress<FileJobProgress>? progress, CancellationToken ct)
+    public async Task<FileJobResult> DownloadAsync(IReadOnlyList<ConsoleEntry> items, string toLocalFolder, ConflictChoice onConflict, IProgress<FileJobProgress>? progress, CancellationToken ct, Func<string, bool>? skip = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (string.IsNullOrWhiteSpace(toLocalFolder))
@@ -608,6 +608,12 @@ public sealed partial class ConsoleFiles(ConsoleLink link)
         foreach (var item in items)
         {
             ct.ThrowIfCancellationRequested();
+            if (skip is not null && skip(item.Path))
+            {
+                skipped++;
+                continue;
+            }
+
             if (item.Kind is EntryKind.Link or EntryKind.Other)
             {
                 skipped++;
@@ -658,6 +664,12 @@ public sealed partial class ConsoleFiles(ConsoleLink link)
                     foreach (var child in children)
                     {
                         ct.ThrowIfCancellationRequested();
+                        if (skip is not null && skip(child.Path))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
                         if (child.Kind is EntryKind.Link or EntryKind.Other)
                         {
                             skipped++;

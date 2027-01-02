@@ -105,6 +105,7 @@ static int cmd_stop(int argc, char **argv, reply_t *r, int *accepted) {
     int force = argc > 1 && strcmp(argv[1], "force") == 0;
     if ((install_inflight(NULL) || local_install_busy()) && !force) return reply_fail(r, "busy", "a package is being handed to the console");
     if (!force && saves_busy()) return reply_fail(r, "save_open", "a save is still open");
+    if (!force && dump_running()) return reply_fail(r, "dump_busy", "a game is being dumped");
     *accepted = 1;
     reply_raw(r, "OK");
     return 0;
@@ -122,10 +123,10 @@ void psvh_run_command(char *line, const char *peer, reply_t *r, int *stop, int f
     const char *c = argv[0];
     if (from_page) {
         static const char *const allowed[] = {
-            "HELLO","INFO","VOLUMES","PROCESSES","DU","TITLES","TITLE","GAMES","GAME_CHECK","GAME_PLACE","GAME_ADD","GAME_CONNECT","GAME_REMOVE",
-            "LAUNCH","CLOSE","UNINSTALL","USERS","SAVES","JUNK","JUNK_DELETE","LIST","STAT","MKDIR","RENAME","CHMOD","FS_STAT",
+            "HELLO","INFO","VOLUMES","PROCESSES","DU","TITLES","TITLE","GAMES","GAME_CHECK","GAME_PLACE","GAME_ADD","GAME_CONNECT","GAME_REMOVE","GAME_SOURCE",
+            "LAUNCH","CLOSE","UNINSTALL","USERS","ACCOUNT","REMOTEPLAY","SIGNIN","SAVES","JUNK","JUNK_DELETE","LIST","STAT","MKDIR","RENAME","CHMOD","FS_STAT",
             "EXISTING","JOB_NEW","JOB_ADD","JOB_PATHS","JOB_GO","JOB_START","JOB_STATUS","JOB_CANCEL","JOB_RESULTS","JOB_DROP",
-            "LOCAL_INSTALL","LOCAL_STATUS","LOCAL_CANCEL","CHEATS","FAN","POWER","TOAST","STOP","PAGE","PAGE_LOG","PAYLOAD_RUN","PKG_INFO"
+            "LOCAL_INSTALL","LOCAL_STATUS","LOCAL_CANCEL","DUMP_CHECK","DUMP_START","DUMP_STATUS","DUMP_CANCEL","CHEATS","FAN","POWER","TOAST","STOP","PAGE","PAGE_LOG","PAYLOAD_RUN","PKG_INFO"
         };
         int ok = 0;
         for (size_t i = 0; i < sizeof allowed / sizeof allowed[0]; i++) if (!strcmp(c, allowed[i])) { ok = 1; break; }
@@ -147,6 +148,7 @@ void psvh_run_command(char *line, const char *peer, reply_t *r, int *stop, int f
     else if (!strcmp(c, "GAME_ADD")) cmd_game_add(argc, argv, r);
     else if (!strcmp(c, "GAME_CONNECT")) cmd_game_connect(argc, argv, r);
     else if (!strcmp(c, "GAME_REMOVE")) cmd_game_remove(argc, argv, r);
+    else if (!strcmp(c, "GAME_SOURCE")) cmd_game_source(argc, argv, r);
     else if (!strcmp(c, "GAMES")) cmd_games(r);
     else if (!strcmp(c, "UNINSTALL")) cmd_uninstall(argc, argv, r);
     else if (!strcmp(c, "LAUNCH")) cmd_launch(argc, argv, r);
@@ -155,6 +157,7 @@ void psvh_run_command(char *line, const char *peer, reply_t *r, int *stop, int f
     else if (!strcmp(c, "ACCOUNT")) cmd_account(argc, argv, r);
     else if (!strcmp(c, "REMOTEPLAY")) cmd_remoteplay(argc, argv, r);
     else if (!strcmp(c, "SIGNIN")) cmd_signin(argc, argv, r);
+    else if (!strncmp(c, "DUMP_", 5)) cmd_dump(argc, argv, r);
     else if (!strcmp(c, "SAVES")) cmd_saves(argc, argv, r);
     else if (!strcmp(c, "SAVE_OPEN")) cmd_save_open(argc, argv, r);
     else if (!strcmp(c, "SAVE_CLOSE")) cmd_save_close(argc, argv, r);
@@ -465,6 +468,7 @@ static void *watchdog(void *arg) {
             static const char msg[] = "helper: the install call never returned; exiting\n";
             (void)!write(g_log_fd, msg, sizeof msg - 1);
             if (g_listener >= 0) close(g_listener);
+            dump_before_exit();
             _exit(3);
         }
         nap_ms(5000);
@@ -511,6 +515,7 @@ int main(void) {
     if (claim_port() != 0) return 0;
 
     if (creds_escalate() != 0) plog("helper: not every privilege could be raised");
+    dump_start();
     files_init();
     saves_start();
     install_start_init();
@@ -547,10 +552,12 @@ int main(void) {
     page_stop();
     cheats_stop();
     remoteplay_stop();
+    dump_quiesce(20000);
     /* Thoát giữa một lệnh Sony có thể làm treo dịch vụ của máy, và giữa lúc ghi save thì để lại dở dang: đợi cả hai xong rồi giữ khoá tới khi thoát. */
     saves_quiesce(20000);
     games_quiesce(20000);
     if (sony_enter(10000) != 0) plog("helper: a console call was still running");
     plog("helper: stopped");
+    dump_before_exit();
     _exit(0);
 }

@@ -49,4 +49,46 @@ const a = [{ id: 1, n: 'x' }, { id: 2, n: 'y' }], b = keepOld(a, [{ id: 1, n: 'x
 assert.ok(b[0] === a[0] && b[1] !== a[1] && b.length === 3);
 /* Lỗi: mã của Sony, mã có tham số, mã lạ. */
 assert.match(why(new Fail('sony', '', '80a30002')), /space/); assert.match(why(new Fail('khong_co_ma_nay', '')), /khong_co_ma_nay/); assert.match(why(new Error('x')), /x/);
+
+/* Tải thư mục: đường dẫn cho phép, làm sạch tên, lọc tệp rác, rút gọn thư mục lá, lập kế hoạch. */
+box.Nav = { pad: false };
+box.Blob = Blob;
+box.window = { addEventListener() {}, removeEventListener() {} };
+box.document.addEventListener = () => {};
+box.Places = { files: {} };
+vm.runInContext(read('js/upload.js') + '\nthis.Up = Up;', box);
+const { Up } = box;
+assert.equal(Up.can('/data'), true); assert.equal(Up.can('/data/sub'), true); assert.equal(Up.can('/user/data/a'), true);
+assert.equal(Up.can('/mnt/usb0'), true); assert.equal(Up.can('/mnt/ext1/Game'), true);
+assert.equal(Up.can('/'), false); assert.equal(Up.can('/system'), false); assert.equal(Up.can('/user'), false); assert.equal(Up.can('/mnt'), false);
+box.Nav.pad = true; assert.equal(Up.can('/data'), false); box.Nav.pad = false;
+assert.equal(Up.name('Tie\u0302\u0301ng:Vie\u0323\u0302t*?."<>|  '), 'Tiếng_Việt__.____');
+assert.equal(Up.name('...   '), 'file');
+assert.equal(Up.junk('.DS_Store'), true); assert.equal(Up.junk('._abc'), true); assert.equal(Up.junk('Thumbs.db'), true); assert.equal(Up.junk('DESKTOP.INI'), true); assert.equal(Up.junk('readme.txt'), false);
+assert.deepEqual(plain(Up.cleanParts(['', '.', 'Thư:mục?', '..', 'tệp*.txt'])), ['Thư_mục_', 'tệp_.txt']);
+assert.deepEqual(plain(Up.leafDirs(['a', 'a/b', 'a/b/c', 'a/d', 'a/b'])).sort(), ['a/b/c', 'a/d']);
+assert.equal(Up.num(42), '42'); assert.match(Up.num(1234), /1[.,\u00a0 ]234/);
+const treePlan = Up.planFiles([
+  { name: '.DS_Store', webkitRelativePath: 'G/.DS_Store', size: 10, lastModified: 1000 },
+  { name: '._x', webkitRelativePath: 'G/sub/._x', size: 10, lastModified: 1000 },
+  { name: 'Thumbs.db', webkitRelativePath: 'G/Thumbs.db', size: 10, lastModified: 1000 },
+  { name: 'desktop.ini', webkitRelativePath: 'G/sub/desktop.ini', size: 10, lastModified: 1000 },
+  { name: 'a.txt', webkitRelativePath: 'G/sub/deep/a.txt', size: 50, lastModified: 2000 },
+  { name: 'b.txt', webkitRelativePath: 'G/b.txt', size: 70, lastModified: 3000 }
+], true);
+assert.equal(treePlan.tree, true); assert.equal(treePlan.files.length, 2); assert.equal(treePlan.total, 120);
+assert.deepEqual(plain(treePlan.dirs), ['G/sub/deep']); assert.deepEqual(plain(treePlan.topFolders), ['G']);
+const flatPlan = Up.planFiles([{ name: 'plain.bin', webkitRelativePath: '', size: 42, lastModified: 1000 }], true);
+assert.equal(flatPlan.tree, false); assert.equal(flatPlan.files.length, 1); assert.deepEqual(plain(flatPlan.dirs), []);
+/* Kéo thả: thư mục trống và đọc nhiều đợt (readEntries trả từng nhóm 100). */
+const bigBatch = Array.from({ length: 120 }, (_, i) => ({ isDirectory: false, isFile: true, name: `f${i}.txt`, file(ok) { ok({ name: `f${i}.txt`, size: 1, lastModified: 1000 }); } }));
+const dropPlan = await Up.readDrop([{
+  isDirectory: true, isFile: false, name: 'Root',
+  createReader() {
+    let pos = 0;
+    const all = [{ isDirectory: true, isFile: false, name: 'Empty', createReader() { return { readEntries(ok) { ok([]); } }; } }, { isDirectory: false, isFile: true, name: '.DS_Store', file(ok) { ok({ name: '.DS_Store', size: 5, lastModified: 1000 }); } }, ...bigBatch];
+    return { readEntries(ok) { const part = all.slice(pos, pos + 50); pos += 50; ok(part); } };
+  }
+}], []);
+assert.equal(dropPlan.tree, true); assert.equal(dropPlan.files.length, 120); assert.deepEqual(plain(dropPlan.dirs).sort(), ['Root/Empty']);
 console.log('unit: ok');

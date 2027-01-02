@@ -14,6 +14,7 @@
 #include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/uio.h>
@@ -29,6 +30,7 @@ int host_accept(int fd, struct sockaddr *from, socklen_t *n);
 int host_stat(const char *path, struct stat *st);
 int host_lstat(const char *path, struct stat *st);
 int host_statfs(const char *path, struct statfs *sf);
+int host_statvfs(const char *path, struct statvfs *sf);
 int host_chmod(const char *path, mode_t mode);
 ssize_t host_readlink(const char *path, char *buf, size_t cap);
 int host_symlink(const char *target, const char *linkpath);
@@ -39,6 +41,7 @@ char *host_realpath(const char *path, char *resolved);
 const char *host_through_mounts(const char *path, char *buf, size_t cap);
 void host_name_mount(const char *path, struct statfs *sf);
 int host_mkdir(const char *path, mode_t mode);
+int host_game_mounts(struct statfs *out, int cap);
 int host_nmount(struct iovec *v, unsigned n, int flags);
 int host_unmount(const char *path, int flags);
 void *host_dlsym(void *handle, const char *name);
@@ -53,6 +56,8 @@ void host_tile_call(const char *operation, const char *id);
 int host_before_uninstall(const char *id, int *rc);
 int host_other_processes(char (*names)[24], int cap);
 const char *host_running_title(void);
+/* host_dump.c: dữ liệu của game đang chạy hiện ở /mnt/sandbox/pfsmnt. */
+void host_dump_running(const char *id);
 
 #ifndef PSVH_HOST_RAW
 #define nmount(v, n, f)         host_nmount(v, n, f)
@@ -63,6 +68,7 @@ const char *host_running_title(void);
 #define stat(p, b)              host_stat(p, b)
 #define lstat(p, b)             host_lstat(p, b)
 #define statfs(p, b)            host_statfs(p, b)
+#define statvfs(p, b)           host_statvfs(p, b)
 #define mkdir(p, m)             host_mkdir(p, m)
 #define access(p, m)            access(host_path(p), m)
 #define rmdir(p)                rmdir(host_path(p))

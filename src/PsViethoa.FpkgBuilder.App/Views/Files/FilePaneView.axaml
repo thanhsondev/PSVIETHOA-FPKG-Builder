@@ -36,7 +36,7 @@
                 <!-- Đường dẫn: mỗi đoạn bấm được, bút chì thành ô gõ -->
                 <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Height="52" Margin="10,0,14,0">
                     <Button Classes="icon" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}" ToolTip.Tip="{l:T Files.Up}" AutomationProperties.Name="{l:T Files.Up}"><PathIcon Classes="sm" Data="{StaticResource IconArrowUp}" /></Button>
-                    <Button Grid.Column="1" Classes="icon" Command="{Binding HomeCommand}" ToolTip.Tip="{l:T Files.Home}" AutomationProperties.Name="{l:T Files.Home}"><PathIcon Classes="sm" Data="{StaticResource IconHome}" /></Button>
+                    <Button Grid.Column="1" Classes="icon" Command="{Binding HomeCommand}" ToolTip.Tip="{Binding HomeTip}" AutomationProperties.Name="{Binding HomeTip}"><PathIcon Classes="sm" Data="{StaticResource IconHome}" /></Button>
                     <Button Grid.Column="2" Name="PlaceButton" Classes="crumb" IsVisible="{Binding !IsConsole}" ToolTip.Tip="{l:T Files.Places}" AutomationProperties.Name="{l:T Files.Places}"><StackPanel Classes="btn"><TextBlock Name="PlaceText" /><PathIcon Classes="sm" Data="{StaticResource IconChevronDown}" /></StackPanel></Button>
                     <Panel Grid.Column="3" Name="PathArea" Background="Transparent" Margin="2,0,10,0">
                         <!-- DockPanel căn trái: đường dẫn ngắn thì nút bút đứng sát tên cuối; đường dẫn dài thì bút giữ chỗ bên phải, không đè lên "Gần đây". -->
@@ -90,10 +90,12 @@
                                 <Grid ColumnDefinitions="Auto,40,9,*,Auto">
                                     <ProgressBar Grid.Column="3" Grid.ColumnSpan="2" Classes="thin" Value="{Binding IncomingPercent}" IsVisible="{Binding IsIncoming}" VerticalAlignment="Bottom" Margin="0,0,0,-9" />
                                     <CheckBox Classes="round" IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=TwoWay}" Focusable="False" />
-                                    <Image Grid.Column="1" Source="{StaticResource FolderImage}" Width="28" Height="28" IsVisible="{Binding IsFolder}" />
+                                    <Image Grid.Column="1" Source="{StaticResource FolderImage}" Width="28" Height="28" IsVisible="{Binding IsPlainFolder}" Opacity="{Binding Fade}" />
+                                    <Image Grid.Column="1" Source="{StaticResource UsbFolderImage}" Width="28" Height="28" IsVisible="{Binding IsUsbFolder}" />
                                     <PathIcon Grid.Column="1" Classes="ink2" Data="{Binding Icon}" IsVisible="{Binding !IsFolder}" />
                                     <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" Opacity="{Binding Fade}" />
+                                        <TextBlock Classes="s" Text="{Binding DriveNote}" IsVisible="{Binding HasDriveNote}" TextTrimming="CharacterEllipsis" Opacity="{Binding Fade}" />
                                         <TextBlock Classes="s" Text="{Binding Location}" IsVisible="{Binding HasLocation}" TextTrimming="PrefixCharacterEllipsis" />
                                     </StackPanel>
                                     <Panel Grid.Column="4" MinWidth="176">

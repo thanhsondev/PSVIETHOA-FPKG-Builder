@@ -339,13 +339,13 @@ int cmd_uninstall(int argc, char **argv, reply_t *r) {
         char source[GAME_PATH_MAX];
         int from = games_source(id, source, sizeof source);
         if (from == GAME_FROM_FOLDER || from == GAME_FROM_IMAGE) {
+            if (games_will_return(id, r)) return -1;
             char *remove_it[] = { argv[0], argv[2] };
             int rc = cmd_game_remove(2, remove_it, r);
             /* Đã cài đè từ gói mà sổ chưa kịp bỏ game này ra: phần của mình đã gỡ, giờ mới tới bản cài. */
             if (rc != 0 || !game_package(id, source, sizeof source)) return rc;
             reply_reset(r);
         }
-        if (bind_look(id, source, sizeof source) == BIND_FOLDER) return reply_fail(r, "game_tool", "%s", source);
     }
     const char *folder = app ? "app" : patch ? "patch" : "addcont";
     if (!title_folder_exists(folder, id, addon ? label : "")) return reply_fail(r, "not_installed", "%s has nothing of that kind installed", id);
@@ -359,11 +359,25 @@ int cmd_uninstall(int argc, char **argv, reply_t *r) {
         sony_leave();
         return reply_fail(r, "running", "%s is running; close it first", id);
     }
+    bind_stack_t *held = NULL;
+    if (app && games_release(id, &held, r) != 0) {
+        sony_leave();
+        return -1;
+    }
+    /* Chốt cuối: còn một mối nối tới thư mục của người dùng thì tuyệt đối không gọi Sony. */
+    if (app && bind_look(id, NULL, 0) == BIND_FOLDER) {
+        if (held) games_hold_again(id, held);
+        free(held);
+        sony_leave();
+        return reply_fail(r, "game_in_use", "a folder is still connected");
+    }
     __atomic_store_n(&inflight_ceiling, 3u * 60u * 1000u, __ATOMIC_RELEASE);
     __atomic_store_n(&inflight_since, mono_ms(), __ATOMIC_RELEASE);
     creds_set_authid(AUTHID_SHELLCORE);
     int rc = app ? ((app_fn)fn)(id, NULL, NULL) : patch ? ((patch_fn)fn)(id) : ((addon_fn)fn)(id, label);
     creds_set_authid(AUTHID_SAVE_TOOL);
+    if (rc != 0 && held) games_hold_again(id, held);
+    free(held);
     __atomic_store_n(&inflight_since, 0, __ATOMIC_RELEASE);
     sony_leave();
     plog("uninstall: %s %s %s -> 0x%08x", what, id, label, (unsigned)rc);

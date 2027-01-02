@@ -1,4 +1,4 @@
-/* Máy chủ FTP kèm trong helper: ftpsrv của John Törnblom, giữ nguyên mã nguồn. Makefile đổi tên vài hàm trong srv.c thành các hàm dưới đây.
+/* Máy chủ FTP kèm trong helper: ftpsrv của John Törnblom, giữ nguyên mã nguồn. Makefile đổi tên vài hàm trong srv.c và cmd.c thành các hàm dưới đây.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "psvh.h"
 
@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 
 #include "../third_party/ftpsrv/cmd.h"
+#include "../third_party/ftpsrv/self.h"
 #include "../third_party/ftpsrv/srv.h"
 
 static int g_ftp_port;
@@ -30,6 +31,12 @@ int psvh_ftp_unknown(ftp_env_t *env, const char *arg) {
     return ftp_cmd_unknown(env, arg);
 }
 
+/* Tải một tệp chạy qua FTP thì ftpsrv giải mã nó trước khi gửi. Firmware không giải được (14.00 trở lên: đọc là sập máy) thì coi như tệp thường, gửi nguyên. */
+int psvh_self_is_valid(const char *path);
+int psvh_self_is_valid(const char *path) { return dump_can_decrypt() ? self_is_valid(path) : 0; }
+size_t psvh_self_get_elfsize(const char *path);
+size_t psvh_self_get_elfsize(const char *path) { return dump_can_decrypt() ? self_get_elfsize(path) : 0; }
+
 /* Máy tính ngủ hoặc rút mạng thì phiên FTP không bao giờ thấy kết nối đóng: keepalive kết thúc nó sau vài phút thay vì giữ luồng và bộ đệm mãi. */
 int psvh_ftp_accept(int listener, struct sockaddr *from, socklen_t *n);
 int psvh_ftp_accept(int listener, struct sockaddr *from, socklen_t *n) {
@@ -43,6 +50,18 @@ int psvh_ftp_accept(int listener, struct sockaddr *from, socklen_t *n) {
     }
 #endif
     return fd;
+}
+
+/* Luồng của mỗi phiên FTP: ngăn xếp mặc định của PS5 chỉ có 64 KiB, mà gửi một tệp chạy thì luồng này phải giải mã nó. */
+int psvh_ftp_thread(pthread_t *t, const pthread_attr_t *attr, void *(*fn)(void *), void *arg);
+int psvh_ftp_thread(pthread_t *t, const pthread_attr_t *attr, void *(*fn)(void *), void *arg) {
+    pthread_attr_t big;
+    (void)attr;
+    pthread_attr_init(&big);
+    pthread_attr_setstacksize(&big, 512 * 1024);
+    int rc = pthread_create(t, &big, fn, arg);
+    pthread_attr_destroy(&big);
+    return rc;
 }
 
 static void *ftp_worker(void *arg) {

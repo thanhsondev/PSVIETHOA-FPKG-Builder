@@ -25,8 +25,25 @@ int host_lvd_detach(int unit);
 
 /* ── Bảng gắn ───────────────────────────────────────────────────────────── */
 
-/* Thứ đang gắn đúng ở path: 1 và thông tin, 0 khi không có gì. */
-static int mount_at(const char *path, struct statfs *out) { return statfs(path, out) == 0 && strcmp(out->f_mntonname, path) == 0; }
+/* Lớp trên cùng thuộc loại type (NULL: loại nào cũng được) đang gắn đúng ở path, theo bảng gắn của máy. */
+static int layer_at(const char *path, const char *type, struct statfs *out) {
+    struct statfs *all = NULL;
+    int found = 0;
+    for (int i = mounts_copy(&all) - 1; i >= 0 && !found; i--) {
+        if (strcmp(all[i].f_mntonname, path) != 0 || (type && strcmp(all[i].f_fstypename, type) != 0)) continue;
+        *out = all[i];
+        found = 1;
+    }
+    free(all);
+    return found;
+}
+
+/* Thứ đang gắn đúng ở path: 1 và thông tin, 0 khi không có gì. Nơi nó lấy từ đó đã mất (ổ rút ra, thư mục bị xoá) thì statfs hỏng mà mối nối vẫn còn, nên phải
+ * xem cả bảng gắn. */
+static int mount_at(const char *path, struct statfs *out) {
+    if (statfs(path, out) == 0) return strcmp(out->f_mntonname, path) == 0;
+    return layer_at(path, NULL, out);
+}
 
 /* Bảng gắn của PS5 cắt đường dẫn ở 87 byte (MNAMELEN = 88): tên dài tới đó thì chỉ so được phần đầu. */
 static int same_source(const char *from, const char *source) {
@@ -42,8 +59,10 @@ int bind_look(const char *title, char *from, size_t cap) {
     bind_path(title, dst, sizeof dst);
     if (cap) from[0] = 0;
     if (!mount_at(dst, &sf)) return BIND_NONE;
+    /* ShadowMount+ chồng lớp backport (unionfs) lên trên mối nối: thư mục của người dùng nằm ở lớp dưới. */
+    int folder = strcmp(sf.f_fstypename, "nullfs") == 0 || layer_at(dst, "nullfs", &sf);
     if (cap) snprintf(from, cap, "%s", sf.f_mntfromname);
-    return strcmp(sf.f_fstypename, "nullfs") == 0 ? BIND_FOLDER : BIND_OTHER;
+    return folder ? BIND_FOLDER : BIND_OTHER;
 }
 
 static int bind_is_ours(const char *title, const char *source) {
@@ -158,6 +177,73 @@ int bind_unmount(const char *title, const char *source, char *why, size_t cap) {
     bind_path(title, dst, sizeof dst);
     if (cap) why[0] = 0;
     return unmount_politely(dst, bind_mine, &b, why, cap);
+}
+
+typedef struct {
+    const char *title;
+    int all;
+} release_t;
+
+static int release_mine(const void *arg) {
+    const release_t *r = arg;
+    int held = bind_look(r->title, NULL, 0);
+    return held == BIND_FOLDER || (r->all && held == BIND_OTHER);
+}
+
+int bind_release(const char *title, int all, char *why, size_t cap) {
+    char dst[64];
+    release_t r = { title, all };
+    bind_path(title, dst, sizeof dst);
+    if (cap) why[0] = 0;
+    return unmount_politely(dst, release_mine, &r, why, cap);
+}
+
+int bind_save(const char *title, bind_stack_t *s) {
+    char dst[64];
+    struct statfs *all = NULL;
+    int n = mounts_copy(&all), layers = 0;
+    bind_path(title, dst, sizeof dst);
+    for (int i = 0; i < n && layers < BIND_LAYERS; i++) {
+        int folder = strcmp(all[i].f_fstypename, "nullfs") == 0, over = strcmp(all[i].f_fstypename, "unionfs") == 0;
+        if (strcmp(all[i].f_mntonname, dst) != 0 || (!folder && !over)) continue;
+        if (s) {
+            /* unionfs ghi thêm "<above>:" trước đường dẫn. */
+            const char *from = all[i].f_mntfromname + (over && strncmp(all[i].f_mntfromname, "<above>:", 8) == 0 ? 8 : 0);
+            snprintf(s->layer[layers].from, sizeof s->layer[layers].from, "%s", from);
+            s->layer[layers].over = over;
+            s->layer[layers].read_only = (all[i].f_flags & MNT_RDONLY) != 0;
+        }
+        layers++;
+    }
+    free(all);
+    if (s) s->n = layers;
+    return layers;
+}
+
+int bind_restore(const char *title, const bind_stack_t *s, char *why, size_t cap) {
+    char dst[64];
+    bind_path(title, dst, sizeof dst);
+    if (cap) why[0] = 0;
+    for (int i = bind_save(title, NULL); i < s->n; i++) {
+        const bind_layer_t *l = &s->layer[i];
+        options_t o = { .n = 0 };
+        option(&o, "fstype", l->over ? "unionfs" : "nullfs");
+        option(&o, "from", l->from);
+        option(&o, "fspath", dst);
+        if (l->over) {
+            /* Như ShadowMount+ gắn lớp backport. */
+            option(&o, "copymode", "transparent");
+            option(&o, "noatime", NULL);
+            option(&o, "fnodup", NULL);
+        }
+        int rc = nmount(o.v, (unsigned)o.n, l->read_only ? MNT_RDONLY : 0);
+        plog("games: %s -> %s: %s", l->from, dst, rc ? strerror(errno) : "connected again");
+        if (rc != 0) {
+            snprintf(why, cap, "%s: %s", l->from, strerror(errno));
+            return -1;
+        }
+    }
+    return 0;
 }
 
 /* ── Ảnh đĩa .exfat ─────────────────────────────────────────────────────── */

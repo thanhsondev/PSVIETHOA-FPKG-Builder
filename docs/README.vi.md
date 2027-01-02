@@ -6,9 +6,9 @@
 
 Biến thư mục game thành gói PS5 hoặc PS4, gửi lên máy,<br />và quản lý luôn cả PS5 trong cùng một cửa sổ.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-macOS-AppleSilicon.dmg"><img src="media/get-mac.png" alt="Tải cho Mac chip Apple" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-macOS-Intel.dmg"><img src="media/get-mac-intel.png" alt="Tải cho Mac chip Intel" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-Windows-x64-Setup.exe"><img src="media/get-windows.png" alt="Tải cho Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="media/get-linux.png" alt="Tải cho Linux" height="58" /></a>
 
 [English](../README.md) | [Mở lần đầu](#tải-về-và-cài-đặt) | [Kết nối PS5](#kết-nối-ps5) | [Dòng lệnh](#dòng-lệnh) | [Nhật ký thay đổi](../CHANGELOG.md) | [Giấy phép](#ghi-công-và-giấy-phép)
@@ -43,7 +43,7 @@ PS5 vừa tải gói từ máy tính vừa cài, không phải chép vào ổ c�
 
 ## Cả chiếc PS5 trong một chỗ
 
-Mở, tắt, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải nén ngay trên PS5. Sao lưu save hoặc chuyển save sang tài khoản khác. Bật cheat từ thư viện khoảng 2.100 game.
+Mở, tắt, dump, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải nén ngay trên PS5. Sao lưu save hoặc chuyển save sang tài khoản khác. Bật cheat từ thư viện khoảng 2.100 game.
 
 <p align="center">
   <img src="media/games-vi.webp" alt="Mọi game trên PS5 hiện bằng bìa" width="49%" />
@@ -54,6 +54,14 @@ Mở, tắt, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải 
   <img src="media/cheats-vi.webp" alt="Cheat của game đang chạy, ba cái đang bật" width="49%" />
 </p>
 
+## Dump và gỡ game
+
+*Dump game…* chép một game đã cài từ gói ra thành thư mục: ra ổ USB hay ổ khác của PS5, hoặc thẳng về máy tính. Với firmware 1.00 tới 13.60, tệp chạy còn giải mã được, để thư mục đó đóng thành FPKG. Chỉ dùng với game bạn sở hữu.
+
+*Gỡ game…* nói trước game đó là gì: FPKG, game chính hãng, thư mục hay ảnh đĩa. Với thư mục, nó hỏi luôn có xoá tệp gốc không và sẽ giải phóng bao nhiêu chỗ.
+
+<p><img src="media/dump-vi.webp" alt="Dump Copper Canyon: đang chọn ổ USB trong các chỗ lưu, kèm công tắc cho DLC và cho giải mã" width="100%" /></p>
+
 ## Chơi trên màn hình khác
 
 *Setup Remote Play* cho PS5 tạo mã PIN để ghép điện thoại, máy tính bảng hoặc máy tính, và đặt ngay cạnh những thứ ứng dụng của bạn hỏi: địa chỉ PS5 và mã tài khoản, kiểu Base64 cho Chiaki, chiaki-ng và Pylux, dạng số cho PXPlay. Dùng được với Chiaki, chiaki-ng, PXPlay và PS Remote Play.
@@ -62,7 +70,7 @@ Mở, tắt, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải 
 
 ## Trên TV và trên điện thoại
 
-Helper thêm *PSVIETHOA HELPER* vào *Đa phương tiện* trên PS5: cheat, game, gói cài, tệp và cài đặt, dùng bằng tay cầm, không cần máy tính. Quét mã QR ở trang chủ của nó là mở được cùng trang đó trên điện thoại.
+Helper thêm *PSVIETHOA HELPER* vào *Đa phương tiện* trên PS5: game, cheat, gói cài, tệp, tài khoản, Remote Play và cài đặt, dùng bằng tay cầm, không cần máy tính. Quét mã QR ở trang chủ của nó là mở được cùng trang đó trên điện thoại, và từ điện thoại tải được cả tệp lẫn thư mục lên PS5.
 
 <p><img src="media/tv-vi.webp" alt="Trang của helper trên TV và trên điện thoại" width="100%" /></p>
 
@@ -191,7 +199,14 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## Mới trong 4.2
+## Mới trong 4.3
+
+- **Dump game** ra ổ USB, ổ khác của PS5 hoặc về máy tính. Tính năng này mới: đã thử kỹ trên PS5 giả lập, còn ít được dùng trên máy thật. Bạn lưu game trước khi dump, vì hiếm khi game hoặc PS5 bị treo trong lúc giải mã tệp chạy.
+- **Gỡ game** nói rõ đó là FPKG, game chính hãng hay thư mục, và xoá được luôn thư mục gốc. Ứng dụng có kệ riêng.
+- **Tệp:** mọi thứ trên ổ USB có màu cam, từng cổng USB trong `/mnt` cho biết có ổ cắm hay không, và nút ngôi nhà ra thẳng thư mục gốc của PS5.
+- **Trên TV và trên điện thoại:** có thêm *Tài khoản*, *Setup Remote Play*, và tải cả thư mục từ điện thoại lên.
+
+### Mới trong 4.2
 
 - **Đăng nhập PSN giả** ở trang *Tài khoản*: cho những game và mục cài đặt của PS5 chỉ mở khi người dùng đã đăng nhập. Không gửi gì tới Sony, không chơi online được, và *Hoàn tác* trả lại mọi thứ như trước. Tính năng này mới, tới nay chỉ thử trên PS5 giả lập: bạn sao lưu save trước khi dùng.
 - **Remote Play với PXPlay:** mã tài khoản viết dạng số, đúng kiểu PXPlay hỏi. Mã quá dài thì đổi được ngay trên trang đó.
@@ -257,7 +272,8 @@ PSVIETHOA FPKG Builder do **Nguyễn Thanh Sơn** và **Ngô Phi Phương** làm
 | [LibProsperoPkg](https://github.com/SvenGDK/LibProsperoPKG) (main project) | SvenGDK, [Drakmor](https://github.com/drakmor/LibProsperoPKG) | Engine FPKG PS5 (GPL-3.0-or-later) |
 | [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) | Maxton | Gói PS4 (LGPL-3.0, assembly riêng, mã nguồn ở `libs/LibOrbisPkg`) |
 | PS4 Fake PKG Tools 3.87 | CyB1K | `orbis-pub-cmd` |
-| [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Phần save, cheat, thư mục game và quản lý máy của PSVIETHOA Helper (GPL-3.0-or-later) |
+| [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Phần save, cheat, thư mục game, dump và quản lý máy của PSVIETHOA Helper (GPL-3.0-or-later) |
+| [ps5-app-dumper](https://github.com/EchoStretch/ps5-app-dumper), [ps5-self-pager](https://github.com/idlesauce/ps5-self-pager) | EchoStretch và slopmaster33, idlesauce | Dump game, qua ps5upload (GPL-3.0-or-later, Unlicense) |
 | [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) | John Törnblom | Máy chủ FTP và mã khởi động của PSVIETHOA Helper (GPL-3.0-or-later) |
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | Adam Hathcock | Đọc tệp nén (MIT) |
 | [ps5-dump-forge](https://github.com/quer3q/ps5-dump-forge), [ampr-emu-ng](https://github.com/quer3q/ampr-emu-ng) | quer3q | Định dạng gói ZSTD và runtime (GPL-3.0-or-later) |

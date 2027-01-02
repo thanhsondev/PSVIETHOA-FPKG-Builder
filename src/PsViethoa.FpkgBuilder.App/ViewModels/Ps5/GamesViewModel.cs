@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PsViethoa.FpkgBuilder.App.Controls;
 using PsViethoa.FpkgBuilder.App.Services;
+using PsViethoa.FpkgBuilder.App.ViewModels.Shell;
 using PsViethoa.FpkgBuilder.Core.Ftp;
 using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Ps5;
@@ -10,18 +11,145 @@ using PsViethoa.FpkgBuilder.Core.Services;
 namespace PsViethoa.FpkgBuilder.App.ViewModels;
 
 /// <summary>Một phần đã cài của game (game gốc, update, từng DLC) và cách gỡ nó.</summary>
-public sealed record GamePart(InstalledPart Part, string Name, string Detail, string? Label);
+public sealed record GamePart(InstalledPart Part, string Name, string Detail, string? Label)
+{
+    /// <summary>Update và DLC gỡ riêng được; gỡ bản gốc là gỡ cả game, có hàng riêng ở dưới.</summary>
+    public bool CanRemove => Part != InstalledPart.App;
+}
+
+/// <summary>Hộp hỏi gỡ game: nó là FPKG, bản gốc hay thư mục, gỡ thì mất gì, và có xoá luôn nguồn không.</summary>
+/// <param name="otherName">Tên game đang dùng chung nguồn, hoặc thư mục của game nằm bên trong nó.</param>
+public sealed partial class RemoveQuestion(GameRow game, GameSource source, string otherName) : ObservableObject
+{
+    public GameRow Game { get; } = game;
+
+    public string Title => Loc.F("GamesPage.Remove.Title", Game.Name);
+
+    private bool IsWeb => Game.Title.Origin == TitleOrigin.WebPage;
+
+    /// <summary>Phần giữa của khoá chữ; null khi không biết nguồn (ổ đang rút ra).</summary>
+    private string? KindKey => source.Kind switch
+    {
+        ConsoleGameSource.Folder => "Folder",
+        ConsoleGameSource.DiskImage => "Image",
+        _ => IsWeb ? "Web" : source.Origin == TitleOrigin.Package ? source.Made == PackageMake.Unknown ? "Package" : source.Made.ToString() : null,
+    };
+
+    public bool HasKind => KindKey is not (null or "Web");
+
+    public string Kind => HasKind ? Loc.T("Uninstall.Kind." + KindKey) : string.Empty;
+
+    public string Size => source.Kind != null ? source.Bytes > 0 ? Formatters.Size(source.Bytes) : string.Empty : Game.Size > 0 ? Formatters.Size(Game.Size) : string.Empty;
+
+    public string KindText => KindKey is { } key ? Loc.T("Uninstall." + key + "Text") : Loc.T("GamesPage.Origin.Unavailable");
+
+    public string Path => source.Kind != null ? source.Path : string.Empty;
+
+    public bool HasPath => Path.Length > 0;
+
+    /// <summary>Điều đáng dừng lại đọc: bản gốc không tải lại được, hoặc công cụ gắn đang giữ game.</summary>
+    public IReadOnlyList<string> Warnings
+    {
+        get
+        {
+            var lines = new List<string>();
+            if (KindKey == "Retail" && Game.IsGame)
+            {
+                lines.Add(Loc.T("Uninstall.RetailWarn"));
+            }
+
+            if (source.IsHeld)
+            {
+                lines.Add(source.Tool.Length > 0 ? Loc.F("Uninstall.Holds", source.Tool) : Loc.T("Uninstall.ToolAny"));
+            }
+
+            return lines;
+        }
+    }
+
+    public IReadOnlyList<string> Notes
+    {
+        get
+        {
+            var lines = new List<string>();
+            if (source is { Origin: TitleOrigin.OtherTool, IsHeld: false })
+            {
+                lines.Add(source.Tool.Length > 0 ? Loc.F("Uninstall.Tool", source.Tool) : Loc.T("Uninstall.ToolAny"));
+            }
+
+            if (source.Kind != null && !source.CanDelete)
+            {
+                lines.Add(Loc.F("Uninstall.Blocked." + source.Lock, otherName));
+            }
+
+            if (Game.IsGame)
+            {
+                lines.Add(Loc.T(Game.Status?.Patch != null || Game.Addons.Count > 0 ? "GamesPage.Remove.AllText" : "GamesPage.Remove.Text"));
+            }
+
+            return lines;
+        }
+    }
+
+    public bool HasWarnings => Warnings.Count > 0;
+
+    public bool HasNotes => Notes.Count > 0;
+
+    public bool CanDelete => source.CanDelete;
+
+    public string DeleteText => Loc.T(source.Kind == ConsoleGameSource.DiskImage ? "Uninstall.Image" : "Uninstall.Folder");
+
+    public string Frees => Loc.F(source.IsPartial ? "Uninstall.FreesMore" : "Uninstall.Frees", Formatters.Size(source.Bytes));
+
+    /// <summary>Xoá luôn thư mục hay tệp ảnh gốc. Không bao giờ bật sẵn.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRemove), nameof(ButtonText), nameof(ShowsKeeps))]
+    private bool _deletesSource;
+
+    /// <summary>Công cụ gắn đang giữ game thì chỉ gỡ được khi xoá luôn nguồn.</summary>
+    public bool CanRemove => !source.IsHeld || DeletesSource;
+
+    public bool ShowsKeeps => CanDelete && !DeletesSource && !source.IsHeld;
+
+    public string ButtonText => Loc.T(DeletesSource ? "Uninstall.Both" : "GamesPage.Remove");
+}
+
+/// <summary>Người dùng đồng ý gỡ; <paramref name="DeletesSource"/>: xoá luôn thư mục hay tệp ảnh gốc.</summary>
+public sealed record RemoveAnswer(bool DeletesSource);
 
 /// <summary>
-/// Trang Game: kệ các game đã cài. Chọn một game thì thấy từng phần của nó, mở, gỡ (cả game, chỉ update, từng DLC) hoặc xem tệp bên trong gói. Danh sách game chung
-/// với kệ ở trang Tổng quan.
+/// Trang Game: kệ các game và ứng dụng đã cài. Chọn một game thì thấy từng phần của nó, mở, dump, gỡ (cả game, chỉ update, từng DLC) hoặc xem tệp bên trong gói. Danh
+/// sách game chung với kệ ở trang Tổng quan.
 /// </summary>
 public sealed partial class GamesViewModel : Ps5PageViewModel
 {
-    private List<GameRow> _all = [];
+    private List<GameRow> _games = [], _apps = [];
 
-    public GamesViewModel(ConsoleHub hub, DialogService dialogs, RemotePkgViewModel package)
-        : base(hub, dialogs) => Package = package;
+    public GamesViewModel(ConsoleHub hub, DialogService dialogs, RemotePkgViewModel package, AppSettings settings, ActivityCenter activity)
+        : base(hub, dialogs)
+    {
+        Package = package;
+        Dump = new DumpViewModel(hub, dialogs, settings, activity);
+    }
+
+    /// <summary>Chép một game ra thành thư mục.</summary>
+    public DumpViewModel Dump { get; }
+
+    /// <summary>Kệ đang xem: 0 là game, 1 là ứng dụng.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(FindText), nameof(EmptyText))]
+    private int _shelfIndex;
+
+    partial void OnShelfIndexChanged(int value)
+    {
+        Apply();
+        Selected = Rows.FirstOrDefault();
+    }
+
+    private List<GameRow> All => ShelfIndex == 1 ? _apps : _games;
+
+    /// <summary>Chỉ máy có ứng dụng ngoài game mới cần thanh chọn kệ.</summary>
+    public bool HasApps => _apps.Count > 0;
 
     /// <summary>Tệp bên trong gói đang mở và việc trích chúng về máy tính.</summary>
     public RemotePkgViewModel Package { get; }
@@ -40,13 +168,13 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
 
     public bool IsEmpty => Rows.Count == 0;
 
-    public string EmptyText => Loc.T(_all.Count == 0 ? "GamesPage.Empty" : "GamesPage.NoMatch");
+    public string EmptyText => Loc.T(All.Count == 0 ? "GamesPage.Empty" : "GamesPage.NoMatch");
 
     /// <summary>"12 game, 480 GB".</summary>
-    public string Summary => _all.Count == 0 ? string.Empty : Words.Join(Loc.Count("GamesPage.Count", _all.Count), Formatters.Size(_all.Sum(row => row.Size)));
+    public string Summary => All.Count == 0 ? string.Empty : Words.Join(ShelfIndex == 1 ? Loc.F("Uninstall.AppsCount", All.Count) : Loc.Count("GamesPage.Count", All.Count), Formatters.Size(All.Sum(row => row.Size)));
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(Parts), nameof(PlaceText), nameof(CanSeeFiles), nameof(HasParts), nameof(IsAdded), nameof(PathText))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(Parts), nameof(PlaceText), nameof(CanSeeFiles), nameof(HasParts), nameof(PathText), nameof(HasPath), nameof(CanDump), nameof(CanLaunch), nameof(LaunchText), nameof(RemoveText))]
     private GameRow? _selected;
 
     public bool HasSelection => Selected != null;
@@ -80,47 +208,89 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
 
     public bool HasParts => Parts.Count > 0;
 
-    /// <summary>Game do ứng dụng này đưa ra từ thư mục hoặc ảnh đĩa.</summary>
-    public bool IsAdded => Selected is { IsAdded: true };
+    /// <summary>Gói, thư mục hoặc ảnh đĩa mà máy đang chạy game từ đó.</summary>
+    public string PathText => Selected?.Title.Path ?? string.Empty;
 
-    /// <summary>Thư mục hoặc ảnh đĩa mà máy đang chạy game từ đó.</summary>
-    public string PathText => Selected is { IsPackage: false, Title.Path: { Length: > 0 } path } ? path : string.Empty;
+    public bool HasPath => PathText.Length > 0;
 
-    /// <summary>Đưa khỏi màn hình chính, thư mục game trên máy giữ nguyên.</summary>
+    public bool CanLaunch => Selected is { Title.Origin: not TitleOrigin.Unavailable };
+
+    /// <summary>"Chơi" cho game, "Mở" cho ứng dụng.</summary>
+    public string LaunchText => Loc.T(Selected is { IsGame: false } ? "Uninstall.Open" : "Common.Launch");
+
+    public string RemoveText => Loc.T(Selected is { IsGame: false } ? "Uninstall.DoApp" : "Uninstall.Do");
+
+    // ───────── Dump ─────────
+
+    /// <summary>Game chạy từ thư mục thì đã là thư mục sẵn: không có gì để chép ra.</summary>
+    public bool CanDump => Selected is { IsGame: true, IsPackage: true };
+
+    /// <summary>Mở tấm Dump cho game đang chọn; đang dump dở một game thì tấm nói về lượt đó.</summary>
     [RelayCommand]
-    private Task TakeOffAsync() => TakeOffAsync(delete: false);
-
-    /// <summary>Đưa khỏi màn hình chính và xoá luôn thư mục hoặc ảnh đĩa.</summary>
-    [RelayCommand]
-    private Task DeleteGameAsync() => TakeOffAsync(delete: true);
-
-    private async Task TakeOffAsync(bool delete)
+    private void OpenDump()
     {
-        if (Selected is not { IsAdded: true } game
-            || !await Dialogs.ConfirmAsync(Loc.F(delete ? "GamesPage.Delete.Title" : "GamesPage.TakeOff.Title", game.Name), Loc.F(delete ? "GamesPage.Delete.Text" : "GamesPage.TakeOff.Text", game.Title.Path),
-                Loc.T(delete ? "Common.Delete" : "GamesPage.TakeOff"), Loc.T("Common.Cancel"), destructive: true))
+        if (Selected is { } game && CanDump)
+        {
+            Dump.Prepare(game);
+            Dump.ShowSheet?.Invoke();
+        }
+    }
+
+    // ───────── Gỡ cả game ─────────
+
+    /// <summary>
+    /// Hỏi máy game này từ đâu tới rồi mới hỏi người dùng: hộp hỏi nói rõ đó là FPKG, bản gốc hay thư mục, và với thư mục hay ảnh đĩa thì mời xoá luôn nguồn.
+    /// </summary>
+    [RelayCommand]
+    private async Task RemoveAsync()
+    {
+        if (Selected is not { } game)
         {
             return;
         }
 
+        GameSource? source = null;
+        if (!await RunAsync(Loc.T("Console.Gate.Loading"), async (link, ct) => source = await Task.Run(() => new ConsoleGames(link).SourceAsync(game.TitleId, ct), ct)) || source == null)
+        {
+            return;
+        }
+
+        if (source.IsRunning)
+        {
+            Say(Loc.T("Ps5.Error.running"), NoticeKind.Warning);
+            return;
+        }
+
+        if (await Views.RemoveDialog.ShowAsync(Dialogs.Owner, new RemoveQuestion(game, source, _games.Concat(_apps).FirstOrDefault(row => row.TitleId == source.Other)?.Name ?? source.Other)) is not { } answer)
+        {
+            return;
+        }
+
+        RemovedTitle? removed = null;
+        var progress = new Progress<FileJobProgress>(p => BusyText = Words.Join(Loc.F("Uninstall.Deleting", game.Name), p.TotalFiles > 0 && !p.Scanning ? Formatters.Percent(Math.Clamp(p.Files * 100.0 / p.TotalFiles, 0, 100)) : null));
         if (await RunAsync(Loc.F("GamesPage.Removing", game.Name), async (link, ct) =>
         {
-            var games = new ConsoleGames(link);
-            await Task.Run(async () =>
+            try
             {
-                if (delete && (await games.ListAsync(ct)).FirstOrDefault(item => item.TitleId == game.TitleId) is { } added)
+                removed = await Task.Run(() => new ConsoleGames(link).RemoveAsync(game.TitleId, source, answer.DeletesSource, progress, ct), ct);
+            }
+            finally
+            {
+                // Gỡ xong mà xoá nguồn hỏng giữa chừng thì game cũng đã rời kệ. Đọc lại không được thì lỗi của việc gỡ vẫn phải là lỗi được nói ra.
+                try
                 {
-                    await games.RemoveAndDeleteAsync(added, null, ct);
+                    Take(await GameShelf.LoadAsync(link, ct), GameShelf.LastApps(link));
                 }
-                else
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    await games.RemoveAsync(game.TitleId, ct);
+                    DebugLog.Write("Games: " + ex.Message);
                 }
-            }, ct);
-            Take(await GameShelf.LoadAsync(link, ct));
+            }
         }))
         {
-            Say(Loc.F("GamesPage.Removed", game.Name), NoticeKind.Success);
+            var whole = removed!.Deleted is not { Failed.Count: > 0 };
+            Say(Loc.F(removed.IsKept ? "Uninstall.Kept" : removed.Deleted != null ? whole ? "Uninstall.Deleted" : "Uninstall.NotAll" : removed.Gone ? "GamesPage.Removed" : answer.DeletesSource ? "Uninstall.Later" : "GamesPage.StillRemoving", game.Name),
+                !whole ? NoticeKind.Warning : removed.Gone ? NoticeKind.Success : NoticeKind.Info);
         }
     }
 
@@ -133,14 +303,16 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         if (GameShelf.Last(link) is { Count: > 0 } known)
         {
             // Trang Tổng quan vừa đọc rồi: hiện ngay, đọc lại ở nền.
-            Take(known);
+            Take(known, GameShelf.LastApps(link));
             _ = ReadAgainAsync(link, ct);
+            _ = Dump.FollowAsync(link);
             return;
         }
 
         var rows = await GameShelf.LoadAsync(link, ct);
         ct.ThrowIfCancellationRequested();
-        Take(rows);
+        Take(rows, GameShelf.LastApps(link));
+        _ = Dump.FollowAsync(link);
     }
 
     private async Task ReadAgainAsync(ConsoleLink link, CancellationToken ct)
@@ -148,9 +320,10 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         try
         {
             var rows = await GameShelf.LoadAsync(link, ct);
-            if (!ct.IsCancellationRequested && !rows.SequenceEqual(_all))
+            var apps = GameShelf.LastApps(link);
+            if (!ct.IsCancellationRequested && !(rows.SequenceEqual(_games) && apps.SequenceEqual(_apps)))
             {
-                Take(rows);
+                Take(rows, apps);
             }
         }
         catch (Exception ex)
@@ -160,13 +333,25 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         }
     }
 
-    private void Take(List<GameRow> rows)
+    private void Take(List<GameRow> games, List<GameRow> apps)
     {
         var keep = Selected?.TitleId ?? _wanted;
         _wanted = null;
-        _all = rows;
+        _games = games;
+        _apps = apps;
+        if (apps.Count == 0)
+        {
+            ShelfIndex = 0;
+        }
+
         Apply();
-        Selected = _all.FirstOrDefault(row => row.TitleId == keep) ?? Rows.FirstOrDefault();
+        Selected = All.FirstOrDefault(row => row.TitleId == keep) ?? Rows.FirstOrDefault();
+        RaiseShelf();
+    }
+
+    private void RaiseShelf()
+    {
+        OnPropertyChanged(nameof(HasApps));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(FindText));
     }
@@ -177,8 +362,9 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
     public void Show(string titleId)
     {
         ShowFiles = false;
+        ShelfIndex = 0;
         _wanted = titleId;
-        Selected = _all.FirstOrDefault(row => row.TitleId == titleId) ?? Selected;
+        Selected = _games.FirstOrDefault(row => row.TitleId == titleId) ?? Selected;
         if (titleId.Length > 0 && Selected?.TitleId == titleId)
         {
             // Đợi trang hiện xong rồi tấm mới trượt lên.
@@ -188,7 +374,7 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
 
     private void Apply()
     {
-        var found = _all.Where(row => row.Matches(Filter.Trim()));
+        var found = All.Where(row => row.Matches(Filter.Trim()));
         Rows = (SortIndex switch
         {
             1 => found.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase),
@@ -199,12 +385,12 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
 
     protected override void Clear()
     {
-        _all = [];
+        _games = [];
+        _apps = [];
         Rows = [];
         Selected = null;
         ShowFiles = false;
-        OnPropertyChanged(nameof(Summary));
-        OnPropertyChanged(nameof(FindText));
+        RaiseShelf();
     }
 
     [RelayCommand]
@@ -242,6 +428,7 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         }
     }
 
+    /// <summary>Gỡ riêng bản update hoặc một DLC; game gốc thì đi qua <see cref="RemoveAsync"/>.</summary>
     [RelayCommand]
     private async Task UninstallAsync(GamePart? part)
     {
@@ -250,9 +437,8 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
             return;
         }
 
-        var what = part.Part == InstalledPart.App ? game.Name : Loc.F("GamesPage.PartOf", part.Name, game.Name);
-        var text = part.Part == InstalledPart.App && (game.Status?.Patch != null || game.Addons.Count > 0) ? "GamesPage.Remove.AllText" : "GamesPage.Remove.Text";
-        if (!await Dialogs.ConfirmAsync(Loc.F("GamesPage.Remove.Title", what), Loc.T(text), Loc.T("GamesPage.Remove"), Loc.T("Common.Cancel"), destructive: true))
+        var what = Loc.F("GamesPage.PartOf", part.Name, game.Name);
+        if (!await Dialogs.ConfirmAsync(Loc.F("GamesPage.Remove.Title", what), Loc.T("GamesPage.Remove.Text"), Loc.T("GamesPage.Remove"), Loc.T("Common.Cancel"), destructive: true))
         {
             return;
         }
@@ -261,7 +447,7 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         if (await RunAsync(Loc.F("GamesPage.Removing", what), async (link, ct) =>
         {
             gone = await Task.Run(() => link.Client.UninstallAsync(part.Part, game.TitleId, part.Label, ct), ct);
-            Take(await GameShelf.LoadAsync(link, ct));
+            Take(await GameShelf.LoadAsync(link, ct), GameShelf.LastApps(link));
         }))
         {
             Say(Loc.F(gone ? "GamesPage.Removed" : "GamesPage.StillRemoving", what), gone ? NoticeKind.Success : NoticeKind.Info);
@@ -306,7 +492,7 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
     /// <summary>Trang mở tấm chi tiết của game đang chọn (khi được gọi từ màn hình chính).</summary>
     public Action? ShowDetail { get; set; }
 
-    public string FindText => _all.Count == 0 ? Loc.T("GamesPage.Find") : Loc.Count("GamesPage.FindIn", _all.Count);
+    public string FindText => ShelfIndex == 1 ? Loc.T("Uninstall.FindApp") : _games.Count == 0 ? Loc.T("GamesPage.Find") : Loc.Count("GamesPage.FindIn", _games.Count);
 
     private static string FilePathsOf(string path) => path[..Math.Max(0, path.LastIndexOf('/'))];
 
@@ -329,5 +515,8 @@ public sealed partial class GamesViewModel : Ps5PageViewModel
         OnPropertyChanged(nameof(FindText));
         OnPropertyChanged(nameof(Parts));
         OnPropertyChanged(nameof(PlaceText));
+        OnPropertyChanged(nameof(LaunchText));
+        OnPropertyChanged(nameof(RemoveText));
+        Dump.RefreshTexts();
     }
 }

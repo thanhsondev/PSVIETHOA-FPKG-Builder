@@ -115,6 +115,9 @@ void sony_leave(void);
 /* Nhả ngay, cho các lệnh hỏi nhẹ (tên người dùng, registry): chúng cũng không được chạy chồng lên nhau, nhưng không cần nghỉ. */
 void sony_leave_now(void);
 
+/* cheats_mem.c. Chỉ cho trình xử lý tín hiệu chết: luồng vừa chết có thể đang giữ khoá của ống đọc ghi nhân. */
+void kernel_pipe_break(void);
+
 int creds_escalate(void);
 int creds_set_authid(uint64_t authid);
 int firmware_major(void);
@@ -143,6 +146,12 @@ long long install_open(const char *title);
 int  json_title_name(const char *json, char *out, size_t cap);
 /* TITLES: mọi game máy đang có. */
 int  cmd_titles(reply_t *r);
+/* Mọi mã game và ứng dụng của máy, trừ của Sony (cấp phát, người gọi giải phóng). */
+char (*titles_all(int *count))[10];
+/* Ô chỉ mở một trang web (Payload Manager, trang của chính helper…), không phải game. */
+int  title_opens_web_page(const char *title);
+/* "fake" (FPKG), "retail" (bản gốc), "" khi gói không cho biết (gói PS4). */
+const char *package_made(const char *path);
 /* Người dùng đang đăng nhập ở phía trước, 0 khi không có ai. */
 uint32_t front_user(void);
 
@@ -198,6 +207,21 @@ void remoteplay_stop(void);
 
 int  cmd_signin(int argc, char **argv, reply_t *r);
 
+/* ── dump.c ─────────────────────────────────────────────────────────────── */
+
+/* Gọi một lần lúc khởi động, trước khi có luồng nào khác. */
+void dump_start(void);
+/* Mọi lệnh DUMP_*. */
+int  cmd_dump(int argc, char **argv, reply_t *r);
+/* Một game đang được chép ra thư mục. */
+int  dump_running(void);
+/* Dừng lượt đang chép và đợi nó. */
+void dump_quiesce(unsigned wait_ms);
+/* Ngay trước khi tiến trình kết thúc: bảng phân trang của nhân trở lại như cũ và không bị đổi nữa. */
+void dump_before_exit(void);
+/* 1 khi nhân của firmware này giải được tệp chạy mà không sập máy. */
+int  dump_can_decrypt(void);
+
 /* ── sysinfo.c ──────────────────────────────────────────────────────────── */
 
 /* Game đang chạy (kể cả tạm dừng ở nền), để hiện cho người dùng. 1 khi có, 0 khi không, -1 khi không đọc được danh sách tiến trình. */
@@ -205,6 +229,9 @@ int  running_title(char title[16], uint32_t *app_id);
 /* Đúng game này có đang chạy không, dò cả danh sách: một ứng dụng nghe nhạc hay xem phim có thể chạy cùng lúc với game. 1 / 0, -1 khi không biết — nơi nào sắp
  * ghi hay gỡ thì coi "không biết" như đang chạy. */
 int  title_is_running(const char *title);
+/* Bản sao bảng gắn của máy (người gọi giải phóng), lớp gắn sau nằm sau. Trả về số dòng. */
+struct statfs;
+int  mounts_copy(struct statfs **out);
 int  cmd_info(reply_t *r);
 int  cmd_volumes(reply_t *r);
 int  cmd_du(int argc, char **argv, reply_t *r);

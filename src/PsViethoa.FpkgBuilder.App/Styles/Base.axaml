@@ -198,6 +198,11 @@
         <Setter Property="Background" Value="{DynamicResource IosRedHover}" />
         <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
+    <!-- Chưa bấm được thì phải nhìn ra ngay. -->
+    <Style Selector="Button.destructive:disabled">
+        <Setter Property="Background" Value="{DynamicResource IosFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+    </Style>
     <!-- Ổ của trang Tệp: viên trắng, ổ đang mở thì tô màu -->
     <Style Selector="Button.drive"><Setter Property="Height" Value="38" /><Setter Property="Padding" Value="14,0" /><Setter Property="Background" Value="{DynamicResource IosCard}" /></Style>
     <Style Selector="Button.drive TextBlock.free"><Setter Property="FontWeight" Value="Normal" /><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource IosInk2}" /></Style>

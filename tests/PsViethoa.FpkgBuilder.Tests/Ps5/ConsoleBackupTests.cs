@@ -326,20 +326,17 @@ public sealed class ConsoleBackupTests
             return;
         }
 
-        // Tạo tệp mang magic PS5 SELF (0xEEF51454 LE): nếu không gửi lệnh SELF để tắt chuyển đổi, ftpsrv sẽ cố giải nén thành ELF và lỗi/sai byte.
-        var rawSelf = new byte[256];
-        rawSelf[0] = 0x54;
-        rawSelf[1] = 0x14;
-        rawSelf[2] = 0xF5;
-        rawSelf[3] = 0xEE;
-        new Random(7).NextBytes(rawSelf.AsSpan(4));
+        // Một tệp chạy ký giả của PS5: nếu không gửi lệnh SELF để tắt chuyển đổi, ftpsrv giải nó thành ELF lúc gửi và bản sao lưu không còn là tệp gốc.
+        var data = new byte[5000];
+        new Random(7).NextBytes(data);
+        var (rawSelf, elf) = DumpTests.MakeSyntheticSelf(encrypted: false, data);
         WriteConsoleFile(sim, "/data/homebrew/sample.self", rawSelf);
 
-        // Xác nhận kết nối mặc định (chưa gửi SELF) không thể tải nguyên tệp SELF này từ ftpsrv.
+        // Kết nối mặc định (chưa gửi SELF) nhận ELF chứ không phải tệp gốc.
         using (var rawFtp = await sim.ConnectFtpAsync())
         {
             Assert.Contains(rawFtp.Features, f => f.Equals("SELF", StringComparison.OrdinalIgnoreCase));
-            await Assert.ThrowsAsync<FtpException>(() => rawFtp.ReadAllBytesAsync("/data/homebrew/sample.self"));
+            Assert.Equal(elf, await rawFtp.ReadAllBytesAsync("/data/homebrew/sample.self"));
         }
 
         // ConsoleBackup phải tắt SELF theo từng kết nối và tải tệp nguyên byte.

@@ -18,7 +18,7 @@
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="files:FilePlace">
-                    <ios:Card Classes="round"><Button Classes="drive" Tag="{Binding Path}"><StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" /><TextBlock Text="{Binding Name}" /><TextBlock Classes="free" Text="{Binding Detail}" /></StackPanel></Button></ios:Card>
+                    <ios:Card Classes="round"><Button Classes="drive" Tag="{Binding Path}"><StackPanel Classes="btn"><PathIcon Classes="sm" Data="{StaticResource IconDisk}" IsVisible="{Binding !IsUsb}" /><PathIcon Classes="sm warn" Data="{StaticResource IconUsb}" IsVisible="{Binding IsUsb}" /><TextBlock Text="{Binding Name}" /><TextBlock Classes="free" Text="{Binding Detail}" /></StackPanel></Button></ios:Card>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -35,9 +35,13 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="files:FileItem">
                                 <Grid ColumnDefinitions="30,*" IsEnabled="{Binding IsFolder}" Opacity="{Binding IsFolder, Converter={x:Static views:FolderPickSheet.Fade}}">
-                                    <Image Source="{StaticResource FolderImage}" Width="26" Height="26" IsVisible="{Binding IsFolder}" />
+                                    <Image Source="{StaticResource FolderImage}" Width="26" Height="26" IsVisible="{Binding IsPlainFolder}" Opacity="{Binding Fade}" />
+                                    <Image Source="{StaticResource UsbFolderImage}" Width="26" Height="26" IsVisible="{Binding IsUsbFolder}" />
                                     <PathIcon Classes="ink2" Data="{Binding Icon}" IsVisible="{Binding !IsFolder}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Opacity="{Binding Fade}">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="s" Text="{Binding DriveNote}" IsVisible="{Binding HasDriveNote}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

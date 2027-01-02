@@ -434,6 +434,47 @@ int games_held(const char *title) {
     return book_load(title, &g) || bind_look(title, NULL, 0) == BIND_FOLDER;
 }
 
+/* Cùng một chỗ thì viết cùng một kiểu: không có // hay / ở cuối, và /user/data chính là /data. */
+static void plain_path(char *path, size_t cap) {
+    char norm[FILES_PATH_MAX];
+    if (files_normalize_path(path, norm, sizeof norm) != 0) return;
+    snprintf(path, cap, "%s", strncmp(norm, "/user/data/", 11) == 0 ? norm + 5 : norm);
+}
+
+/* Bảng gắn cắt đường dẫn ở 87 byte. Lấy phần thiếu từ mount.lnk của ShadowMount+, chỉ tin khi nó nói cùng một chỗ; không có tệp đó thì tìm cạnh đó thư mục duy
+ * nhất có tên bắt đầu y như vậy và chính là thư mục đang nối (nullfs giữ nguyên số inode). 0 = chỉ biết phần đầu của đường dẫn. */
+static int whole_path(const char *title, char *path, size_t cap) {
+    char link[64], text[GAME_PATH_MAX], found[GAME_PATH_MAX] = "";
+    struct stat here, st;
+    if (strlen(path) < 87) return 1;
+    snprintf(link, sizeof link, "/user/app/%s/mount.lnk", title);
+    if (read_small_file(link, text, sizeof text) > 0) {
+        text[strcspn(text, "\r\n")] = 0;
+        if (strncmp(text, path, 87) == 0) {
+            snprintf(path, cap, "%s", text);
+            return 1;
+        }
+    }
+    const char *slash = strrchr(path, '/');
+    snprintf(link, sizeof link, "/system_ex/app/%s", title);
+    if (!slash || slash == path || stat(link, &here) != 0) return 0;
+    snprintf(text, sizeof text, "%.*s", (int)(slash - path), path);
+    DIR *d = opendir(text);
+    char *child = malloc(GAME_PATH_MAX);
+    int hits = 0;
+    for (struct dirent *e; d && child && (e = readdir(d)) != NULL;) {
+        if (strncmp(e->d_name, slash + 1, strlen(slash + 1)) != 0 || files_join(text, e->d_name, child, GAME_PATH_MAX) != 0) continue;
+        if (lstat(child, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_ino != here.st_ino) continue;
+        snprintf(found, sizeof found, "%s", child);
+        hits++;
+    }
+    free(child);
+    if (d) closedir(d);
+    if (hits != 1) return 0;
+    snprintf(path, cap, "%s", found);
+    return 1;
+}
+
 int games_source(const char *title, char *path, size_t cap) {
     game_t g;
     char pkg[GAME_PATH_MAX], text[GAME_PATH_MAX];
@@ -442,13 +483,18 @@ int games_source(const char *title, char *path, size_t cap) {
         snprintf(path, cap, "%s", g.source);
         return g.image ? GAME_FROM_IMAGE : GAME_FROM_FOLDER;
     }
-    if (bind_look(title, path, cap) == BIND_FOLDER) return GAME_FROM_TOOL;
+    if (bind_look(title, path, cap) == BIND_FOLDER) {
+        (void)whole_path(title, path, cap);
+        plain_path(path, cap);
+        return GAME_FROM_TOOL;
+    }
     if (cap) path[0] = 0;
     if (game_package(title, pkg, sizeof pkg)) return GAME_FROM_NONE;
     /* ShadowMount+ chỉ nối lúc mở game; ngoài lúc đó chỉ còn tệp mount.lnk của nó. */
     snprintf(pkg, sizeof pkg, "/user/app/%s/mount.lnk", title);
     if (read_small_file(pkg, text, sizeof text) <= 0) return GAME_FROM_NONE;
     text[strcspn(text, "\r\n")] = 0;
+    plain_path(text, sizeof text);
     snprintf(path, cap, "%s", text);
     return GAME_FROM_TOOL;
 }
@@ -720,6 +766,223 @@ int cmd_game_remove(int argc, char **argv, reply_t *r) {
     }
     leave();
     return rc;
+}
+
+/* ── Xoá cả nguồn của game ──────────────────────────────────────────────── */
+
+typedef struct {
+    long long bytes, files;
+    uint64_t  until;
+    dev_t     dev;
+    int       partial;
+    char      inside[GAME_PATH_MAX];  /* một game khác nằm trong thư mục này */
+} weight_t;
+
+/* Cân một thư mục game, và tìm game khác nằm lồng bên trong: thư mục con nào có sce_sys với phần mô tả của riêng nó. */
+static void weigh(const char *dir, int depth, weight_t *w) {
+    if (depth > 24 || mono_ms() > w->until) {
+        w->partial = 1;
+        return;
+    }
+    DIR *d = opendir(dir);
+    char *child = malloc(GAME_PATH_MAX + 32);
+    for (struct dirent *e; d && child && (e = readdir(d)) != NULL;) {
+        struct stat st, meta;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || files_join(dir, e->d_name, child, GAME_PATH_MAX) != 0 || lstat(child, &st) != 0) continue;
+        if (S_ISREG(st.st_mode)) {
+            w->files++;
+            w->bytes += st.st_size;
+        } else if (S_ISDIR(st.st_mode) && st.st_dev == w->dev) {
+            size_t n = strlen(child);
+            if (depth > 0 && !w->inside[0] && strcasecmp(e->d_name, "sce_sys") == 0) {
+                snprintf(child + n, 32, "/param.json");
+                int game = lstat(child, &meta) == 0;
+                snprintf(child + n, 32, "/param.sfo");
+                if (game || lstat(child, &meta) == 0) snprintf(w->inside, sizeof w->inside, "%s", dir);
+                child[n] = 0;
+            }
+            weigh(child, depth + 1, w);
+        }
+    }
+    free(child);
+    if (d) closedir(d);
+}
+
+/* Một đường dẫn là đường dẫn kia hoặc chứa nó. Ổ exFAT không phân biệt chữ hoa chữ thường. */
+static int holds(const char *outer, const char *inner) {
+    size_t n = strlen(outer);
+    return n > 1 && strncasecmp(outer, inner, n) == 0 && (inner[n] == 0 || inner[n] == '/');
+}
+
+/* ShadowMount+ gắn ảnh đĩa rồi mới nối; đường dẫn của chính tệp ảnh nằm ở mount_img.lnk. */
+static int tool_image(const char *id, char *path, size_t cap) {
+    char link[96], text[GAME_PATH_MAX];
+    snprintf(link, sizeof link, "/user/app/%s/mount_img.lnk", id);
+    if (read_small_file(link, text, sizeof text) <= 0 || text[0] != '/') return 0;
+    text[strcspn(text, "\r\n")] = 0;
+    plain_path(text, sizeof text);
+    snprintf(path, cap, "%s", text);
+    return 1;
+}
+
+/* Hai chỗ đè lên nhau. Đường dẫn dài bị bảng gắn cắt cụt thì giống nhau tới chỗ cắt là coi như cùng một chỗ. */
+static int clashes(const char *path, const char *other) {
+    return other[0] && (holds(path, other) || holds(other, path) || (strlen(other) == 87 && strncasecmp(path, other, 87) == 0));
+}
+
+/* Game này chạy từ chỗ đó, từ một chỗ bên trong nó, hoặc từ một tệp ảnh ở đó. */
+static int runs_from(const char *id, const char *path) {
+    char at[GAME_PATH_MAX];
+    int from = games_source(id, at, sizeof at);
+    if (from != GAME_FROM_NONE && clashes(path, at)) return 1;
+    return from == GAME_FROM_TOOL && tool_image(id, at, sizeof at) && clashes(path, at);
+}
+
+/* Game khác dùng chung chỗ này. Danh sách của máy có thể thiếu một game đang được nối hoặc còn trong sổ của mình, nên xem cả hai nơi đó. */
+static int used_by_other(const char *id, const char *path, char *who, size_t cap) {
+    int n = 0, found = 0;
+    char (*ids)[10] = titles_all(&n), (*book)[10] = calloc(256, sizeof *book);
+    for (int i = 0; ids && i < n && !found; i++)
+        if (strcmp(ids[i], id) != 0 && (found = runs_from(ids[i], path)) != 0) snprintf(who, cap, "%s", ids[i]);
+    n = book ? book_list(book, 256) : 0;
+    for (int i = 0; i < n && !found; i++)
+        if (strcmp(book[i], id) != 0 && (found = runs_from(book[i], path)) != 0) snprintf(who, cap, "%s", book[i]);
+    struct statfs *all = NULL;
+    n = mounts_copy(&all);
+    for (int i = 0; i < n && !found; i++) {
+        const char *title = strncmp(all[i].f_mntonname, "/system_ex/app/", 15) == 0 ? all[i].f_mntonname + 15 : "";
+        if (valid_title_id(title) && strcmp(title, id) != 0 && (found = runs_from(title, path)) != 0) snprintf(who, cap, "%s", title);
+    }
+    free(all);
+    free(book);
+    free(ids);
+    return found;
+}
+
+/* Công cụ gắn đang chạy (hoặc không biết được) mà tệp game còn nguyên: nó có thể nối lại bất cứ lúc nào, kể cả giữa lúc Sony đang gỡ, rồi trình cài xoá luôn thư
+ * mục của người dùng qua mối nối đó. Game do mình thêm thì chỉ khi nó nằm trong thư mục công cụ ấy theo dõi. */
+static int tool_may_return(const char *id, int from, const char *path, int whole, const mount_tool_t *tool) {
+    char at[GAME_PATH_MAX + 16];
+    struct stat st;
+    if (from == GAME_FROM_NONE || (!tool->running && !tool->unknown) || (from != GAME_FROM_TOOL && !tool->watches)) return 0;
+    if (from == GAME_FROM_IMAGE) snprintf(at, sizeof at, "%s", path);
+    else if (from == GAME_FROM_TOOL && tool_image(id, at, sizeof at)) return lstat(at, &st) == 0;
+    else if (whole) snprintf(at, sizeof at, "%s/eboot.bin", path);
+    else snprintf(at, sizeof at, "/system_ex/app/%s/eboot.bin", id);
+    return lstat(at, &st) == 0;
+}
+
+int games_will_return(const char *id, reply_t *r) {
+    char path[GAME_PATH_MAX];
+    int from = games_source(id, path, sizeof path), whole = from != GAME_FROM_TOOL || whole_path(id, path, sizeof path), rc = 0;
+    if (from == GAME_FROM_NONE) return 0;
+    mount_tool_t *tool = calloc(1, sizeof *tool);
+    if (!tool) return reply_fail(r, "memory", "out of memory"), 1;
+    mount_tool_find(path, tool);
+    if (tool_may_return(id, from, path, whole, tool)) {
+        reply_fail(r, "game_tool", "%s", tool->name[0] ? tool->name : path);
+        rc = 1;
+    }
+    free(tool);
+    return rc;
+}
+
+int games_release(const char *id, bind_stack_t **held, reply_t *r) {
+    char path[GAME_PATH_MAX], why[256], again[256];
+    int look = bind_look(id, NULL, 0), from = games_source(id, path, sizeof path), rc = 0;
+    *held = NULL;
+    if (look == BIND_NONE && from == GAME_FROM_NONE) return 0;
+    if (games_will_return(id, r)) return -1;
+    int package = game_package(id, why, sizeof why);
+    /* Không phải thư mục mà có gói: chỗ Sony tự gắn cho bản cài. */
+    if (look == BIND_NONE || (look == BIND_OTHER && package)) return 0;
+    bind_stack_t *s = calloc(1, sizeof *s);
+    if (!s) return reply_fail(r, "memory", "out of memory");
+    bind_save(id, s);
+    /* Dựng lại được thì phải biết đủ đường dẫn: nửa đường dẫn có thể trùng tên một thư mục khác. */
+    int whole = from == GAME_FROM_TOOL && whole_path(id, path, sizeof path);
+    for (int i = 0; i < s->n; i++) {
+        if (s->layer[i].over || strlen(s->layer[i].from) < 87) continue;
+        if (whole) snprintf(s->layer[i].from, sizeof s->layer[i].from, "%s", path);
+        else s->n = i;
+    }
+    creds_set_authid(AUTHID_MOUNTER);
+    if (bind_release(id, !package, why, sizeof why) != 0) {
+        rc = reply_fail(r, "game_in_use", "%s", why);
+        if (bind_restore(id, s, again, sizeof again) != 0) plog("games: %s not connected again: %s", id, again);
+    } else plog("games: %s let go of %s", id, path);
+    creds_set_authid(AUTHID_SAVE_TOOL);
+    if (rc == 0) *held = s;
+    else free(s);
+    return rc;
+}
+
+void games_hold_again(const char *id, const bind_stack_t *held) {
+    char why[256];
+    creds_set_authid(AUTHID_MOUNTER);
+    if (bind_restore(id, held, why, sizeof why) != 0) plog("games: %s not connected again: %s", id, why);
+    creds_set_authid(AUTHID_SAVE_TOOL);
+}
+
+/* GAME_SOURCE <mã>: game này đến từ đâu, và xoá cả thư mục hay tệp ảnh gốc của nó thì mất những gì. Không đổi gì trên máy. */
+int cmd_game_source(int argc, char **argv, reply_t *r) {
+    const char *id = argc > 1 ? argv[1] : "", *blocked = "";
+    char path[GAME_PATH_MAX] = "", norm[FILES_PATH_MAX] = "", other[GAME_PATH_MAX] = "", pkg[GAME_PATH_MAX] = "";
+    struct stat st;
+    weight_t w;
+    if (!valid_title_id(id)) return reply_fail(r, "bad_title", "GAME_SOURCE <title id>");
+    memset(&w, 0, sizeof w);
+    int from = games_source(id, path, sizeof path), package = game_package(id, pkg, sizeof pkg), connected = bind_look(id, NULL, 0) == BIND_FOLDER, held = 0;
+    int whole = from != GAME_FROM_TOOL || !connected || whole_path(id, path, sizeof path), image = from == GAME_FROM_IMAGE;
+    mount_tool_t *tool = from != GAME_FROM_NONE ? calloc(1, sizeof *tool) : NULL;
+    if (tool) {
+        mount_tool_find(path, tool);
+        held = tool_may_return(id, from, path, whole, tool);
+    }
+    if (from == GAME_FROM_TOOL && tool_image(id, path, sizeof path)) image = whole = 1;
+    /* Vừa có gói vừa có mối nối: cái người dùng thấy và sắp gỡ là bản cài, như ở TITLES. */
+    int source = !package && from != GAME_FROM_NONE;
+    if (source) {
+        if (files_normalize_path(path, norm, sizeof norm) != 0 || lstat(norm, &st) != 0) blocked = "missing";
+        else if (!whole || !files_can_destroy(norm, 0) || strncasecmp(norm, "/mnt/shadowmnt", 14) == 0 || !(image ? S_ISREG(st.st_mode) : S_ISDIR(st.st_mode))) blocked = "protected";
+        else if (used_by_other(id, norm, other, sizeof other)) blocked = "shared";
+        else if (image) {
+            w.bytes = st.st_size;
+            w.files = 1;
+        } else {
+            w.until = mono_ms() + 20000;
+            w.dev = st.st_dev;
+            weigh(norm, 0, &w);
+            if (w.inside[0]) {
+                blocked = "inside";
+                snprintf(other, sizeof other, "%s", w.inside);
+            }
+        }
+    }
+    reply_raw(r, "OK");
+    if (source) {
+        reply_str(r, "origin", from == GAME_FROM_TOOL ? "tool" : image ? "image" : "folder");
+        reply_str(r, "source", image ? "image" : "folder");
+        reply_str(r, "path", path);
+        reply_int(r, "bytes", w.bytes);
+        reply_int(r, "files", w.files);
+        reply_int(r, "partial", w.partial);
+        reply_str(r, "blocked", blocked);
+        reply_str(r, "other", other);
+    } else {
+        reply_str(r, "origin", package ? "package" : title_opens_web_page(id) ? "web" : "none");
+        if (package && package_made(pkg)[0]) reply_str(r, "made", package_made(pkg));
+        reply_str(r, "path", pkg);
+    }
+    reply_int(r, "running", title_is_running(id) != 0);
+    if (tool && (from == GAME_FROM_TOOL || held)) {
+        reply_str(r, "tool", tool->name);
+        reply_int(r, "tool_running", tool->running);
+        reply_int(r, "connected", connected);
+        reply_int(r, "held", held);
+    }
+    free(tool);
+    return 0;
 }
 
 /* GAMES: những game do mình thêm. */

@@ -97,14 +97,14 @@ await step('Trang chủ: mở game, thấy game đang chạy', async () => {
   await until(() => page.locator('.hero.on').count(), 'thẻ game đang chạy');
 });
 await step('Trang chủ: ○ quay lại đúng ô vừa rời', async () => {
-  await press('.app >> nth=0'); await until(async () => await place() === 'p-saves', 'trang Save');
+  await press('.app >> nth=2'); await until(async () => await place() === 'p-saves', 'trang Save');
   await back(); if (await place() !== 'p-home') throw new Error('phải về Trang chủ');
   if (how !== 'mouse' && !/^Save/.test(await at())) throw new Error('phải đứng ở ô Save');
   await press('.hero .btn >> nth=0'); await until(async () => await place() === 'p-cheats', 'cheat của game đang chạy');
   await back(); if (await place() !== 'p-home') throw new Error('vào cheat từ Trang chủ thì ○ phải về Trang chủ, đang ở ' + await place());
 });
 if (pad) await step('Trang chủ: phần dưới con trỏ tay vẽ lại giữa lúc nhấn và nhả ✕, cú bấm không mất', async () => {
-  await page.mouse.move(420, 210); await reach('.app >> nth=0');
+  await page.mouse.move(420, 210); await reach('.app >> nth=2');
   await page.mouse.down(); await page.evaluate(() => { const c = document.querySelector('.hero'); while (c.firstChild) c.removeChild(c.firstChild); }); await page.waitForTimeout(40); await page.mouse.up();
   await until(async () => await place() === 'p-saves', 'trang Save'); await back(); await page.reload(); await page.waitForTimeout(900);
 });
@@ -231,12 +231,12 @@ await step('Quạt: tự chọn mức, tăng một bậc, trả về mức của
   await back();
 });
 await step('Save: chép ra USB', async () => {
-  await go(1); await press('.app >> nth=0');
+  await go(1); await press('.app >> nth=2');
   await press('#p-saves .vi .row >> nth=0'); await press('#p-saves .side .pri');
   await until(async () => /PSVIETHOA/.test(await api('LIST', '/mnt/usb0')), 'thư mục trên USB', 15000);
 });
 await step('Dọn dẹp: bỏ gói PKG, xoá phần còn lại', async () => {
-  await go(1); await press('.app >> nth=1');
+  await go(1); await press('.app >> nth=3');
   await until(() => page.locator('#p-clean .crow').count(), 'kết quả quét');
   if (await page.locator('#p-clean [data-k=pkg]').count()) await press('#p-clean [data-k=pkg]');
   await press('#p-clean .side .pri'); await press('.ask .red');
@@ -244,7 +244,7 @@ await step('Dọn dẹp: bỏ gói PKG, xoá phần còn lại', async () => {
   await until(() => page.locator('.toast.up:has-text("Đã giải phóng")').count(), 'tin báo'); if (/ 0.B/.test(await page.locator('.toast.up').innerText())) throw new Error('báo sai: ' + await page.locator('.toast.up').innerText());
 });
 await step('Payload: chạy một tệp có hỏi lại', async () => {
-  await go(1); await press('.app >> nth=2');
+  await go(1); await press('.app >> nth=4');
   await press('#p-payload .row:has-text("kstuff.elf")'); await press('.ask .pri');
   await until(() => page.locator('.toast.up:has-text("kstuff")').count(), 'đã chạy');
 });

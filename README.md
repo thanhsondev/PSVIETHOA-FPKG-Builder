@@ -6,9 +6,9 @@
 
 Turn a game folder into a PS5 or PS4 package, send it to the console,<br />and look after the console from the same window.
 
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
-<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.1.0/PSVIETHOA-FPKG-Builder-4.1.0-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-macOS-AppleSilicon.dmg"><img src="docs/media/get-mac.png" alt="Download for Mac with Apple silicon" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-macOS-Intel.dmg"><img src="docs/media/get-mac-intel.png" alt="Download for Mac with Intel processor" height="58" /></a>
+<a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/download/v4.3.0/PSVIETHOA-FPKG-Builder-4.3.0-Windows-x64-Setup.exe"><img src="docs/media/get-windows.png" alt="Download for Windows" height="58" /></a>
 <a href="https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder/releases/latest"><img src="docs/media/get-linux.png" alt="Download for Linux" height="58" /></a>
 
 [Tiếng Việt](docs/README.vi.md) | [First start](#download-and-install) | [Connect your PS5](#connect-your-ps5) | [Command line](#command-line) | [Changelog](CHANGELOG.md) | [License](#credits-and-licenses)
@@ -43,7 +43,7 @@ The PS5 downloads the package from your computer while it installs, so nothing i
 
 ## Everything on the console in one place
 
-Start, close and uninstall games. Move files between the computer, the drives and the USB stick, unpack archives on the console, back up saves or give them a new owner, and switch cheats on from a library of about 2,100 games.
+Start, close, dump and remove games. Move files between the computer, the drives and the USB stick, unpack archives on the console, back up saves or give them a new owner, and switch cheats on from a library of about 2,100 games.
 
 <p align="center">
   <img src="docs/media/games-en.webp" alt="All games on the PS5 as covers" width="49%" />
@@ -54,6 +54,14 @@ Start, close and uninstall games. Move files between the computer, the drives an
   <img src="docs/media/cheats-en.webp" alt="Cheats of the running game, three of them switched on" width="49%" />
 </p>
 
+## Dump and remove games
+
+*Dump game…* copies an installed game out of its package into a folder: on a USB drive or another drive of the PS5, or straight onto your computer. On firmware 1.00 to 13.60 it can decrypt the executables too, so that the folder can be packed as an FPKG. Only for games you own.
+
+*Remove game…* first tells you what the game is: an FPKG, an original, a folder or a disk image. For a folder it also asks whether the files should go, and says how much space that frees.
+
+<p><img src="docs/media/dump-en.webp" alt="Dump Copper Canyon: a USB drive chosen among the places to save to, with switches for the DLC and for decrypting" width="100%" /></p>
+
 ## Play on another screen
 
 *Set up Remote Play* lets the PS5 make the PIN that pairs a phone, tablet or computer, and puts next to it what your app asks for: the address of the PS5 and the account ID, in Base64 for Chiaki, chiaki-ng and Pylux, as a number for PXPlay. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.
@@ -62,7 +70,7 @@ Start, close and uninstall games. Move files between the computer, the drives an
 
 ## On the TV and on your phone
 
-The helper adds *PSVIETHOA HELPER* to *Media* on the PS5: cheats, games, packages, files and settings with the controller, no computer needed. Scan the QR code on its home page and the same page opens on your phone.
+The helper adds *PSVIETHOA HELPER* to *Media* on the PS5: games, cheats, packages, files, accounts, Remote Play and settings with the controller, no computer needed. Scan the QR code on its home page and the same page opens on your phone, which can also upload files and whole folders to the PS5.
 
 <p><img src="docs/media/tv-en.webp" alt="The helper's page on a TV and on a phone" width="100%" /></p>
 
@@ -191,7 +199,14 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## New in 4.2
+## New in 4.3
+
+- **Dump a game** to a USB drive, another drive of the PS5, or your computer. It is new: tested thoroughly on a simulated PS5, used little on real consoles so far. Save your progress first, because in rare cases the game or the PS5 freezes while the executables are decrypted.
+- **Remove a game** and see first whether it is an FPKG, an original or a folder. The original folder can be deleted with it. Apps have a shelf of their own.
+- **Files:** everything on a USB drive is orange, every USB port in `/mnt` says whether a drive is in it, and the house button goes to the root of the PS5.
+- **On the TV and on your phone:** *Accounts*, *Set up Remote Play*, and uploading whole folders from the phone.
+
+### New in 4.2
 
 - **Fake PSN sign-in** on *Accounts*: for games and PS5 settings that open only for a signed-in user. Nothing is sent to Sony, online play does not work, and *Undo* puts everything back. It is new and has only been tested on a simulated PS5 so far: back up your saves first.
 - **Remote Play with PXPlay:** the account ID as a number, which is what PXPlay asks for. IDs that are too long for it can be changed on the same page.
@@ -257,7 +272,8 @@ PSVIETHOA FPKG Builder is made by **Nguyễn Thanh Sơn** and **Ngô Phi Phươn
 | [LibProsperoPkg](https://github.com/SvenGDK/LibProsperoPKG) (main project) | SvenGDK, [Drakmor](https://github.com/drakmor/LibProsperoPKG) | PS5 FPKG engine (GPL-3.0-or-later) |
 | [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) | Maxton | PS4 packages (LGPL-3.0, separate assembly, source in `libs/LibOrbisPkg`) |
 | PS4 Fake PKG Tools 3.87 | CyB1K | `orbis-pub-cmd` |
-| [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Save, cheat, game folder and console code of PSVIETHOA Helper (GPL-3.0-or-later) |
+| [ps5upload](https://github.com/phantomptr/ps5upload) | phantomptr | Save, cheat, game folder, dump and console code of PSVIETHOA Helper (GPL-3.0-or-later) |
+| [ps5-app-dumper](https://github.com/EchoStretch/ps5-app-dumper), [ps5-self-pager](https://github.com/idlesauce/ps5-self-pager) | EchoStretch and slopmaster33, idlesauce | Dumping games, through ps5upload (GPL-3.0-or-later, Unlicense) |
 | [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) | John Törnblom | FTP server and startup code of PSVIETHOA Helper (GPL-3.0-or-later) |
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | Adam Hathcock | Reads archives (MIT) |
 | [ps5-dump-forge](https://github.com/quer3q/ps5-dump-forge), [ampr-emu-ng](https://github.com/quer3q/ampr-emu-ng) | quer3q | ZSTD pack format and runtime (GPL-3.0-or-later) |

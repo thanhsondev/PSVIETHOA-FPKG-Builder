@@ -1,5 +1,5 @@
 /* Danh sách game trên máy: tên, cỡ, ngày cài. Dùng chung cho Trang chủ, Game, Cheat, Save, Cài PKG. SPDX-License-Identifier: GPL-3.0-or-later */
-var Titles = { list: null, map: new Map(), names: new Map(), reading: null };
+var Titles = { list: null, apps: [], map: new Map(), names: new Map(), reading: null };
 
 function noop() {}
 
@@ -22,12 +22,17 @@ Titles.read = function (fresh) {
       var all = await Promise.all([api('TITLES', { ms: 60000 })].concat(roots.map(function (r) { return api('LIST', r).catch(function () { return { rows: [] }; }); })));
       all.slice(1).forEach(function (l) { l.rows.forEach(function (e) { if (e.type === 'dir') dates.set(e.name, Math.max(dates.get(e.name) || 0, Number(e.mtime))); }); });
       Titles.names = new Map(all[0].rows.map(function (g) { return [g.id, g.name || g.id]; }));
-      /* origin "web": ô của công cụ chỉ mở một trang web (kể cả trang này), không phải game. */
-      var games = all[0].rows.filter(function (g) { return g.origin !== 'web' && /^(PPSA|CUSA)\d{5}$/.test(g.id) && (g.name || g.path); }).map(function (g) {
-        return { id: g.id, name: g.name || g.id, version: g.version || '', origin: g.origin, path: g.path || '', size: Number(g.size) || 0, at: dates.get(g.id) || 0 };
+      /* Ứng dụng đứng riêng: homebrew, ứng dụng xem phim, ô chỉ mở một trang web (origin "web"). Ô của chính trang này không có ở đây: nó có công tắc riêng trong Cài đặt. */
+      var games = [], apps = [];
+      all[0].rows.forEach(function (g) {
+        if (!g.name && !g.path || g.id === 'PSVH00001') return;
+        var game = g.origin !== 'web' && g.game !== '0' && /^(PPSA|CUSA)\d{5}$/.test(g.id);
+        (game ? games : apps).push({ id: g.id, name: g.name || g.id, version: g.version || '', origin: g.origin, made: g.made || '', game: game, path: g.path || '', size: Number(g.size) || 0, at: dates.get(g.id) || 0 });
       });
-      Titles.list = keepOld(Titles.list, games, 'id').sort(function (a, b) { return b.at - a.at || a.name.localeCompare(b.name); });
-      Titles.map = new Map(Titles.list.map(function (g) { return [g.id, g]; }));
+      var order = function (a, b) { return b.at - a.at || a.name.localeCompare(b.name); };
+      Titles.list = keepOld(Titles.list, games, 'id').sort(order);
+      Titles.apps = keepOld(Titles.apps, apps, 'id').sort(order);
+      Titles.map = new Map(Titles.list.concat(Titles.apps).map(function (g) { return [g.id, g]; }));
       return Titles.list;
     } finally { Titles.reading = null; }
   })();
