@@ -20,6 +20,7 @@ int sceRegMgrGetBin(int key, void *out, size_t cap);
 /* 16 ô tài khoản, mỗi ô cách nhau 65536. */
 #define SLOTS         16
 #define KEY(slot, base) ((int)(((slot) - 1) * 65536 + (base)))
+#define KEY_UID(s)    KEY(s, 125829376)
 #define KEY_NAME(s)   KEY(s, 125829632)
 #define KEY_ID(s)     KEY(s, 125830400)
 #define KEY_FLAGS(s)  KEY(s, 125831168)
@@ -68,7 +69,7 @@ int user_name(uint32_t uid, char *out, size_t cap) {
     return out[0] ? 0 : -1;
 }
 
-static int user_slot(uint32_t uid) {
+int user_slot(uint32_t uid) {
     char name[64];
     if (user_name(uid, name, sizeof name) != 0) return -1;
     for (int s = 1; s <= SLOTS; s++) {
@@ -78,11 +79,32 @@ static int user_slot(uint32_t uid) {
     return -2;
 }
 
+int name_is_shared(const char *name) {
+    uint32_t users[32];
+    char other[64];
+    int same = 0;
+    for (int i = 0, n = local_users(users, 32); i < n; i++) same += user_name(users[i], other, sizeof other) == 0 && strcmp(other, name) == 0;
+    return same > 1;
+}
+
+int slot_by_id(uint32_t uid) {
+    int (*get)(int, int *) = (int (*)(int, int *))dlsym(RTLD_DEFAULT, "sceRegMgrGetInt");
+    for (int s = 1; get && s <= SLOTS; s++) {
+        int id = 0;
+        if (get(KEY_UID(s), &id) == 0 && (uint32_t)id == uid) return s;
+    }
+    return 0;
+}
+
+int slot_account(int slot, uint64_t *account) {
+    *account = 0;
+    return sceRegMgrGetBin(KEY_ID(slot), account, sizeof *account) < 0 ? -3 : 0;
+}
+
 int user_account(uint32_t uid, uint64_t *account) {
     *account = 0;
     int slot = user_slot(uid);
-    if (slot < 0) return slot;
-    return sceRegMgrGetBin(KEY_ID(slot), account, sizeof *account) < 0 ? -3 : 0;
+    return slot < 0 ? slot : slot_account(slot, account);
 }
 
 uint32_t front_user(void) {
@@ -117,11 +139,12 @@ int cmd_users(reply_t *r) {
     return 0;
 }
 
-/* Mã tài khoản suy từ tên như offact: FNV-1a khởi đầu bằng 0 (phép chia nguyên trong bản gốc cho ra 0; giữ nguyên để ra cùng một mã). */
+/* Mã tài khoản suy từ tên như offact: FNV-1a khởi đầu bằng 0 (phép chia nguyên trong bản gốc cho ra 0; giữ nguyên để ra cùng một mã). Bit cao nhất thì bỏ: mã thật của PSN luôn dưới 2^63, và
+ * PXPlay hỏi mã dạng số với tối đa 19 chữ số, mà một nửa số tên cho ra mã lớn hơn thế. */
 static uint64_t account_from_name(const char *name) {
     uint64_t h = 0;
     for (; *name; name++) h = 0x100000001B3ULL * (h ^ (uint8_t)*name);
-    return h;
+    return h & INT64_MAX;
 }
 
 /* ACCOUNT <uid> <mã 16 hex | auto>: đặt mã tài khoản cho người dùng ngoại tuyến (kiểu "np", cờ 0x1002). Hỏng giữa chừng thì trả lại như cũ. */
@@ -142,17 +165,14 @@ int cmd_account(int argc, char **argv, reply_t *r) {
     char type[FIELD_BYTES] = "np", old_type[FIELD_BYTES + 1] = ""; /* Sony đọc đủ 17 byte dù chuỗi ngắn hơn */
     uint64_t old_account = 0;
     int rc, step = 0;
-    char name[64], other[64];
-    uint32_t users[32];
+    char name[64];
     if (sony_enter(5000) != 0) return reply_fail(r, "busy", "a package is being handed to the console");
-    int slot = user_slot(uid), same = 0;
+    int slot = user_slot(uid);
     if (slot < 0 || user_name(uid, name, sizeof name) != 0) {
         sony_leave_now();
         return reply_fail(r, "no_user", "user %08x has no account slot", (unsigned)uid);
     }
-    /* Ô tài khoản chỉ nhận ra được qua tên: hai người trùng tên thì không biết ô nào của ai. */
-    for (int i = 0, n = local_users(users, 32); i < n; i++) same += user_name(users[i], other, sizeof other) == 0 && strcmp(other, name) == 0;
-    if (same > 1) {
+    if (name_is_shared(name)) {
         sony_leave_now();
         return reply_fail(r, "same_name", "%s", name);
     }

@@ -56,9 +56,9 @@ Mở, tắt, gỡ game. Chép tệp giữa máy tính, các ổ và USB, giải 
 
 ## Chơi trên màn hình khác
 
-*Setup Remote Play* cho PS5 tạo mã PIN để ghép điện thoại, máy tính bảng hoặc máy tính, và đặt ngay cạnh những thứ ứng dụng của bạn hỏi: địa chỉ PS5 và mã tài khoản. Dùng được với Chiaki, chiaki-ng, PXPlay và PS Remote Play.
+*Setup Remote Play* cho PS5 tạo mã PIN để ghép điện thoại, máy tính bảng hoặc máy tính, và đặt ngay cạnh những thứ ứng dụng của bạn hỏi: địa chỉ PS5 và mã tài khoản, kiểu Base64 cho Chiaki, chiaki-ng và Pylux, dạng số cho PXPlay. Dùng được với Chiaki, chiaki-ng, PXPlay và PS Remote Play.
 
-<p><img src="media/remote-vi.webp" alt="Setup Remote Play: mã PIN kèm thời gian còn lại, địa chỉ PS5 và mã tài khoản viết kiểu Base64, hex và dạng số" width="100%" /></p>
+<p><img src="media/remote-vi.webp" alt="Setup Remote Play: mã PIN kèm thời gian còn lại, địa chỉ PS5 và mã tài khoản cho Chiaki và cho PXPlay" width="100%" /></p>
 
 ## Trên TV và trên điện thoại
 
@@ -191,7 +191,12 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## Mới trong 4.1
+## Mới trong 4.2
+
+- **Đăng nhập PSN giả** ở trang *Tài khoản*: cho những game và mục cài đặt của PS5 chỉ mở khi người dùng đã đăng nhập. Không gửi gì tới Sony, không chơi online được, và *Hoàn tác* trả lại mọi thứ như trước. Tính năng này mới, tới nay chỉ thử trên PS5 giả lập: bạn sao lưu save trước khi dùng.
+- **Remote Play với PXPlay:** mã tài khoản viết dạng số, đúng kiểu PXPlay hỏi. Mã quá dài thì đổi được ngay trên trang đó.
+
+### Mới trong 4.1
 
 - **Setup Remote Play:** mã PIN để ghép thiết bị, và mã tài khoản PSN của từng người dùng viết kiểu Base64, hex và dạng số.
 - **Windows: cập nhật thì ứng dụng tự đóng,** bộ cài hiện tiến độ rồi mở lại ứng dụng. Tự mở `Setup.exe` cũng vậy. Nếu bản 4.0.0 hoặc 4.0.1 báo còn cửa sổ khác đang mở, hãy chạy `Setup.exe` mới.

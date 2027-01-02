@@ -309,6 +309,9 @@ for RID in "${RIDS[@]}"; do
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp -R "$OUT/publish-app/." "$APP/Contents/MacOS/"
   cp "$ROOT/src/PsViethoa.FpkgBuilder.App/Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+  # GPL-3.0 yêu cầu giấy phép đi cùng mọi bản phát hành. Trong app thì nằm ở Resources: MacOS chỉ được chứa tệp Mach-O.
+  cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$APP/Contents/Resources/"
+  cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$OUT/fpkg-cli/"
 
   # Thư viện chặn libcrypto (MacCryptoGuard) nạp thẳng từ trong app / cạnh fpkg-cli, không ghi ra máy người dùng.
   for DIR in "$APP/Contents/MacOS" "$OUT/fpkg-cli"; do

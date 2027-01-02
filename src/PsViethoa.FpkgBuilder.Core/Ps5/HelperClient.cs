@@ -187,6 +187,19 @@ public sealed class HelperClient(string host, int port = HelperPayload.ControlPo
     public async Task<ulong> SetAccountAsync(uint userId, ulong? accountId, CancellationToken ct = default) =>
         (await SendAsync(Short, ct, "ACCOUNT", userId.ToString("x8"), accountId?.ToString("x16") ?? "auto").ConfigureAwait(false)).Hex("account");
 
+    // ── Đăng nhập PSN giả ──
+
+    public async Task<SignInStatus> SignInStatusAsync(uint userId, CancellationToken ct = default) =>
+        SignInStatus.Parse(await SendAsync(Short, ct, "SIGNIN", userId.ToString("x8")).ConfigureAwait(false));
+
+    /// <summary>Ghi cho PS5 tin là người này đã đăng nhập PSN. <paramref name="sessionPath"/> là tệp phiên đã đưa vào inbox (xem <see cref="ConsoleSignIn"/>); helper luôn xoá nó.</summary>
+    internal async Task<SignInStatus> SignInAsync(uint userId, string sessionPath, CancellationToken ct = default) =>
+        SignInStatus.Parse(await SendAsync(TimeSpan.FromSeconds(40), ct, "SIGNIN", userId.ToString("x8"), "on", sessionPath).ConfigureAwait(false));
+
+    /// <summary>Trả lại mọi thứ lượt đăng nhập giả đã đổi.</summary>
+    public async Task<SignInStatus> UndoSignInAsync(uint userId, CancellationToken ct = default) =>
+        SignInStatus.Parse(await SendAsync(TimeSpan.FromSeconds(40), ct, "SIGNIN", userId.ToString("x8"), "undo").ConfigureAwait(false));
+
     // ── Remote Play ──
 
     /// <summary>Đọc hoặc đổi Remote Play của máy: bật, tắt, tạo mã PIN để ghép một thiết bị, bỏ mã đó. Helper tự chờ thiết bị và tự bỏ mã khi hết hạn, kể cả khi ứng dụng đã đóng.</summary>

@@ -60,7 +60,7 @@
                 <StackPanel>
                     <c:InfoBar Text="{Binding Notice}" Kind="{Binding NoticeKind}" CloseCommand="{Binding CloseNoticeCommand}" Margin="0,0,0,18" />
 
-                    <!-- Ba thứ ứng dụng Remote Play hỏi, theo đúng thứ tự người dùng gặp -->
+                    <!-- Những gì ứng dụng Remote Play hỏi, theo đúng thứ tự người dùng gặp -->
                     <c:Group Header="{l:T RemotePage.Enter}">
                         <c:RowStack>
                             <c:Row Header="{l:T RemotePage.Address}" MinHeight="60">
@@ -74,6 +74,16 @@
                                     <SelectableTextBlock Classes="code" Classes.none="{Binding !Account.HasText}" Text="{Binding AccountText}" />
                                     <ContentControl Content="{Binding Account}" ContentTemplate="{StaticResource Copy}" />
                                 </StackPanel>
+                            </c:Row>
+                            <!-- PXPlay hỏi cũng mã đó viết thành số, tối đa 19 chữ số -->
+                            <c:Row Header="{l:T RemotePage.PxPlay}" Detail="{Binding NumberOwner}" Info="{l:T RemotePage.PxPlay.Info}" MinHeight="60" IsVisible="{Binding HasPlayer}">
+                                <Panel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsTooLarge}">
+                                        <SelectableTextBlock Classes="code" Text="{Binding Number.Text}" />
+                                        <ContentControl Content="{Binding Number}" ContentTemplate="{StaticResource Copy}" />
+                                    </StackPanel>
+                                    <Button Classes="small" Content="{l:T RemotePage.Shorten}" Command="{Binding ShortenCommand}" IsEnabled="{Binding IsIdle}" IsVisible="{Binding IsTooLarge}" />
+                                </Panel>
                             </c:Row>
                             <c:Row Header="{l:T RemotePage.Pin}" MinHeight="60">
                                 <StackPanel Orientation="Horizontal" Spacing="6">

@@ -71,9 +71,10 @@ public sealed record ConsoleUser(uint Id, string Name, ulong AccountId, bool IsF
 
     public string AccountHex => PsnAccount.Hex(AccountId);
 
-    /// <summary>Cách viết mà các ứng dụng Remote Play hỏi.</summary>
+    /// <summary>Cách viết mà Chiaki, chiaki-ng và Pylux hỏi.</summary>
     public string AccountBase64 => PsnAccount.Base64(AccountId);
 
+    /// <summary>Cách viết mà PXPlay hỏi.</summary>
     public string AccountNumber => PsnAccount.Number(AccountId);
 }
 

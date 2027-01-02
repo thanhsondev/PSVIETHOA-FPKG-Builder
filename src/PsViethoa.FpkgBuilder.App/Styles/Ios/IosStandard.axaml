@@ -86,6 +86,11 @@
         <Style Selector="^.destructive">
             <Setter Property="Background" Value="{DynamicResource IosRed}" />
             <Setter Property="Foreground" Value="#FFFFFF" />
+            <!-- Chờ người dùng tích ô "Tôi hiểu": phải nhìn ra là chưa bấm được. -->
+            <Style Selector="^:disabled">
+                <Setter Property="Background" Value="{DynamicResource IosFill}" />
+                <Setter Property="Foreground" Value="{DynamicResource IosInk3}" />
+            </Style>
         </Style>
         <Style Selector="^.onDark">
             <Setter Property="Background" Value="#29FFFFFF" />

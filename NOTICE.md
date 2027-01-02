@@ -44,6 +44,7 @@ The full texts are next to the parts in `libs/`, in `src/PsViethoa.FpkgBuilder.C
 - **The rest of `libs/sony-sdk`**: scripts and helper programs by Drakmor, included with Drakmor's permission. They name no license of their own.
 - **The files by CyB1K** in `libs/orbis-pub`, which name no license.
 - **Pictures of PlayStation consoles** in `src/PsViethoa.FpkgBuilder.App/Assets/Ps5`, the PlayStation symbols and the PS4 and PS5 lettering. They belong to Sony Interactive Entertainment.
+- **The session file for the fake PSN sign-in.** It is in neither this repository nor any package: the app downloads it from [np-fake-signin](https://github.com/earthonion/np-fake-signin) by earthonion, which names no license, when the user asks for it.
 - **The name PSVIETHOA and its logo**, and the pictures for donations.
 
 PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment, which has nothing to do with this project.

@@ -43,6 +43,24 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ios:Card>
+
+                <c:Group Header="{l:T SignIn.Title}" Margin="0,28,0,0" IsEnabled="{Binding IsIdle}" IsVisible="{Binding HasSignIns}">
+                    <ItemsControl ItemsSource="{Binding SignIns}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:RowStack /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SignInRow">
+                                <c:Row Header="{Binding Name}" Detail="{Binding Text}" MinHeight="60">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="small" Content="{l:T SignIn.Undo}" Command="{Binding Owner.UndoSignInCommand}" CommandParameter="{Binding}" IsVisible="{Binding CanUndo}" />
+                                        <Button Classes="small primary" Content="{l:T SignIn.Do}" Command="{Binding Owner.SignInCommand}" CommandParameter="{Binding}" IsVisible="{Binding CanSignIn}" />
+                                        <Button Classes="small primary" Content="{l:T Console.Power.Restart}" Command="{Binding Owner.RestartConsoleCommand}" IsVisible="{Binding CanRestart}" />
+                                    </StackPanel>
+                                </c:Row>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </c:Group>
+                <TextBlock Classes="s wrap" Text="{l:T SignIn.About}" Margin="20,12,20,0" IsVisible="{Binding HasSignIns}" />
             </StackPanel>
         </c:ConsoleGate>
     </c:PageScroll>

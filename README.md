@@ -56,9 +56,9 @@ Start, close and uninstall games. Move files between the computer, the drives an
 
 ## Play on another screen
 
-*Set up Remote Play* lets the PS5 make the PIN that pairs a phone, tablet or computer, and puts next to it what your app asks for: the address of the PS5 and the account ID. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.
+*Set up Remote Play* lets the PS5 make the PIN that pairs a phone, tablet or computer, and puts next to it what your app asks for: the address of the PS5 and the account ID, in Base64 for Chiaki, chiaki-ng and Pylux, as a number for PXPlay. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.
 
-<p><img src="docs/media/remote-en.webp" alt="Set up Remote Play: a PIN with the time left, the address of the PS5 and the account ID in Base64, hex and as a number" width="100%" /></p>
+<p><img src="docs/media/remote-en.webp" alt="Set up Remote Play: a PIN with the time left, the address of the PS5 and the account ID for Chiaki and for PXPlay" width="100%" /></p>
 
 ## On the TV and on your phone
 
@@ -191,7 +191,12 @@ fpkg-cli zstd-unpack "/games/PPSA12345-zstd" --output "/games/PPSA12345-app"
 
 </details>
 
-## New in 4.1
+## New in 4.2
+
+- **Fake PSN sign-in** on *Accounts*: for games and PS5 settings that open only for a signed-in user. Nothing is sent to Sony, online play does not work, and *Undo* puts everything back. It is new and has only been tested on a simulated PS5 so far: back up your saves first.
+- **Remote Play with PXPlay:** the account ID as a number, which is what PXPlay asks for. IDs that are too long for it can be changed on the same page.
+
+### New in 4.1
 
 - **Set up Remote Play:** the PIN for pairing a device, and the PSN account ID of every user in Base64, hex and as a number.
 - **Windows: an update closes the app by itself,** shows its progress and opens the app again. `Setup.exe` does the same when you start it yourself. If 4.0.0 or 4.0.1 says that another window is still open, run the new `Setup.exe`.

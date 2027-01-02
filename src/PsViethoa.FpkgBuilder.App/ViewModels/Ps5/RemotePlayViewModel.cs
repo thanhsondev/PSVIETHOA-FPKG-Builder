@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PsViethoa.FpkgBuilder.App.Controls;
 using PsViethoa.FpkgBuilder.App.Services;
 using PsViethoa.FpkgBuilder.Core.Localization;
 using PsViethoa.FpkgBuilder.Core.Ps5;
@@ -104,7 +105,7 @@ public sealed partial class RemotePlayViewModel : Ps5PageViewModel
         : base(hub, dialogs)
     {
         _clock = Timers.Idle(1000, Tick);
-        _address = _account = _pin = new CopyValue(dialogs, string.Empty, string.Empty);
+        _address = _account = _number = _pin = new CopyValue(dialogs, string.Empty, string.Empty);
     }
 
     /// <summary>Mở trang Tài khoản (MainViewModel nối vào).</summary>
@@ -112,7 +113,7 @@ public sealed partial class RemotePlayViewModel : Ps5PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Face), nameof(IsWaiting), nameof(IsPaired), nameof(IsConnected), nameof(IsFailed), nameof(IsQuiet), nameof(IsExpired), nameof(IsNoAccount), nameof(FaceTitle), nameof(HasFaceTitle), nameof(FaceText), nameof(ActText),
-        nameof(HasAct), nameof(CanSwitch), nameof(AccountOwner), nameof(PinTop), nameof(PinBottom), nameof(PinText), nameof(LeftText), nameof(LeftPart))]
+        nameof(HasAct), nameof(CanSwitch), nameof(AccountOwner), nameof(HasPlayer), nameof(NumberOwner), nameof(IsTooLarge), nameof(PinTop), nameof(PinBottom), nameof(PinText), nameof(LeftText), nameof(LeftPart))]
     private RemotePlayStatus? _play;
 
     partial void OnPlayChanged(RemotePlayStatus? value)
@@ -132,16 +133,29 @@ public sealed partial class RemotePlayViewModel : Ps5PageViewModel
     [NotifyPropertyChangedFor(nameof(AccountText))]
     private CopyValue _account;
 
+    /// <summary>Cũng mã đó viết thành số: PXPlay hỏi kiểu này. Trống khi PXPlay không nhận được số lớn như vậy.</summary>
+    [ObservableProperty] private CopyValue _number;
+
     [ObservableProperty] private CopyValue _pin;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUsers), nameof(AccountOwner))]
+    [NotifyPropertyChangedFor(nameof(HasUsers), nameof(AccountOwner), nameof(NumberOwner))]
     private IReadOnlyList<RemoteUserRow> _users = [];
 
     public bool HasUsers => Users.Count > 0;
 
     /// <summary>"User1, Base64": mã này của ai và viết kiểu gì.</summary>
-    public string AccountOwner => Play is { HasAccount: true } play ? Words.Join(Users.FirstOrDefault(row => row.User.Id == play.UserId)?.Name ?? string.Empty, "Base64") : string.Empty;
+    public string AccountOwner => HasPlayer ? Words.Join(PlayerName, "Base64") : string.Empty;
+
+    /// <summary>"User1, dạng số"; khi không dùng được thì nói vì sao.</summary>
+    public string NumberOwner => !HasPlayer ? string.Empty : IsTooLarge ? Loc.T("RemotePage.PxPlay.TooLarge") : Words.Join(PlayerName, Loc.T("RemotePage.PxPlay.Number"));
+
+    /// <summary>Có người dùng ghép được: người mà helper sẽ tạo mã PIN cho.</summary>
+    public bool HasPlayer => Play is { HasAccount: true };
+
+    private string PlayerName => Users.FirstOrDefault(row => row.User.Id == Play?.UserId)?.Name ?? string.Empty;
+
+    public bool IsTooLarge => Play is { HasAccount: true } play && !PsnAccount.FitsPxPlay(play.AccountId);
 
     public string AccountText => Account.HasText ? Account.Text : Loc.T("Account.None");
 
@@ -160,10 +174,41 @@ public sealed partial class RemotePlayViewModel : Ps5PageViewModel
         var pin = Play?.Pin ?? string.Empty;
         Address = Keep(Address, "RemotePage.Address", host);
         Account = Keep(Account, "RemotePage.Account", account);
+        Number = Keep(Number, "RemotePage.PxPlay", Play is { HasAccount: true } player && !IsTooLarge ? PsnAccount.Number(player.AccountId) : string.Empty);
         Pin = Keep(Pin, "RemotePage.Pin", pin);
     }
 
     private CopyValue Keep(CopyValue shown, string label, string text) => shown.Text == text && shown.Label == Loc.T(label) ? shown : new CopyValue(Dialogs, Loc.T(label), text);
+
+    /// <summary>Đổi sang mã vừa PXPlay. Save hiện có gắn với mã cũ nên phải hỏi kỹ; mã PIN đang chờ là của mã cũ nên bỏ luôn.</summary>
+    [RelayCommand]
+    private async Task ShortenAsync()
+    {
+        if (Play is not { HasAccount: true } play || !IsTooLarge)
+        {
+            return;
+        }
+
+        var (name, id) = (PlayerName, PsnAccount.Shorten(play.AccountId));
+        string[] notes = ["Saves", "Restart", "Other"];
+        if (!await Dialogs.ConfirmListAsync(Loc.F("RemotePage.Shorten.Title", name), Loc.F("RemotePage.Shorten.Text", PsnAccount.Number(id)),
+                notes.Select(note => new DialogRow(Loc.T("RemotePage.Shorten." + note), Loc.T("RemotePage.Shorten." + note + ".Text"))).ToList(), Loc.T("RemotePage.Shorten.Do"), Loc.T("Common.Cancel"),
+                destructive: true, acknowledge: Loc.T("Account.Change.Acknowledge"))
+            || (IsWaiting && !await CommandAsync(RemotePlayCommand.Cancel)))
+        {
+            return;
+        }
+
+        if (await RunAsync(string.Empty, async (link, ct) =>
+        {
+            _version++;
+            await Task.Run(() => link.Client.SetAccountAsync(play.UserId, id, ct), ct);
+            await LoadAsync(link, ct);
+        }))
+        {
+            Say(Loc.F("RemotePage.Shorten.Done", name), NoticeKind.Success);
+        }
+    }
 
     // ───────── Thẻ ghép thiết bị ─────────
 
@@ -420,7 +465,7 @@ public sealed partial class RemotePlayViewModel : Ps5PageViewModel
     {
         Users = Users.Select(row => new RemoteUserRow(row.User, Dialogs)).ToList();
         ShowValues();
-        foreach (var name in new[] { nameof(FaceTitle), nameof(FaceText), nameof(ActText), nameof(LeftText), nameof(PinText), nameof(AccountOwner), nameof(AccountText) })
+        foreach (var name in new[] { nameof(FaceTitle), nameof(FaceText), nameof(ActText), nameof(LeftText), nameof(PinText), nameof(AccountOwner), nameof(NumberOwner), nameof(AccountText) })
         {
             OnPropertyChanged(name);
         }

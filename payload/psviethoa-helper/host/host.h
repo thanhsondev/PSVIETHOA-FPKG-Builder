@@ -24,6 +24,7 @@
 const char *host_path(const char *path);
 int host_is_mounted(const char *path);
 int host_rename(const char *from, const char *to);
+int host_unlink(const char *path);
 int host_accept(int fd, struct sockaddr *from, socklen_t *n);
 int host_stat(const char *path, struct stat *st);
 int host_lstat(const char *path, struct stat *st);
@@ -65,7 +66,7 @@ const char *host_running_title(void);
 #define mkdir(p, m)             host_mkdir(p, m)
 #define access(p, m)            access(host_path(p), m)
 #define rmdir(p)                rmdir(host_path(p))
-#define unlink(p)               unlink(host_path(p))
+#define unlink(p)               host_unlink(p)
 #define remove(p)               remove(host_path(p))
 #define rename(a, b)            host_rename(a, b)
 #ifdef PSVH_FTP_SRV

@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.2.0 — 2027-01-02
+
+- **Fake PSN sign-in** (on *Accounts*). Some games, and a few settings of the PS5, open only for a user who is signed in to PSN. The helper can make the PS5 believe it, for any user with an account ID, whether they are using the PS5 at the moment or not. Nothing is sent to Sony. Online play, PlayStation Plus and the store still do not work.
+  - The PS5 notices it after a full restart; then run your jailbreak again. The page has a button for the restart.
+  - *Undo* puts everything back as it was. The helper keeps a copy before it changes anything and reads back what it wrote. If the PS5 refuses a part, or the power goes out in the middle, it puts everything back.
+  - Only the chosen user is changed. Someone who is signed in to PSN for real is never touched.
+  - On some consoles the PS5 then asks to disable the console restrictions before a game starts, or *Sign Out* is greyed out. Undo it in that case. On a console sold for one region, Japan for example, set the original language first: otherwise the PS5 may delete the user.
+  - It is new. We have tested it on a simulated PS5, with the power cut at every step, but not on a real console yet. Back up your saves before you use it.
+  - The idea comes from [np-fake-signin](https://github.com/earthonion/np-fake-signin) by earthonion. The app downloads one small file from there when you press the button, and checks it.
+- **Remote Play: PXPlay gets the account ID in the form it asks for.** It wants a number of at most 19 digits, not Base64, as the page said until now. *Set up Remote Play* has a line of its own for each: Base64 for Chiaki, chiaki-ng and Pylux, the number for PXPlay.
+  - About half of the IDs that *Activate* made were larger than PXPlay accepts, and its field cut the last digit off. New ones always fit.
+  - For a user who has such an ID already, the page offers a shorter one and says what it means: saves belong to the old ID until you resign them. Pylux, a free app for phones and computers, takes the Base64 form, so with it nothing has to change.
+- The red button of a question with a check box looks disabled until you tick the box. It already was, but did not show it.
+- Every download now carries the license (GPL-3.0-or-later) and the list of the parts made by others.
+- PSVIETHOA Helper 1.3.0. Connect once with the new app and it replaces the helper on the PS5 by itself.
+
 ## 4.1.0 — 2027-01-02
 
 - **Set up Remote Play** (on *My PS5*). The PS5 makes the PIN that pairs a phone, tablet or computer, without a walk through its settings. Next to it stands everything your app asks for, each with a copy button: the address of the PS5, the account ID and the PIN. It works with Chiaki, chiaki-ng, PXPlay and PS Remote Play.

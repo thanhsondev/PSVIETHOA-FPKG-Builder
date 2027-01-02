@@ -28,29 +28,151 @@ public sealed class AccountRow(ConsoleUser user, AccountsViewModel owner)
     public string AccountText => HasAccount ? User.AccountHex : Loc.T("Account.None");
 }
 
+/// <summary>Một người dùng trong mục Đăng nhập PSN giả: PS5 đang coi họ là gì, và làm được gì tiếp.</summary>
+public sealed class SignInRow(ConsoleUser user, SignInStatus status, AccountsViewModel owner)
+{
+    public ConsoleUser User { get; } = user;
+
+    public SignInStatus Status { get; } = status;
+
+    public AccountsViewModel Owner { get; } = owner;
+
+    public string Name => User.Name;
+
+    private bool HasAccount => User.AccountId != 0;
+
+    public string Text => Loc.T(Status switch
+    {
+        { State: SignInState.NeedsRestart, IsUndone: true } => "SignIn.Undone",
+        { State: SignInState.NeedsRestart } => "SignIn.Restart",
+        { State: SignInState.Fake, HasBackup: false } => "SignIn.FakeOther",
+        { State: SignInState.Fake } => "SignIn.Fake",
+        { State: SignInState.Real } => "SignIn.Real",
+        { State: SignInState.Lost } => "SignIn.Lost",
+        { State: SignInState.Partly } => "SignIn.Partly",
+        _ => HasAccount ? "SignIn.None" : "SignIn.NoAccount",
+    });
+
+    public bool CanSignIn => HasAccount && Status.State is SignInState.None or SignInState.Lost;
+
+    public bool CanRestart => Status.State is SignInState.NeedsRestart or SignInState.Partly;
+
+    public bool CanUndo => Status.HasBackup;
+}
+
 /// <summary>
 /// Trang Tài khoản: mã tài khoản của từng người dùng, kích hoạt người dùng chưa có mã. Đổi một mã đang có làm save của người đó không mở được nữa nên nằm sau
 /// một bước xác nhận riêng.
 /// </summary>
 public sealed partial class AccountsViewModel(ConsoleHub hub, DialogService dialogs) : Ps5PageViewModel(hub, dialogs)
 {
+    private readonly ConsoleSignIn _signIn = new(SettingsService.Directory);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUsers))]
     private IReadOnlyList<AccountRow> _users = [];
 
     public bool HasUsers => Users.Count > 0;
 
+    /// <summary>Cùng những người đó ở mục Đăng nhập PSN giả. Trống khi helper trên máy chưa biết lệnh này.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSignIns))]
+    private IReadOnlyList<SignInRow> _signIns = [];
+
+    public bool HasSignIns => SignIns.Count > 0;
+
     /// <summary>Đưa mã tài khoản và người dùng sang thẻ Resign (MainViewModel nối vào).</summary>
     public Action<ConsoleUser>? UseForResign { get; set; }
 
     protected override async Task LoadAsync(ConsoleLink link, CancellationToken ct)
     {
-        var users = await Task.Run(() => link.Client.UsersAsync(ct), ct);
+        var (users, states) = await Task.Run(async () =>
+        {
+            var users = await link.Client.UsersAsync(ct);
+            var states = new List<SignInStatus>();
+            try
+            {
+                foreach (var user in users)
+                {
+                    states.Add(await link.Client.SignInStatusAsync(user.Id, ct));
+                }
+            }
+            catch (HelperException ex)
+            {
+                // Không hỏi được thì chỉ thiếu mục này, các mã tài khoản vẫn hiện.
+                DebugLog.Write("SignIn: " + ex.Message);
+                states.Clear();
+            }
+
+            return (users, states);
+        }, ct);
         ct.ThrowIfCancellationRequested();
         Users = users.Select(user => new AccountRow(user, this)).ToList();
+        SignIns = users.Zip(states, (user, state) => new SignInRow(user, state, this)).ToList();
     }
 
-    protected override void Clear() => Users = [];
+    protected override void Clear()
+    {
+        Users = [];
+        SignIns = [];
+    }
+
+    // ───────── Đăng nhập PSN giả ─────────
+
+    [RelayCommand]
+    private async Task SignInAsync(SignInRow? row)
+    {
+        if (row is not { CanSignIn: true })
+        {
+            return;
+        }
+
+        string[] notes = row.Status.HasRealAccount ? ["Linked", "Restart", "Undo", "Side", "Region"] : ["Restart", "Undo", "Side", "Region"];
+        if (!await Dialogs.ConfirmListAsync(Loc.F("SignIn.Confirm.Title", row.Name), Loc.F("SignIn.Confirm.Text", row.Name),
+                notes.Select(note => new DialogRow(Loc.T("SignIn.Confirm." + note), Loc.T("SignIn.Confirm." + note + ".Text"))).ToList(), Loc.T("SignIn.Confirm.Do"), Loc.T("Common.Cancel")))
+        {
+            return;
+        }
+
+        if (await ChangeSignInAsync((link, ct) => _signIn.SignInAsync(link, row.User.Id, ct)))
+        {
+            Say(Loc.F("SignIn.Done", row.Name), NoticeKind.Success);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UndoSignInAsync(SignInRow? row)
+    {
+        if (row is { CanUndo: true }
+            && await Dialogs.ConfirmAsync(Loc.F("SignIn.Undo.Title", row.Name), Loc.T("SignIn.Undo.Text"), Loc.T("SignIn.Undo"), Loc.T("Common.Cancel"))
+            && await ChangeSignInAsync((link, ct) => link.Client.UndoSignInAsync(row.User.Id, ct)))
+        {
+            Say(Loc.F("SignIn.Undo.Done", row.Name), NoticeKind.Success);
+        }
+    }
+
+    /// <summary>Làm xong hay hỏng thì cũng đọc lại: helper có thể đã trả lại một phần.</summary>
+    private async Task<bool> ChangeSignInAsync(Func<ConsoleLink, CancellationToken, Task<SignInStatus>> change) => await RunAsync(string.Empty, async (link, ct) =>
+    {
+        try
+        {
+            await Task.Run(() => change(link, ct), ct);
+        }
+        finally
+        {
+            await LoadAsync(link, ct);
+        }
+    });
+
+    [RelayCommand]
+    private async Task RestartConsoleAsync()
+    {
+        if (await Dialogs.ConfirmAsync(Loc.T("Console.Power.Restart.Title"), Hub.SwitchGuard?.Invoke() ?? Loc.T("Console.Power.GameRunning"), Loc.T("Console.Power.Restart"), Loc.T("Common.Cancel"), destructive: true)
+            && await RunAsync(string.Empty, (link, ct) => Task.Run(() => link.Client.PowerAsync(PowerAction.Restart, ct), ct)))
+        {
+            Say(Loc.T("Console.Power.Restart.Sent"), NoticeKind.Success);
+        }
+    }
 
     [RelayCommand]
     private async Task CopyAsync(AccountRow? row)
@@ -123,5 +245,9 @@ public sealed partial class AccountsViewModel(ConsoleHub hub, DialogService dial
         }
     }
 
-    protected override void RefreshTexts() => Users = Users.Select(row => new AccountRow(row.User, this)).ToList();
+    protected override void RefreshTexts()
+    {
+        Users = Users.Select(row => new AccountRow(row.User, this)).ToList();
+        SignIns = SignIns.Select(row => new SignInRow(row.User, row.Status, this)).ToList();
+    }
 }

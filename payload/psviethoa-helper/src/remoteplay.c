@@ -15,10 +15,8 @@
 /* ── Khoá registry ──────────────────────────────────────────────────────── */
 
 #define KEY_SERVICE     1098973184                                  /* "Bật Remote Play" của cả máy */
-#define KEY_USER_ID(s)  ((int)(((s) - 1) * 65536 + 125829376))      /* 16 ô người dùng */
 #define KEY_ALLOWED(s)  ((int)(((s) - 1) * 65536 + 125859841))      /* người dùng này được dùng Remote Play (firmware 10.00 trở lên) */
 #define KEY_DEVICE(s)   ((int)(((s) - 1) * 65536 + 1090584832))     /* 32 thiết bị đã ghép: người dùng của từng thiết bị. Khoá bí mật của chúng không bao giờ được đọc. */
-#define USER_SLOTS   16
 #define DEVICE_SLOTS 32
 
 /* ── libSceRemoteplay ───────────────────────────────────────────────────── */
@@ -91,14 +89,6 @@ static void give_back(void) { creds_set_authid(AUTHID_SAVE_TOOL); }
 
 /* ── Người dùng được ghép ───────────────────────────────────────────────── */
 
-static int slot_of(uint32_t uid) {
-    for (int s = 1; s <= USER_SLOTS; s++) {
-        int id = 0;
-        if (read_int(KEY_USER_ID(s), &id) == 0 && (uint32_t)id == uid) return s;
-    }
-    return 0;
-}
-
 /* Máy chỉ nhận mã tài khoản của người đang đăng nhập. Ưu tiên người ở phía trước; ở màn hình chính có firmware báo không có ai ở phía trước dù vẫn có người đăng
  * nhập, khi đó lấy người đăng nhập đầu tiên đã có mã. 0 = không có ai dùng được. */
 static uint32_t pairing_user(uint64_t *account) {
@@ -117,7 +107,7 @@ static uint32_t pairing_user(uint64_t *account) {
 /* Quyền dùng Remote Play của từng người: 1 / 0; -1 = firmware này không có mục đó, hoặc không đọc được. */
 static int user_allowed(uint32_t uid) {
     int slot, allowed = 0;
-    if (firmware_major() < 10 || !uid || !(slot = slot_of(uid))) return -1;
+    if (firmware_major() < 10 || !uid || !(slot = slot_by_id(uid))) return -1;
     return read_int(KEY_ALLOWED(slot), &allowed) == 0 ? allowed == 1 : -1;
 }
 
@@ -257,7 +247,7 @@ static int reply_state(reply_t *r) { /* gọi khi giữ khoá Sony */
 static int switch_service(int on, reply_t *r) {
     uint64_t account = 0;
     uint32_t uid = on ? pairing_user(&account) : 0;
-    int slot = uid && firmware_major() >= 10 ? slot_of(uid) : 0;
+    int slot = uid && firmware_major() >= 10 ? slot_by_id(uid) : 0;
     int rc = write_int(KEY_SERVICE, on);
     if (rc == 0 && slot) rc = write_int(KEY_ALLOWED(slot), 1);
     plog("remoteplay: switched %s: 0x%08x", on ? "on" : "off", (unsigned)rc);

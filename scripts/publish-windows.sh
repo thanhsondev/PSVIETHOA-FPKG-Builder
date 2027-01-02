@@ -103,6 +103,12 @@ Both are needed by the bundled PS4 Fake PKG Tools (orbis-pub\orbis-pub-cmd.exe, 
 build when they are missing.
 TXT
 
+# GPL-3.0 yêu cầu giấy phép đi cùng mọi bản phát hành; đuôi .txt để bấm đúp là đọc được. Bộ cài lấy trọn hai thư mục này.
+for dir in app fpkg-cli; do
+  cp "$ROOT/LICENSE" "$OUT/$dir/LICENSE.txt"
+  cp "$ROOT/NOTICE.md" "$OUT/$dir/NOTICE.txt"
+done
+
 find "$OUT" \( -name "*.pdb" -o -name "LibProsperoPkg.xml" \) -delete
 mv "$OUT/app/PsViethoa.FpkgBuilder.App.exe" "$OUT/app/$APP_NAME.exe"
 

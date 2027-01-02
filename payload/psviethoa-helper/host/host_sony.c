@@ -59,7 +59,34 @@ int host_accept(int fd, struct sockaddr *from, socklen_t *n) {
     return accept(fd, from, n);
 }
 
+/* PSVH_DIE_STEP=<n>: mất điện ngay trước lần thứ n helper đổi một mục registry, hay đổi tên hoặc xoá một tệp của phần đăng nhập PSN giả. PSVH_FAIL_STEP=<n>: riêng lần thứ n bị từ chối. */
+static int power_cut(const char *path) {
+    static int left = -1;
+    const char *die = getenv("PSVH_DIE_STEP"), *fail = getenv("PSVH_FAIL_STEP");
+    if (left < 0) left = die ? atoi(die) : fail ? atoi(fail) : 0;
+    if (!left || !(strstr(path, "/signin/") || strstr(path, "/priv/home/") || strstr(path, "/sim/reg/")) || --left != 0) return 0;
+    if (die) _exit(9);
+    errno = ENOSPC;
+    return -1;
+}
+
+/* PSVH_FULL_STEP=<n>: từ tệp thứ n helper ghi vào thư mục signin trở đi, ổ /data đã đầy. Xoá tệp và ổ của người dùng thì vẫn được. */
+static int disk_full(const char *path) {
+    static int left = -1;
+    if (left < 0) left = getenv("PSVH_FULL_STEP") ? atoi(getenv("PSVH_FULL_STEP")) : 0;
+    if (!left || !strstr(path, "/signin/")) return 0;
+    if (left > 1) return left--, 0;
+    errno = ENOSPC;
+    return 1;
+}
+
+int host_unlink(const char *path) {
+    if (power_cut(path) != 0) return -1;
+    return (unlink)(host_path(path)); /* ngoặc: hàm thật, không phải macro trong host.h */
+}
+
 int host_rename(const char *from, const char *to) {
+    if (power_cut(from) != 0 || disk_full(from)) return -1;
     if (getenv("PSVH_DIE_AT") && strcmp(getenv("PSVH_DIE_AT"), "rename") == 0 && strstr(from, ".psvh-tmp")) _exit(9);
     return rename(host_path(from), host_path(to));
 }
@@ -673,28 +700,71 @@ static struct { uint32_t uid; char name[17]; uint64_t account; } people[] = {
     { 0x2b3c4d5e, "Player 2", 0 },
 };
 
+/* PSVH_SAME_NAME: hai người dùng trùng tên. PSVH_NO_USER_ID: máy không cho đọc mã người dùng trong ô tài khoản. */
+static const char *name_of(size_t i) { return people[getenv("PSVH_SAME_NAME") ? 0 : i].name; }
+
 int sceUserServiceInitialize(void *p);
 int sceUserServiceInitialize(void *p) { (void)p; return 0; }
 int sceUserServiceGetForegroundUser(int *uid);
-int sceUserServiceGetForegroundUser(int *uid) { *uid = getenv("PSVH_NO_FRONT") ? -1 : (int)people[0].uid; return 0; }
+/* sim/front: bài kiểm tra đổi người dùng trên máy giả, như khi chọn Đổi người dùng bằng tay cầm. */
+int sceUserServiceGetForegroundUser(int *uid) {
+    unsigned chosen = 0;
+    FILE *f = fopen(host_path("/sim/front"), "r");
+    if (f) {
+        if (fscanf(f, "%x", &chosen) != 1) chosen = 0;
+        fclose(f);
+    }
+    *uid = getenv("PSVH_NO_FRONT") ? -1 : (int)(chosen ? chosen : people[0].uid);
+    return 0;
+}
 int sceUserServiceGetUserName(int uid, char *out, size_t cap);
 int sceUserServiceGetUserName(int uid, char *out, size_t cap) {
     for (size_t i = 0; i < sizeof people / sizeof people[0]; i++)
         if (people[i].uid == (uint32_t)uid) {
-            snprintf(out, cap, "%s", people[i].name);
+            snprintf(out, cap, "%s", name_of(i));
             return 0;
         }
     return -1;
 }
+/* sim/reg/<khoá>: khi có thư mục này thì các mục registry là tệp, để bài kiểm tra (và công cụ giả ở ngoài helper) đọc và ghi như trên máy thật. Số viết thập phân, chữ viết nguyên văn;
+ * không có tệp = mục máy không cho đọc. sim/reg/<khoá>.locked = mục máy không cho ghi. Tên và mã người dùng vẫn lấy từ bảng people. */
+static const char *reg_file(int key, const char *more) {
+    static __thread char path[64];
+    struct stat st;
+    if ((key - 125829632) % 65536 == 0 || (key - 125829376) % 65536 == 0 || stat(host_path("/sim/reg"), &st) != 0) return NULL;
+    snprintf(path, sizeof path, "/sim/reg/%d%s", key, more);
+    return path;
+}
+static long reg_read(const char *path, char *out, size_t cap) {
+    FILE *f = fopen(host_path(path), "rb");
+    if (!f) return -1;
+    size_t n = fread(out, 1, cap, f);
+    fclose(f);
+    return (long)n;
+}
+static int reg_write(int key, const void *data, size_t n) {
+    char more[8];
+    if (power_cut("/sim/reg/") != 0) return (int)0x800D0203;
+    if (reg_read(reg_file(key, ".locked"), more, sizeof more) >= 0) return (int)0x800D0203;
+    FILE *f = fopen(host_path(reg_file(key, "")), "wb");
+    if (!f) return -1;
+    fwrite(data, 1, n, f);
+    fclose(f);
+    return 0;
+}
 int sceRegMgrGetStr(int key, char *out, size_t cap);
 int sceRegMgrGetStr(int key, char *out, size_t cap) {
+    if (reg_file(key, "")) {
+        memset(out, 0, cap);
+        return reg_read(reg_file(key, ""), out, cap) < 0 ? (int)0x800D0202 : 0;
+    }
     int slot = (key - 125829632) / 65536;
     if ((key - 125829632) % 65536 == 125874183 - 125829632) { /* kiểu tài khoản */
         snprintf(out, cap, "np");
         return 0;
     }
     if (slot < 0 || slot >= (int)(sizeof people / sizeof people[0])) return -1;
-    snprintf(out, cap, "%s", people[slot].name);
+    snprintf(out, cap, "%s", name_of((size_t)slot));
     return 0;
 }
 int sceRegMgrGetBin(int key, void *out, size_t cap);
@@ -714,7 +784,7 @@ int sceRegMgrSetBin(int key, const void *in, size_t n) {
 }
 __attribute__((visibility("default"))) int sceRegMgrSetStr(int key, const void *in, size_t n);
 static int registry_fails(const char *what) { return getenv("PSVH_FAIL_REG") && strcmp(getenv("PSVH_FAIL_REG"), what) == 0; }
-int sceRegMgrSetStr(int key, const void *in, size_t n) { (void)key; (void)in; return n == 17 && !registry_fails("type") ? 0 : (int)0x800D0208; }
+int sceRegMgrSetStr(int key, const void *in, size_t n) { if (reg_file(key, "")) return reg_write(key, in, strnlen(in, n)); return n == 17 && !registry_fails("type") ? 0 : (int)0x800D0208; }
 /* Các số nguyên của registry mà helper đọc lại: ô người dùng, công tắc Remote Play, quyền từng người, 32 thiết bị đã ghép. */
 static struct { int key, value; } numbers[64];
 static int *number(int key) {
@@ -728,6 +798,10 @@ static int *number(int key) {
 }
 __attribute__((visibility("default"))) int sceRegMgrSetInt(int key, int v);
 int sceRegMgrSetInt(int key, int v) {
+    if (reg_file(key, "")) {
+        char text[16];
+        return reg_write(key, text, (size_t)snprintf(text, sizeof text, "%d", v));
+    }
     if (registry_fails("flags")) return (int)0x800D0203;
     int *n = number(key);
     if (n) *n = v;
@@ -735,8 +809,15 @@ int sceRegMgrSetInt(int key, int v) {
 }
 __attribute__((visibility("default"))) int sceRegMgrGetInt(int key, int *v);
 int sceRegMgrGetInt(int key, int *v) {
+    if (reg_file(key, "")) {
+        char text[32] = "";
+        if (reg_read(reg_file(key, ""), text, sizeof text - 1) < 0) return (int)0x800D0202;
+        *v = atoi(text);
+        return 0;
+    }
     for (size_t i = 0; i < sizeof people / sizeof people[0]; i++)
         if (key == 125829376 + (int)i * 65536) {
+            if (getenv("PSVH_NO_USER_ID")) return (int)0x800D0202;
             *v = (int)people[i].uid;
             return 0;
         }
@@ -744,6 +825,8 @@ int sceRegMgrGetInt(int key, int *v) {
     *v = n ? *n : 0;
     return n ? 0 : -1;
 }
+__attribute__((visibility("default"))) int sceSystemServiceParamGetInt(int what, int *value);
+int sceSystemServiceParamGetInt(int what, int *value) { *value = what == 1 && getenv("PSVH_LANG") ? atoi(getenv("PSVH_LANG")) : 1; return 0; }
 __attribute__((visibility("default"))) int sceUserServiceGetLoginUserIdList(int *ids);
 int sceUserServiceGetLoginUserIdList(int *ids) {
     ids[0] = -1;

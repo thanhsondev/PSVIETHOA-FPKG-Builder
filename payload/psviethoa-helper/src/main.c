@@ -154,6 +154,7 @@ void psvh_run_command(char *line, const char *peer, reply_t *r, int *stop, int f
     else if (!strcmp(c, "USERS")) cmd_users(r);
     else if (!strcmp(c, "ACCOUNT")) cmd_account(argc, argv, r);
     else if (!strcmp(c, "REMOTEPLAY")) cmd_remoteplay(argc, argv, r);
+    else if (!strcmp(c, "SIGNIN")) cmd_signin(argc, argv, r);
     else if (!strcmp(c, "SAVES")) cmd_saves(argc, argv, r);
     else if (!strcmp(c, "SAVE_OPEN")) cmd_save_open(argc, argv, r);
     else if (!strcmp(c, "SAVE_CLOSE")) cmd_save_close(argc, argv, r);

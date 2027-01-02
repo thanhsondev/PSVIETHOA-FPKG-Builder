@@ -82,10 +82,18 @@ public static class PsnAccount
     /// <summary>16 chữ số hex của con số: công cụ save, offact, thẻ Resign.</summary>
     public static string Hex(ulong id) => id.ToString("x16", CultureInfo.InvariantCulture);
 
-    /// <summary>Chính con số đó viết thập phân, 18 đến 20 chữ số: các trang tra mã theo tên PSN trả về dạng này.</summary>
+    /// <summary>Chính con số đó viết thập phân, tối đa 20 chữ số: thứ PXPlay hỏi, và các trang tra mã theo tên PSN trả về.</summary>
     public static string Number(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Tám byte, byte thấp đứng trước, viết kiểu base64: thứ Chiaki, chiaki-ng và PXPlay gọi là "Account ID".</summary>
+    /// <summary>
+    /// Ô của PXPlay chỉ nhận 19 chữ số. Mã thật của PSN luôn dưới 2^63 nên vừa; mã suy từ tên (offact, và helper tới bản 1.2) thì một nửa lớn hơn thế.
+    /// </summary>
+    public static bool FitsPxPlay(ulong id) => id <= long.MaxValue;
+
+    /// <summary>Mã gần nhất mà PXPlay nhận: bỏ bit cao nhất, như helper làm với mã mới.</summary>
+    public static ulong Shorten(ulong id) => Math.Max(1, id & long.MaxValue);
+
+    /// <summary>Tám byte, byte thấp đứng trước, viết kiểu base64: thứ Chiaki, chiaki-ng và Pylux gọi là "Account ID".</summary>
     public static string Base64(ulong id)
     {
         Span<byte> bytes = stackalloc byte[sizeof(ulong)];

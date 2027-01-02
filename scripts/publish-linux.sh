@@ -34,6 +34,8 @@ for RID in "${RIDS[@]}"; do
   done
 
   cp "$ROOT/src/PsViethoa.FpkgBuilder.App/Assets/icon-256.png" "$OUT/psviethoa-fpkg-builder.png"
+  # GPL-3.0 yêu cầu giấy phép đi cùng mọi bản phát hành.
+  cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$OUT/"
 
   cat > "$OUT/install-desktop-entry.sh" <<'SH'
 #!/bin/sh
@@ -73,7 +75,7 @@ TXT
   find "$OUT" \( -name "*.pdb" -o -name "LibProsperoPkg.xml" \) -delete
   chmod +x "$OUT/app/PsViethoa.FpkgBuilder.App" "$OUT/fpkg-cli/fpkg-cli" "$OUT/install-desktop-entry.sh"
 
-  (cd "$OUT" && rm -f "$APP_NAME-$VERSION-$RID.tar.gz" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$APP_NAME-$VERSION-$RID.tar.gz" app fpkg-cli psviethoa-fpkg-builder.png install-desktop-entry.sh README-Linux.txt)
+  (cd "$OUT" && rm -f "$APP_NAME-$VERSION-$RID.tar.gz" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$APP_NAME-$VERSION-$RID.tar.gz" app fpkg-cli psviethoa-fpkg-builder.png install-desktop-entry.sh README-Linux.txt LICENSE NOTICE.md)
   AFTER_BYTES=$(du -sk "$OUT" 2>/dev/null | awk '{print $1}')
   echo "   bản này: ${AFTER_BYTES:-?} KiB"
   echo "   -> $OUT/$APP_NAME-$VERSION-$RID.tar.gz"

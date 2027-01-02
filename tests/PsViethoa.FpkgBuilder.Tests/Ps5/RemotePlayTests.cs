@@ -22,6 +22,32 @@ public class RemotePlayTests
         Assert.Equal(BitConverter.GetBytes(id), Convert.FromBase64String(user.AccountBase64));
     }
 
+    /// <summary>PXPlay hỏi mã dạng số và chỉ nhận 19 chữ số. Mã suy từ tên bằng công cụ khác có thể lớn hơn: bỏ bit cao nhất là vừa.</summary>
+    [Theory]
+    [InlineData(4474834823397313449, true, 4474834823397313449)] // mã mẫu trong tài liệu của PXPlay
+    [InlineData(9223372036854775807, true, 9223372036854775807)]
+    [InlineData(9223372036854775808, false, 1)]
+    [InlineData(0x9f1c0a77d2e6b913, false, 0x1f1c0a77d2e6b913)]
+    public void PxPlay_TakesNineteenDigits(ulong id, bool fits, ulong shorter)
+    {
+        Assert.Equal(fits, PsnAccount.FitsPxPlay(id));
+        Assert.Equal(shorter, PsnAccount.Shorten(id));
+        Assert.True(PsnAccount.FitsPxPlay(PsnAccount.Shorten(id)));
+        Assert.InRange(PsnAccount.Number(PsnAccount.Shorten(id)).Length, 1, 19);
+    }
+
+    /// <summary>Người dùng kích hoạt bằng helper luôn có mã mà PXPlay nhận. Tên này mà không bỏ bit cao nhất thì ra 20 chữ số.</summary>
+    [Fact]
+    public async Task Activation_GivesAnIdThatFitsPxPlay()
+    {
+        await using var sim = await HelperSimulator.Start(root => Directory.CreateDirectory(Path.Combine(root, "user", "home", "2b3c4d5e")));
+        if (sim != null)
+        {
+            Assert.Equal(0x6e13c0b520695e07UL, await sim.Client.SetAccountAsync(0x2b3c4d5e, null));
+            Assert.True(PsnAccount.FitsPxPlay((await sim.Client.UsersAsync()).Single(user => user.Id == 0x2b3c4d5e).AccountId));
+        }
+    }
+
     [Theory]
     [InlineData("state=waiting\tpin=04071985\tleft=271", PairingState.Waiting, "04071985", 271, PairingProblem.None, "")]
     [InlineData("state=paired", PairingState.Paired, "", 0, PairingProblem.None, "")]
